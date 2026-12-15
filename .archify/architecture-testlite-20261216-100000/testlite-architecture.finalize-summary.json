@@ -1,0 +1,90 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "architecture",
+  "quality": "showcase",
+  "specification": {
+    "path": "C:\\Users\\solui\\nodra-webtest\\.archify\\architecture-testlite-20261216-100000\\candidate.json",
+    "sha256": "d06fa9f7562b0a12d7eb7763a54e1a175d486dc026b31836967a01006754dbc5",
+    "bytes": 3310
+  },
+  "artifact": {
+    "path": "C:\\Users\\solui\\nodra-webtest\\.archify\\architecture-testlite-20261216-100000\\testlite-architecture.html",
+    "sha256": "1d79421ceefa82c717d6247c09bf01a7b6b7f32f5b6511849aa36c2ea48e6189",
+    "bytes": 953230
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "pass"
+  },
+  "diagnostics": [],
+  "diagnosticSummary": {
+    "total": 0,
+    "shown": 0,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "C:\\Users\\solui\\nodra-webtest\\.archify\\architecture-testlite-20261216-100000\\testlite-architecture.finalize.json",
+    "summaryReceipt": "C:\\Users\\solui\\nodra-webtest\\.archify\\architecture-testlite-20261216-100000\\testlite-architecture.finalize-summary.json",
+    "browserCheckReceipt": "C:\\Users\\solui\\nodra-webtest\\.archify\\architecture-testlite-20261216-100000\\testlite-architecture.browser-check.json"
+  },
+  "update": {
+    "status": "current",
+    "installedVersion": "3.3.5",
+    "availableVersion": "3.3.5",
+    "releaseNotes": null,
+    "checkedAt": "2026-12-15T17:34:55.001Z",
+    "source": "network",
+    "noticeRequired": false,
+    "noticeText": null
+  },
+  "visualReview": "not-requested",
+  "durationMs": 21088,
+  "browserCheck": {
+    "requested": true,
+    "ran": true
+  },
+  "visualReviewRecommendation": {
+    "action": "inspect-route-readability",
+    "signals": {
+      "resolvedCrossovers": 1
+    },
+    "reason": "Automated gates passed, but crossings or detours still need perceptual review before claiming visual quality.",
+    "affectedRoutes": {
+      "crossings": [
+        {
+          "left": {
+            "id": "cli-engine",
+            "from": "cli",
+            "to": "engine",
+            "label": "",
+            "collectionIndex": 4,
+            "artifactIndex": 5
+          },
+          "right": {
+            "id": "tauri-store",
+            "from": "tauri",
+            "to": "store",
+            "label": "wiring",
+            "collectionIndex": 8,
+            "artifactIndex": 9
+          },
+          "point": [
+            541.5,
+            334
+          ]
+        }
+      ],
+      "detours": [],
+      "truncated": false
+    },
+    "hints": [
+      "cli → engine crosses tauri → store: move the node of whichever is a branch, return, or second entrance to the other side of the main path, so that relationship runs through an empty corridor."
+    ],
+    "repair": "Trace these relationships at the desktop viewport. For Architecture, use references/architecture-layout-repair.md: reflow a blocked main path or tangled connected scene, and repair an isolated defect locally only when the surrounding composition is accepted. Preserve all semantic content and user-fixed geometry. Rerun finalize once after the edit."
+  }
+}

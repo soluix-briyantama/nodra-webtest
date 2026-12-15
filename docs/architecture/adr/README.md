@@ -1,0 +1,30 @@
+# Architecture Decision Records
+
+ADRs capture decisions that are costly to reverse. Format: MADR-lite (Status, Context, Decision, Consequences, Alternatives considered). Requirement tokens (R12.1, D2, NFR-3) refer to [requirements](../../product/requirements.md); `TS-§n` refers to [tech-stack](../tech-stack.md).
+
+## Index
+
+| # | Title | Status |
+|---|---|---|
+| [0001](0001-record-architecture-decisions.md) | Record architecture decisions | Accepted |
+| [0002](0002-tauri-svelte-rust-stack.md) | Tauri 2, Svelte 5, Rust, SQLite stack | Accepted (budgets are proposals until Fase 0) |
+| [0003](0003-no-bundled-browser-cdp-first.md) | No bundled browser, CDP first | Accepted |
+| [0004](0004-driver-port-cdp-and-webdriver.md) | Driver port with CDP and WebDriver adapters | Accepted |
+| [0005](0005-text-workspace-and-sqlite-split.md) | Storage split: text workspace and SQLite | Accepted (split, SQLite) / Proposed (YAML crate) |
+| [0006](0006-recorder-by-injection.md) | Recorder by injection over CDP | Accepted |
+| [0007](0007-multi-locator-and-healing.md) | Multi-locator elements and confirm-to-heal | Accepted |
+| [0008](0008-one-engine-gui-and-cli.md) | One engine for GUI and CLI | Accepted |
+
+## Status values
+
+- **Proposed**: direction chosen, a named gate is still open.
+- **Accepted**: in force; changes need a superseding ADR.
+- **Superseded by NNNN** / **Deprecated**: kept for history, never deleted.
+
+## Adding an ADR
+
+1. Copy the section layout of any existing ADR; name the file `NNNN-kebab-title.md` with the next free number.
+2. Keep it 30-80 lines. Link to requirements by token instead of restating them.
+3. Add a row to the index above.
+4. Never edit an Accepted ADR's decision; write a new ADR and mark the old one `Superseded by NNNN`. Status flips of Proposed ADRs are edits to the Status line plus a dated note.
+5. ADRs carry no work status; progress lives in the [epic breakdown](../../planning/epic-breakdown.md).

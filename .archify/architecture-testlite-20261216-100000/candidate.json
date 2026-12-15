@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Testlite: system architecture (proposed)",
+    "output": ".archify/architecture-testlite-20261216-100000/testlite-architecture.html",
+    "quality_profile": "showcase"
+  },
+  "layout": { "mode": "auto" },
+  "components": [
+    { "id": "user", "type": "external", "label": "QA engineer", "sublabel": "GUI user" },
+    { "id": "ci", "type": "external", "label": "CI / scheduler", "sublabel": "headless runs" },
+    { "id": "ui", "type": "frontend", "label": "ui", "sublabel": "Svelte 5 in WebView" },
+    { "id": "tauri", "type": "backend", "label": "src-tauri", "sublabel": "GUI root, IPC host" },
+    { "id": "cli", "type": "backend", "label": "tl-cli", "sublabel": "CLI root, no Tauri" },
+    { "id": "engine", "type": "backend", "label": "tl-engine", "sublabel": "run loop, auto-wait, widgets" },
+    { "id": "core", "type": "backend", "label": "tl-core", "sublabel": "domain + ports, no IO" },
+    { "id": "driver", "type": "backend", "label": "tl-driver", "sublabel": "BrowserDriver, CDP adapter" },
+    { "id": "store", "type": "backend", "label": "tl-store", "sublabel": "workspace, SQLite, secrets" },
+    { "id": "browser", "type": "external", "label": "Chrome / Edge", "sublabel": "user install, temp profile" },
+    { "id": "files", "type": "database", "label": "Workspace files", "sublabel": "YAML tests, source of truth" },
+    { "id": "sqlite", "type": "database", "label": "SQLite", "sublabel": "runs, drafts, history" },
+    { "id": "keyring", "type": "security", "label": "OS credential store", "sublabel": "secrets" }
+  ],
+  "connections": [
+    { "id": "user-ui", "from": "user", "to": "ui" },
+    { "id": "ui-tauri", "from": "ui", "to": "tauri", "label": "IPC invoke / Channel" },
+    { "id": "ci-cli", "from": "ci", "to": "cli", "label": "exit codes" },
+    { "id": "tauri-engine", "from": "tauri", "to": "engine" },
+    { "id": "cli-engine", "from": "cli", "to": "engine" },
+    { "id": "engine-core", "from": "engine", "to": "core", "label": "uses" },
+    { "id": "engine-driver", "from": "engine", "to": "driver", "label": "port only" },
+    { "id": "driver-browser", "from": "driver", "to": "browser", "label": "CDP WebSocket, loopback", "variant": "emphasis" },
+    { "id": "tauri-store", "from": "tauri", "to": "store", "label": "wiring", "variant": "dashed" },
+    { "id": "engine-store", "from": "engine", "to": "store", "label": "Store port" },
+    { "id": "store-files", "from": "store", "to": "files", "label": "atomic write" },
+    { "id": "store-sqlite", "from": "store", "to": "sqlite", "label": "single writer" },
+    { "id": "store-keyring", "from": "store", "to": "keyring", "label": "SecretStore", "variant": "security" }
+  ],
+  "cards": [
+    { "dot": "cyan", "title": "Layering", "items": ["tl-core imports nothing of ours", "Adapters (driver, store) never import each other", "Only src-tauri and tl-cli construct adapters"] },
+    { "dot": "emerald", "title": "One engine, two roots", "items": ["GUI and CLI share tl-engine", "tl-cli never links Tauri", "No sidecar, no bundled browser"] },
+    { "dot": "rose", "title": "Boundaries", "items": ["Secrets masked before IPC and store", "Page agent runs in an isolated CDP world", "Fase 3 adds a WebDriver adapter in tl-driver"] }
+  ]
+}

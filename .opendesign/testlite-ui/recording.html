@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Testlite: workspace (mockup)</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="theme.css"><script src="theme.js"></script>
+<style>
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:var(--text-sm)/1.5 var(--font-body);height:100vh;display:grid;grid-template-columns:232px 1fr 320px;grid-template-rows:44px 1fr 28px;font-feature-settings:"cv01","ss03"}
+.top{grid-column:1/-1;display:flex;align-items:center;gap:var(--space-3);padding:0 var(--space-4);border-bottom:1px solid var(--border);background:var(--bg)}
+.brand{font-weight:590;letter-spacing:var(--tracking-display)}.dots{display:flex;gap:6px}.dots i{width:10px;height:10px;border-radius:50%;background:var(--meta)}
+.sp{flex:1}select,.btn{background:var(--hover);color:var(--fg-2);border:1px solid var(--border);border-radius:var(--radius-sm);padding:4px 10px;font:inherit;cursor:pointer}
+.btn:hover{background:var(--hover2)}.btn:focus-visible,select:focus-visible,tr:focus-visible{outline:2px solid var(--accent-hover);outline-offset:1px}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--accent-on)}.btn.pri:hover{background:var(--accent-hover)}.btn.stop{color:var(--danger)}
+.state{font-family:var(--font-mono);font-size:12px;color:var(--success)}
+nav{background:var(--panel);border-right:1px solid var(--border);padding:var(--space-3);overflow:auto}
+nav h4{margin:var(--space-4) 0 var(--space-1);font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--meta);font-weight:510}
+nav a{display:flex;justify-content:space-between;padding:4px 8px;border-radius:var(--radius-sm);color:var(--fg-2);text-decoration:none}
+nav a.on{background:var(--sel);color:var(--fg)}nav a small{color:var(--meta)}nav .t{padding-left:20px}
+main{overflow:auto;padding:var(--space-4) var(--space-6)}
+.banner{border:1px solid var(--border);border-left:3px solid var(--warn);background:var(--surface);border-radius:var(--radius-md);padding:8px 12px;margin-bottom:var(--space-4);display:flex;gap:12px;align-items:center}.banner span{flex:1}
+h1{font-size:var(--text-xl);letter-spacing:var(--tracking-display);margin:0 0 2px;font-weight:590}.sub{color:var(--muted);margin-bottom:var(--space-4)}
+table{width:100%;border-collapse:collapse;background:var(--panel);border:1px solid var(--border);border-radius:var(--radius-md);overflow:hidden}
+th{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--meta);text-align:left;padding:8px 10px;border-bottom:1px solid var(--border);font-weight:510}
+td{padding:7px 10px;border-bottom:1px solid var(--border-soft)}td.n{color:var(--meta);width:36px;font-family:var(--font-mono)}td.m,td.d{font-family:var(--font-mono);font-size:12px}td.d{text-align:right;color:var(--muted);font-variant-numeric:tabular-nums}
+tr.sel td{background:var(--sel)}tr.off td{text-decoration:line-through;color:var(--meta)}
+.b{display:inline-flex;gap:5px;align-items:center;font-size:12px;padding:1px 8px;border-radius:var(--radius-pill);border:1px solid var(--border)}
+.pass{color:var(--success)}.fail{color:var(--danger)}.heal{color:var(--warn)}.run{color:var(--accent-hover)}
+.detail{margin-top:var(--space-4);background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);padding:var(--space-4)}
+.detail h3{margin:0 0 8px;font-size:var(--text-sm);font-weight:590}ol{margin:0;padding:0;list-style:none}
+ol li{display:grid;grid-template-columns:24px 90px 1fr 70px 90px;gap:8px;padding:5px 0;border-bottom:1px solid var(--border-soft);font-family:var(--font-mono);font-size:12px;align-items:center}
+.amb{color:var(--warn)}aside{background:var(--panel);border-left:1px solid var(--border);padding:var(--space-4);overflow:auto}
+aside h3{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--meta);margin:0 0 8px;font-weight:510}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);padding:10px 12px;margin-bottom:var(--space-4)}
+.shot{height:110px;border-radius:var(--radius-sm);border:1px dashed var(--border);display:grid;place-items:center;color:var(--meta);margin:8px 0}
+pre{margin:0;font:12px/1.6 var(--font-mono);color:var(--fg-2);white-space:pre-wrap}
+footer{grid-column:1/-1;border-top:1px solid var(--border);display:flex;gap:var(--space-6);align-items:center;padding:0 var(--space-4);color:var(--muted);font-size:12px}
+@media(prefers-reduced-motion:no-preference){.run i{animation:p 1.2s infinite}}@keyframes p{50%{opacity:.3}}
+</style></head><body>
+<header class="top"><div class="dots"><i></i><i></i><i></i></div><span class="brand">Testlite</span><span style="color:var(--meta)">/ shop-regression</span><span class="sp"></span><button class="btn">Pause</button><button class="btn pri">Stop and name</button><span class="state" style="color:var(--danger)">● recording</span></header><nav aria-label="Workspace"><h4>Tests <small>12</small></h4>
+<a class="on" href="#">checkout.test.yml<small>●</small></a><a href="#">login.test.yml</a><a href="#">search.test.yml</a><a href="#">cart-grid.test.yml</a>
+<h4>Elements</h4><a href="#">login-button<small>4 uses</small></a><a href="#">cart-total</a>
+<h4>Suites</h4><a href="#">smoke</a><h4>Environments</h4><a href="#">staging</a><a href="#">local</a><h4>Data</h4><a href="#">users.csv</a><h4>History</h4><a href="#">Run #48 · failed</a><a href="#">Run #47 · passed</a></nav><main><div class="banner" role="status" style="border-left-color:var(--danger)"><span><b class="rec"><i></i>Recording.</b> Click through your site. Stop here when done.</span><button class="btn">Insert assertion</button></div><h1>New draft</h1><div class="sub">Saved to local draft as you go · 4 steps · browser window is separate</div><table role="grid"><thead><tr><th>#</th><th>Action</th><th>Target</th><th>Value</th><th>Result</th><th style="text-align:right">Time</th></tr></thead><tbody><tr tabindex="0"><td class="n">1</td><td class="m">open</td><td class="m">{{baseUrl}}/shop</td><td class="m"></td><td><span class="b pass">✓ Recorded</span></td><td class="d">-</td></tr><tr tabindex="0"><td class="n">2</td><td class="m">click</td><td class="m">add-to-cart</td><td class="m"></td><td><span class="b pass">✓ Recorded</span></td><td class="d">-</td></tr><tr tabindex="0"><td class="n">3</td><td class="m">type</td><td class="m">email</td><td class="m">user@example.com</td><td><span class="b pass">✓ Recorded</span></td><td class="d">-</td></tr><tr tabindex="0"><td class="n">4</td><td class="m">type</td><td class="m">password</td><td class="m">{{password}}</td><td><span class="b heal">! Bind secret</span></td><td class="d">-</td></tr><tr><td class="n">5</td><td colspan="5" style="color:var(--meta)">Waiting for next action…</td></tr></tbody></table><section class="detail"><h3>Password recorded as secret {{password}}</h3><div style="display:flex;gap:12px;align-items:center"><span style="flex:1;color:var(--muted)">The value was never read. Bind it to a stored secret so the test can log in.</span><button class="btn pri">Bind secret</button></div></section></main><aside><div class="card"><h3>Browser</h3><pre>Chrome 131 · temp profile · headed
+staging.shop.test/shop</pre></div><div class="card"><h3>Last captured locators</h3><pre>1 testid [data-testid="email"]
+  1 match
+2 role   textbox "Email"
+  1 match
+3 css    #email
+  1 match</pre></div></aside><footer><span>Draft: 4 steps</span><span>Chrome 131 · CDP · 127.0.0.1</span></footer></body></html>

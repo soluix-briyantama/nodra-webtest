@@ -1,0 +1,79 @@
+# Rencana Implementasi
+
+> **Status:** Diusulkan 2026-12-16. Rencana operasional yang diturunkan dari [peta jalan](implementation-roadmap.md) (gerbang) dan [rincian epik](epic-breakdown.md) (hierarki). Dokumen ini menambahkan urutan kerja dan daftar periksa per fase; dokumen ini tidak mengulang kriteria keluar maupun teks persyaratan. Tidak ada tanggal, karena dokumen sumber tidak menetapkannya.
+
+## 1. Pendekatan
+
+1. Fase 0 adalah prototipe sekali pakai; tidak ada yang dikirim dari sana (D11).
+2. Bangun dari dalam ke luar: `tl-core` dan port, lalu `tl-store` dan `tl-driver`, lalu `tl-engine`, lalu dua root (`src-tauri`, `tl-cli`), lalu `ui/` ([arsitektur bersih](../architecture/clean-architecture.md)).
+3. Setiap fase mulai dari 1A dapat digunakan secara mandiri; sebuah story tidak boleh melintasi fase.
+4. Pengujian adalah bagian dari Definition of Done setiap tugas ([panduan pengujian](../engineering/testing-guide.md)).
+5. Aturan urutan: driver port dan engine sebelum recorder; locator sebelum recorder dan healing; secrets sebelum merekam form login.
+
+## 2. Jalur kritis
+
+E00 → E01 → E02 → E03 (membutuhkan E04) → E08 secrets → E06 → E05 (bersama E16) → E15 (1B) → sisa E08 → E09 → E10 → E15 (pass rate). E07 (story 1A) dan E14 berjalan berdampingan dengan E03; E12 mengikuti E06 di Fase 3.
+
+## 3. Rincian pekerjaan per fase
+
+| Fase | Epik berurutan | Crate / path utama | Selesai saat (lihat peta jalan untuk exit lengkap) |
+|---|---|---|---|
+| 0 | E00 S01-S05 | Cargo workspace, shell `src-tauri`, harness prototipe | Angka R12.1-R12.5 tercatat; launch + klik CDP pada Chrome dan Edge; spike recorder menangkap satu klik; sign-off |
+| 1A | E01, E04, E02 paralel → E03, E07 (S01-S03) → E14 | `tl-core`, `tl-store`, `tl-driver`, `tl-engine`, `ui/` | Test tulisan tangan berjalan dengan auto-wait; screenshot kegagalan; budget terpenuhi; installer dibangun |
+| 1B | E08 S01 → E06 → E05, E16 → E15 S01-S02 | aset agent `tl-driver`, `tl-engine::widgets`, view recorder `ui/` | Login BCAF + grid direkam dan diputar ulang (R18.1) |
+| 2 | E08 S02-S06, E07 S04-S06, E09, E10, E15 S03-S04, S06 | scheduler `tl-engine`, `tl-cli`, penulis laporan | GUI = hasil CLI; laporan dapat diekspor; pass rate >= 95% / 20 run |
+| 3 | E12, E11, E04 S06, E03 S06, E15 S05 | `tl-core::heal`, `tl-core::import`, `tl-driver::webdriver` | Healing membutuhkan persetujuan pengguna; Firefox via WebDriver; impor `.side` |
+| 4 | E13 | `tl-engine` + `rquickjs` di balik feature | Batas sandbox script diterapkan |
+
+## 4. Daftar periksa per fase
+
+### Fase 0
+- [ ] Scaffold Cargo workspace, shell Tauri, CI (job `fast`) (E00-S01)
+- [ ] Prototipe budget pada mesin referensi; catat angka dan keputusan terima / ruang lingkup ulang apa pun (E00-S02)
+- [ ] Launch CDP, inject, klik pada Chrome dan Edge (E00-S03)
+- [ ] Spike recorder yang di-inject pada halaman Angular, tanpa ekstensi (E00-S04)
+- [ ] Catatan sign-off, lalu design freeze (E00-S05)
+
+### Fase 1A
+- [ ] Workspace create/open/save, atomic write, `schemaVersion`, read-only pada skema yang lebih baru, reload saat ada perubahan eksternal (E01)
+- [ ] Model step di `tl-core`, tabel step dengan undo/redo dan pindah naik/turun (E02)
+- [ ] Port `BrowserDriver` + `CdpDriver`; deteksi browser, launch, kill tree, tanpa orphan (E04)
+- [ ] Run loop, auto-wait, assertion, cancel, bukti kegagalan (E03)
+- [ ] View run, riwayat, artifact store (E07 S01-S03)
+- [ ] Installer + build portable, signing, SBOM, audit jaringan; selesaikan OP-1, OP-3 (E14)
+
+### Fase 1B
+- [ ] Secret store + masking (E08 S01)
+- [ ] Element repository, ranking locator, jumlah match, picker, locator tester (E06)
+- [ ] Recorder service + page agent, coalescing, penanda password (E05)
+- [ ] Adapter widget: ag-grid, date picker, overlay (E16)
+- [ ] Suite referensi pada aplikasi BCAF (E15 S01-S02); putuskan OP-7, OP-9 terlebih dahulu
+
+### Fase 2
+- [ ] Environment, run berbasis data, precedence variabel (E08)
+- [ ] Laporan HTML / JUnit / JSON, retensi (E07 S04-S06); putuskan OP-5 terlebih dahulu
+- [ ] Suite, scheduler, batas worker `ResourceProbe` (E09)
+- [ ] `tl-cli` dengan exit code dan tanpa link ke Tauri (E10)
+- [ ] Upload, download, login-once, peringatan rate-limit (E15)
+
+### Fase 3 / 4
+- [ ] Healing, adapter Firefox, impor `.side` dan Katalon, perbandingan screenshot (putuskan OP-4, OP-6, OP-8 terlebih dahulu)
+- [ ] Sandbox script, mode terbatas (E13)
+
+## 5. Dependensi dan blocker
+
+| Item | Memblokir | Keputusan pemilik |
+|---|---|---|
+| OP-1, OP-3 | Rilis Fase 1A | Product owner |
+| OP-7, OP-9 | Awal Fase 1B | Tim aplikasi referensi |
+| OP-5 | Awal Fase 2 | Product owner |
+| OP-4, OP-6, OP-8 | Awal Fase 3 | Product owner, tim CRM Portal |
+| Q-01..Q-03 (usulan batas fase) | Pemotongan story di 1A | Diselesaikan pada exit Fase 0 (OP-2) |
+
+## 6. Pekerjaan awal berbasis risiko
+
+Mulai dari ini terlebih dahulu karena dapat membatalkan rencana: drift CDP (RSK-01) melalui suite konformansi di E04; budget (RSK-09) melalui Fase 0; virtualisasi ag-grid (RSK-07) melalui situs fixture sebelum E16; kebocoran secret (RSK-14) melalui test masking sebelum E05. Daftar lengkap: [register risiko](risk-register.md).
+
+## 7. Definition of Done (tugas)
+
+PR yang di-merge <= 3 hari-dev; test pada layer terendah yang dapat gagal; `cargo fmt`, `clippy`, `cargo deny` bersih; tidak ada edge crate baru tanpa memperbarui allow list di [arsitektur bersih](../architecture/clean-architecture.md) CA-§8; perubahan UI mengikuti [panduan UI](../design/ui-guidelines.md).
