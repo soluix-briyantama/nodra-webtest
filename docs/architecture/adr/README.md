@@ -18,6 +18,7 @@ ADRs capture decisions that are costly to reverse. Format: MADR-lite (Status, Co
 | [0010](0010-yaml-crate.md) | YAML crate: `serde-saphyr` | Accepted |
 | [0011](0011-ipc-types-ts-rs.md) | IPC types generated with ts-rs | Accepted |
 | [0012](0012-edit-commands-in-core.md) | Edit commands live in `tl-core` | Accepted |
+| [0013](0013-engine-driver-dispatch-and-attach.md) | Engine driver dispatch, attach-only browser and evidence in the event stream | Accepted |
 
 ## Status values
 
