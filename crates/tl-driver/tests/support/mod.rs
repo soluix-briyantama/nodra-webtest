@@ -199,7 +199,7 @@ fn kill_matching(dir: &Path) {
     let needle = dir.display().to_string();
     if cfg!(windows) {
         let script = format!(
-            "Get-CimInstance Win32_Process | Where-Object {{ $_.ProcessId -ne $PID -and $_.CommandLine -like '*{}*' }} | ForEach-Object {{ Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }}",
+            "Get-CimInstance Win32_Process | Where-Object {{ $_.ProcessId -ne $PID -and $_.Name -match '^(chrome|msedge)' -and $_.CommandLine -like '*{}*' }} | ForEach-Object {{ Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }}",
             needle.replace('\'', "''")
         );
         let _ = Command::new("powershell")
@@ -210,11 +210,12 @@ fn kill_matching(dir: &Path) {
     }
 }
 
-fn processes_with(dir: &Path) -> usize {
+/// Chrome or Edge processes (name and pid) whose command line mentions `dir`. Other processes that merely carry the path in their own command line (the checking shell, CI tooling) are not browsers and are ignored.
+fn processes_with(dir: &Path) -> Vec<String> {
     let needle = dir.display().to_string();
     if cfg!(windows) {
         let script = format!(
-            "(Get-CimInstance Win32_Process | Where-Object {{ $_.ProcessId -ne $PID -and $_.CommandLine -like '*{}*' }} | Measure-Object).Count",
+            "Get-CimInstance Win32_Process | Where-Object {{ $_.ProcessId -ne $PID -and $_.Name -match '^(chrome|msedge)' -and $_.CommandLine -like '*{}*' }} | ForEach-Object {{ \"$($_.Name) $($_.ProcessId)\" }}",
             needle.replace('\'', "''")
         );
         let out = Command::new("powershell")
@@ -222,15 +223,19 @@ fn processes_with(dir: &Path) -> usize {
             .output()
             .expect("powershell");
         String::from_utf8_lossy(&out.stdout)
-            .trim()
-            .parse()
-            .unwrap_or(0)
+            .lines()
+            .map(|l| l.trim().to_owned())
+            .filter(|l| !l.is_empty())
+            .collect()
     } else {
         let out = Command::new("pgrep")
             .args(["-f", &needle])
             .output()
             .expect("pgrep");
-        String::from_utf8_lossy(&out.stdout).lines().count()
+        String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .map(str::to_owned)
+            .collect()
     }
 }
 
@@ -243,13 +248,13 @@ impl Drop for Launched {
         let start = Instant::now();
         loop {
             let left = processes_with(self.dir.path());
-            if left == 0 {
+            if left.is_empty() {
                 return;
             }
             kill_matching(self.dir.path());
             assert!(
                 start.elapsed() < Duration::from_secs(10),
-                "{} process(es) still reference {} after kill",
+                "{:?} still reference {} after kill",
                 left,
                 self.dir.path().display()
             );
