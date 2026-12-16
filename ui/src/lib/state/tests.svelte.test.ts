@@ -128,6 +128,17 @@ test('watcher refresh leaves busy and error alone', async () => {
   expect(tests.errorOp).toBe('Save');
 });
 
+test('a burst of watcher events coalesces into at most two list calls', async () => {
+  let release!: (l: never[]) => void;
+  vi.mocked(ipc.listTests).mockClear();
+  vi.mocked(ipc.listTests).mockReturnValueOnce(new Promise((r) => (release = r)));
+  vi.mocked(ipc.listTests).mockResolvedValue([]);
+  for (let i = 0; i < 50; i++) tests.onWorkspaceChanged({ path: `tests/t${i}.yml` } as never);
+  release([]);
+  await new Promise((r) => setTimeout(r, 10));
+  expect(vi.mocked(ipc.listTests).mock.calls.length).toBe(2);
+});
+
 test('commit result for a no-longer-active test does not change selection', async () => {
   let done!: (r: EditResultDto) => void;
   vi.mocked(ipc.applyEdit).mockReturnValue(new Promise((r) => (done = r)));

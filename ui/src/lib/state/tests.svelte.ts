@@ -68,11 +68,26 @@ class TestsState {
   }
 
   /** Watcher-driven refresh: never touches `busy`; surfaces a failure only if no error is showing. */
+  // Latest-wins: a burst of watcher events (hundreds of files) costs at most two `listTests` calls.
+  #refreshing = false;
+  #refreshAgain = false;
   async #backgroundRefresh(): Promise<void> {
+    if (this.#refreshing) {
+      this.#refreshAgain = true;
+      return;
+    }
+    this.#refreshing = true;
     try {
-      this.list = await ipc.listTests();
-    } catch (e) {
-      if (this.error === null) this.fail(e, 'Load tests');
+      do {
+        this.#refreshAgain = false;
+        try {
+          this.list = await ipc.listTests();
+        } catch (e) {
+          if (this.error === null) this.fail(e, 'Load tests');
+        }
+      } while (this.#refreshAgain);
+    } finally {
+      this.#refreshing = false;
     }
   }
 
