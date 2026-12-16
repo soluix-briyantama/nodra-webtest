@@ -3,6 +3,8 @@
   import type { EditCommand, StepDto, StepField, ValidationIssueDto } from '../ipc';
   import { ACTION_LABELS, EDITOR_ACTIONS } from './ActionLabels';
   import ContextMenu from './ContextMenu.svelte';
+  import StepBadge from './StepBadge.svelte';
+  import type { StepResult } from '../ipc/generated/StepResult';
   import '../icons.css';
   import '../table.css';
 
@@ -12,6 +14,8 @@
     selectedId,
     readOnly,
     busy,
+    results = {},
+    running = null,
     onselect,
     oncommit,
     oncommand,
@@ -24,6 +28,8 @@
     selectedId: string | null;
     readOnly: boolean;
     busy: boolean;
+    results?: Record<string, StepResult>;
+    running?: string | null;
     onselect: (id: string) => void;
     oncommit: (id: string, field: StepField, text: string) => Promise<string | null>;
     oncommand: (cmd: EditCommand) => void;
@@ -338,7 +344,7 @@
                 {/if}
                 {#if editing.error}<span class="field-error" role="alert">{editing.error}</span>{/if}
               {:else if f === 'action'}
-                <span class="a-text">{text}</span>{#if !step.enabled}<span class="b"><i class="ic ic-ban" aria-hidden="true"></i>Disabled</span>{/if}
+                <span class="a-text">{text}</span>{#if !step.enabled}<span class="b"><i class="ic ic-ban" aria-hidden="true"></i>Disabled</span>{/if}{@const r = results[step.id]}{#if step.id === running}<StepBadge kind="running" />{:else if r}<StepBadge kind={r.status} soft={r.soft} durationMs={r.durationMs} />{/if}
               {:else}
                 {text}
               {/if}

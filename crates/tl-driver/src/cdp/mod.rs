@@ -1,9 +1,12 @@
 //! Chrome DevTools Protocol adapter: WebSocket client and endpoint resolution.
 
 pub mod client;
+pub mod driver;
 pub mod endpoint;
+pub mod input;
 
 pub use client::{CdpClient, CdpEvent};
+pub use driver::{CdpConfig, CdpDriver};
 
 use std::fmt;
 

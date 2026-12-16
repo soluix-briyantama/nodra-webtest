@@ -1,1 +1,218 @@
-//! placeholder
+//! Run controls: pause, resume, step over, stop.
+#![allow(dead_code)] // wired by the run loop
+use tl_core::run::{PauseReason, RunControl, RunEvent};
+use tokio::sync::mpsc;
+use tokio_util::sync::CancellationToken;
+
+use crate::observer::RunObserver;
+
+/// Handle given to the caller of `start`.
+#[derive(Clone)]
+pub struct RunHandle {
+    tx: mpsc::UnboundedSender<RunControl>,
+    cancel: CancellationToken,
+}
+
+impl RunHandle {
+    pub fn control(&self, c: RunControl) {
+        if c == RunControl::Stop {
+            self.stop();
+        } else {
+            // A closed channel means the run is over: nothing to control.
+            let _ = self.tx.send(c);
+        }
+    }
+
+    pub fn stop(&self) {
+        self.cancel.cancel();
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Gate {
+    Go,
+    Stop,
+}
+
+pub(crate) struct Controller {
+    rx: mpsc::UnboundedReceiver<RunControl>,
+    cancel: CancellationToken,
+    /// Pause requested while running.
+    pending: Option<PauseReason>,
+    /// The step about to run is the single step of a step over.
+    stepping: bool,
+}
+
+pub(crate) fn channel() -> (RunHandle, Controller) {
+    let (tx, rx) = mpsc::unbounded_channel();
+    let cancel = CancellationToken::new();
+    (
+        RunHandle {
+            tx,
+            cancel: cancel.clone(),
+        },
+        Controller {
+            rx,
+            cancel,
+            pending: None,
+            stepping: false,
+        },
+    )
+}
+
+impl Controller {
+    pub(crate) fn cancel_token(&self) -> CancellationToken {
+        self.cancel.clone()
+    }
+
+    /// Call after the last step: a pause requested meanwhile is dropped.
+    pub(crate) fn drop_pending_pause(&mut self) {
+        self.pending = None;
+        while self.rx.try_recv().is_ok() {}
+    }
+
+    pub(crate) fn step_done(&mut self) {
+        if self.stepping {
+            self.stepping = false;
+            self.pending = Some(PauseReason::StepOver);
+        }
+    }
+
+    fn absorb(&mut self) {
+        while let Ok(c) = self.rx.try_recv() {
+            match c {
+                RunControl::Pause => self.pending = Some(PauseReason::Requested),
+                RunControl::StepOver => {
+                    self.pending.get_or_insert(PauseReason::Requested);
+                }
+                RunControl::Resume | RunControl::Stop => {}
+            }
+        }
+    }
+
+    pub(crate) async fn before_step(&mut self, next_seq: u32, observer: &dyn RunObserver) -> Gate {
+        if self.cancel.is_cancelled() {
+            return Gate::Stop;
+        }
+        self.absorb();
+        let Some(reason) = self.pending.take() else {
+            return Gate::Go;
+        };
+        observer.on_event(RunEvent::Paused { next_seq, reason });
+        loop {
+            tokio::select! {
+                () = self.cancel.cancelled() => return Gate::Stop,
+                c = self.rx.recv() => match c {
+                    Some(RunControl::Resume) => {
+                        observer.on_event(RunEvent::Resumed);
+                        return Gate::Go;
+                    }
+                    Some(RunControl::StepOver) => {
+                        observer.on_event(RunEvent::Resumed);
+                        self.stepping = true;
+                        return Gate::Go;
+                    }
+                    Some(RunControl::Pause) => {}
+                    // Handle dropped: nobody can resume.
+                    None => return Gate::Stop,
+                    Some(RunControl::Stop) => return Gate::Stop,
+                },
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::observer::CollectingObserver;
+    use std::sync::Arc;
+
+    #[tokio::test(start_paused = true)]
+    async fn pause_step_over_resume_sequence() {
+        let (h, mut c) = channel();
+        let o = Arc::new(CollectingObserver::new());
+        assert_eq!(c.before_step(1, &*o).await, Gate::Go);
+        c.step_done();
+        h.control(RunControl::Pause);
+        let h2 = h.clone();
+        let t = tokio::spawn(async move {
+            tokio::task::yield_now().await;
+            h2.control(RunControl::StepOver);
+        });
+        assert_eq!(c.before_step(2, &*o).await, Gate::Go);
+        t.await.unwrap();
+        c.step_done();
+        let h3 = h.clone();
+        let t = tokio::spawn(async move {
+            tokio::task::yield_now().await;
+            h3.control(RunControl::Resume);
+        });
+        assert_eq!(c.before_step(3, &*o).await, Gate::Go);
+        t.await.unwrap();
+        c.step_done();
+        assert_eq!(c.before_step(4, &*o).await, Gate::Go);
+        assert_eq!(
+            o.events(),
+            vec![
+                RunEvent::Paused {
+                    next_seq: 2,
+                    reason: PauseReason::Requested
+                },
+                RunEvent::Resumed,
+                RunEvent::Paused {
+                    next_seq: 3,
+                    reason: PauseReason::StepOver
+                },
+                RunEvent::Resumed,
+            ]
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn resume_while_running_is_ignored_and_running_step_over_pauses() {
+        let (h, mut c) = channel();
+        let o = CollectingObserver::new();
+        h.control(RunControl::Resume);
+        assert_eq!(c.before_step(1, &o).await, Gate::Go);
+        assert!(o.events().is_empty());
+        h.control(RunControl::StepOver);
+        let h2 = h.clone();
+        tokio::spawn(async move {
+            tokio::task::yield_now().await;
+            h2.control(RunControl::Resume);
+        });
+        assert_eq!(c.before_step(2, &o).await, Gate::Go);
+        assert_eq!(
+            o.events()[0],
+            RunEvent::Paused {
+                next_seq: 2,
+                reason: PauseReason::Requested
+            }
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn stop_while_paused_returns_stop() {
+        let (h, mut c) = channel();
+        let o = CollectingObserver::new();
+        h.control(RunControl::Pause);
+        let h2 = h.clone();
+        tokio::spawn(async move {
+            tokio::task::yield_now().await;
+            h2.stop();
+        });
+        assert_eq!(c.before_step(1, &o).await, Gate::Stop);
+        assert!(c.cancel_token().is_cancelled());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn pause_during_last_step_is_dropped() {
+        let (h, mut c) = channel();
+        let o = CollectingObserver::new();
+        h.control(RunControl::Pause);
+        c.drop_pending_pause();
+        assert_eq!(c.before_step(1, &o).await, Gate::Go);
+        assert!(o.events().is_empty());
+    }
+}
