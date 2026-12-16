@@ -1,0 +1,40 @@
+import type { IpcError } from './generated/IpcError';
+
+/** Template: `<Operation> failed: <cause> (<CODE>). <Next step>.` (ui-guidelines section 6). */
+export function describeError(e: IpcError, operation = 'Request'): string {
+  const f = (cause: string, next: string) => `${operation} failed: ${cause} (${e.code}). ${next}.`;
+  switch (e.code) {
+    case 'NOT_A_WORKSPACE':
+      return f('this folder is not a workspace', 'Choose a folder that contains testlite.workspace.yml, or create a workspace there');
+    case 'WORKSPACE_EXISTS':
+      return f('this folder already holds a workspace', 'Open it instead, or choose another folder');
+    case 'INVALID_PATH':
+      return f('the path is not allowed', 'Choose a folder inside your workspace');
+    case 'PARSE_ERROR':
+      return f(e.message, 'Fix the file, then reload');
+    case 'UNSUPPORTED_SCHEMA_VERSION':
+      return f('the file was saved by a newer Testlite', 'Update Testlite to edit it');
+    case 'IO':
+      return f(e.message, 'Check the folder permissions, then try again');
+    case 'CORRUPT':
+      return f(e.message, 'Restore the file from backup or version control');
+    case 'DB_LOCKED':
+      return f('the history database is busy', 'Close other Testlite windows, then try again');
+    case 'HISTORY_UNAVAILABLE':
+      return f(e.message, 'Test files still work; restart Testlite to retry history');
+    case 'FILE_CHANGED_ON_DISK':
+      return f('the file changed on disk', 'Reload it, or keep your edits');
+    case 'UNSAVED_EDITS':
+      return f('there are unsaved edits', 'Save them, or discard them to reload');
+    case 'INVALID_ARGUMENT':
+      return f(e.message, 'Correct the input, then try again');
+    case 'NO_OPEN_WORKSPACE':
+      return f('no workspace is open', 'Open or create a workspace first');
+    case 'INTERNAL':
+      return f(e.message, 'Try again; report it if it persists');
+    default: {
+      const unreachable: never = e.code;
+      return unreachable;
+    }
+  }
+}

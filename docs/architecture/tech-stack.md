@@ -55,7 +55,7 @@ Points the prototype SHALL settle (R12.8):
 | Step table | Own component with row virtualization; keyboard reordering and move up/down commands (R2.3, R2.4) |
 | Undo and redo | Command stack in the UI over the core's edit commands (R2.3) |
 | Accessibility | WCAG 2.2 AA for core flows (NFR-8); semantic table, focus management, non-drag alternatives |
-| IPC types | Rust-side types exported to TypeScript so command payloads are typed on both sides; the generator is chosen in the prototype |
+| IPC types | `ts-rs` 12 on the DTOs in `src-tauri`; `ErrorCode` via the optional `ts` feature of `tl-core`; generated files committed in `ui/src/lib/ipc/generated/` and checked for drift in CI ([ADR-0011](adr/0011-ipc-types-ts-rs.md)) |
 
 Rules:
 

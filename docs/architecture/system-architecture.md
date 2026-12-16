@@ -207,7 +207,7 @@ Only commands listed in the Tauri capability file are callable, from the main wi
 
 | Area | Commands | Requirements |
 |---|---|---|
-| Workspace | `workspace_create`, `workspace_open`, `workspace_recent`, `workspace_close`, `file_reload` | R1.1, R1.2, R1.5 |
+| Workspace | `workspace_pick_folder`, `workspace_create`, `workspace_open`, `workspace_recent`, `workspace_close`, `file_reload`, `file_keep_edits` (the folder dialog is opened from Rust; the UI has no dialog permission) | R1.1, R1.2, R1.5 |
 | Tests | `test_list`, `test_read`, `test_save`, `test_delete`, `test_validate` | R2 |
 | Elements | `element_list`, `element_save`, `element_delete`, `element_usage` | R4.1, R4.6 |
 | Browsers and profiles | `browser_detect`, `profile_list`, `profile_save` | R6.1, R6.3 |

@@ -1,0 +1,55 @@
+/* Subset of .opendesign/testlite-ui/tokens.css (dark theme) used by E01 screens. */
+:root {
+  color-scheme: dark;
+  --bg: #08090a;
+  --panel: #0f1011;
+  --surface: #191a1b;
+  --text: #f7f8f8;
+  --muted: #a3a8b1;
+  --border: rgba(255, 255, 255, 0.08);
+  --border-control: #71767e;
+  --focus: #828fff;
+  --accent: #5e6ad2;
+  --accent-hover: #4f5bc8;
+  --warn: #eab308;
+  --info: #828fff;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  font-family: 'Inter Variable', system-ui, sans-serif;
+  font-size: 14px;
+}
+body { margin: 0; background: var(--bg); color: var(--text); }
+main { max-width: 720px; margin: 0 auto; padding: var(--space-4); display: grid; gap: var(--space-4); }
+h1, h2 { margin: 0; font-weight: 600; }
+h1 { font-size: 24px; }
+h2 { font-size: 18px; }
+.muted { color: var(--muted); }
+.btn {
+  min-height: 32px; padding: 0 var(--space-3); border-radius: var(--radius-sm);
+  border: 1px solid var(--border-control); background: var(--surface); color: var(--text); font: inherit; cursor: pointer;
+}
+.btn:hover { background: var(--panel); }
+.btn.pri { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.pri:hover { background: var(--accent-hover); }
+.btn:disabled { opacity: 0.6; cursor: not-allowed; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.row { display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center; }
+.banner {
+  display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; padding: var(--space-3);
+  background: var(--surface); border: 1px solid var(--border); border-left: 4px solid var(--info); border-radius: var(--radius-md);
+}
+.banner.warning { border-left-color: var(--warn); }
+.banner i { font-style: normal; font-weight: 700; }
+.banner .actions { display: inline-flex; gap: var(--space-2); margin-left: auto; }
+.recent { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.recent .btn { width: 100%; text-align: left; display: grid; }
+.error { color: #ff8a8a; margin: 0; }
+.backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6); display: grid; place-items: center; }
+.dialog { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-md); padding: var(--space-4); display: grid; gap: var(--space-3); min-width: 360px; max-width: 90vw; }
+label { display: grid; gap: var(--space-1); }
+input { min-height: 32px; padding: 0 var(--space-2); border-radius: var(--radius-sm); border: 1px solid var(--border-control); background: var(--bg); color: var(--text); font: inherit; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

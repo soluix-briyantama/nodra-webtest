@@ -1,8 +1,13 @@
 <script lang="ts">
-  let count = $state(0);
+  import './lib/styles.css';
+  import Welcome from './lib/views/Welcome.svelte';
+  import Workspace from './lib/views/Workspace.svelte';
+  import { workspace } from './lib/state/workspace.svelte';
+
+  $effect(() => {
+    const unsub = workspace.init();
+    return () => void unsub.then((f) => f());
+  });
 </script>
 
-<main>
-  <h1>Testlite</h1>
-  <button onclick={() => count++}>Clicks: {count}</button>
-</main>
+{#if workspace.info}<Workspace />{:else}<Welcome />{/if}
