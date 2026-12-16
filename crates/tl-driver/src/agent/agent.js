@@ -4,6 +4,9 @@
   const ids = new Map();
   let seq = 0;
   const SNIPPET_MAX = 2000;
+  const VALUE_MAX = 262144;
+  // ponytail: values over 256 KiB are cut and end in an ellipsis, so equality on them cannot pass
+  const cap = (v) => (typeof v === 'string' && v.length > VALUE_MAX ? v.slice(0, VALUE_MAX) + '\u2026' : v);
 
   const norm = (s) => (s || '').replace(/\s+/g, ' ').trim();
   const matches = (hay, needle, exact) => {
@@ -237,11 +240,11 @@
         visible: isVisible(el),
         enabled: isEnabled(el),
         checked: checkable ? el.checked : aria === 'true' ? true : aria === 'false' ? false : null,
-        text: el.innerText != null ? el.innerText : el.textContent || '',
-        value: 'value' in el && typeof el.value === 'string' ? el.value : null,
+        text: cap(el.innerText != null ? el.innerText : el.textContent || ''),
+        value: 'value' in el && typeof el.value === 'string' ? cap(el.value) : null,
       };
     }),
-    attribute: (id, name) => withEl(id, (el) => ({ value: el.getAttribute(name) })),
+    attribute: (id, name) => withEl(id, (el) => ({ value: cap(el.getAttribute(name)) })),
     domSnippet: (id) => withEl(id, (el) => ({ html: el.outerHTML.slice(0, SNIPPET_MAX) })),
     center: (id) => withEl(id, (el) => {
       el.scrollIntoView({ block: 'center', inline: 'center' });

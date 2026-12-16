@@ -223,3 +223,10 @@ test('result and running badges show after the action text without new tab stops
   expect(cell(2, 1).textContent).toContain('Running');
   expect(document.querySelectorAll('td[tabindex="0"]').length).toBe(1);
 });
+
+test('busy blocks cell editing', () => {
+  show({ busy: true });
+  cell(0, 3).dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+  flushSync();
+  expect(document.querySelector('.cell-edit')).toBeNull();
+});

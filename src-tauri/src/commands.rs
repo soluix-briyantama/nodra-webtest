@@ -5,7 +5,9 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Emitter, State};
 use tauri_plugin_dialog::DialogExt;
-use tl_core::{EditCommand, ErrorCode, RunControl, RunEvent, RunSelection};
+use tl_core::{
+    EditCommand, ErrorCode, RunControl, RunError, RunErrorCode, RunEvent, RunSelection, RunStatus,
+};
 use tl_driver::cdp::{CdpConfig, CdpDriver};
 use tl_engine::{EnginePorts, RunObserver, RunRequest};
 use tl_store::{new_workspace_id, ChangeSink, OpenWorkspace, WorkspaceChange};
@@ -14,7 +16,7 @@ use crate::dto::{
     EditResultDto, IpcError, RecentEntryDto, RunStartedDto, TestDocDto, TestSummaryDto,
     ValidationIssueDto, WorkspaceChangedDto, WorkspaceInfoDto,
 };
-use crate::state::{ActiveRun, AppState, NoElements};
+use crate::state::{AppState, NoElements, RunClaim};
 
 const CHANGED_EVENT: &str = "workspace-changed";
 
@@ -71,8 +73,8 @@ fn install(
 /// Asks the active run, if any, to stop. A poisoned lock means no run can be reached.
 fn stop_active_run(state: &AppState) {
     if let Ok(g) = state.run.lock() {
-        if let Some(run) = g.as_ref() {
-            run.handle.stop();
+        if let Some(h) = g.as_ref().and_then(|r| r.handle.as_ref()) {
+            h.stop();
         }
     }
 }
@@ -186,8 +188,8 @@ pub async fn workspace_close(state: State<'_, AppState>) -> Result<(), IpcError>
     let run = Arc::clone(&state.run);
     blocking(move || {
         let _op = lock(&op_lock)?;
-        if let Some(run) = lock(&run)?.as_ref() {
-            run.handle.stop();
+        if let Some(h) = lock(&run)?.as_ref().and_then(|r| r.handle.as_ref()) {
+            h.stop();
         }
         // Dropping stops the watcher and the writer thread.
         let old = lock(&current)?.take();
@@ -308,12 +310,10 @@ pub async fn run_start(
             )
         })?;
     let state = state.inner().clone();
-    if lock(&state.run)?.is_some() {
-        return Err(IpcError::new(
-            ErrorCode::RunInProgress,
-            "a run is already active",
-        ));
-    }
+    let run_id = tl_store::new_run_id()?;
+    // Claim before connecting so a losing start never opens a browser tab; freed on every early return.
+    let claim = RunClaim::try_claim(&state.run, &run_id)
+        .ok_or_else(|| IpcError::new(ErrorCode::RunInProgress, "a run is already active"))?;
     let current = Arc::clone(&state.current);
     let test_path = path.clone();
     let snap = blocking(move || with_current(&current, |ws| ws.run_snapshot(&path))).await?;
@@ -328,7 +328,6 @@ pub async fn run_start(
             format!("could not connect to {endpoint}: {e}"),
         )
     })?;
-    let run_id = tl_store::new_run_id()?;
     let ports = EnginePorts {
         driver: Arc::new(driver),
         clock: state.deps.clock.clone(),
@@ -345,31 +344,26 @@ pub async fn run_start(
         default_timeout_ms: snap.default_timeout_ms,
         workspace_root: snap.workspace_root,
     };
-    // Claim the slot and start under one guard so two racing starts cannot both run.
-    let join = {
-        let mut slot = lock(&state.run)?;
-        if slot.is_some() {
-            return Err(IpcError::new(
-                ErrorCode::RunInProgress,
-                "a run is already active",
-            ));
-        }
-        let (handle, join) = tl_engine::start(ports, req, Arc::new(ChannelObserver(on_event)));
-        *slot = Some(ActiveRun {
-            id: run_id.clone(),
-            handle,
-        });
-        join
-    };
-    let slot = Arc::clone(&state.run);
-    let id = run_id.clone();
+    // The engine closes its driver when it ends; no fallible step remains after the connect.
+    let on_panic = on_event.clone();
+    let (handle, join) = tl_engine::start(ports, req, Arc::new(ChannelObserver(on_event)));
+    claim.set_handle(handle);
     tauri::async_runtime::spawn(async move {
-        // The summary reaches the UI through the `Finished` event; a panicked run just frees the slot.
-        let _ = join.await;
-        if let Ok(mut g) = slot.lock() {
-            if g.as_ref().is_some_and(|r| r.id == id) {
-                *g = None;
-            }
+        // The claim frees the slot when this task ends, panic or not.
+        let _claim = claim;
+        if join.await.is_err() {
+            // ponytail: best-effort send; a closed window just drops it
+            let _ = on_panic.send(RunEvent::Finished {
+                status: RunStatus::Errored,
+                error: Some(RunError {
+                    code: RunErrorCode::Internal,
+                    message: "the run stopped unexpectedly".into(),
+                    expected: None,
+                    actual: None,
+                }),
+                attempts: 1,
+                duration_ms: 0,
+            });
         }
     });
     Ok(RunStartedDto { run_id })
@@ -382,9 +376,13 @@ pub async fn run_control(
     control: RunControl,
 ) -> Result<(), IpcError> {
     let g = lock(&state.run)?;
-    match g.as_ref().filter(|r| r.id == run_id) {
-        Some(run) => {
-            run.handle.control(control);
+    match g
+        .as_ref()
+        .filter(|r| r.id == run_id)
+        .and_then(|r| r.handle.as_ref())
+    {
+        Some(h) => {
+            h.control(control);
             Ok(())
         }
         None => Err(IpcError::new(

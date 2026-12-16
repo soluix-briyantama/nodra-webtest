@@ -822,7 +822,7 @@ async fn fixed_wait_sleeps_virtual_time() {
     assert_eq!(r.status, StepStatus::Passed);
     assert!(t0.elapsed() >= Duration::from_secs(5));
     assert!(r.duration_ms >= 5000);
-    assert!(d.calls().is_empty(), "{:?}", d.calls());
+    assert_eq!(d.calls(), ["close"]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -969,7 +969,7 @@ async fn run_from_here_skips_earlier_steps() {
     assert_eq!(s.status, RunStatus::Passed);
     assert_eq!(ids(&ev), ["s2", "s3"]);
     assert!(matches!(&ev[0], RunEvent::Started { total_steps: 2, .. }));
-    assert_eq!(d.calls().len(), 2);
+    assert_eq!(d.calls().len(), 3); // two steps and close
 }
 
 #[tokio::test(start_paused = true)]
@@ -1369,4 +1369,178 @@ async fn overhead_per_step_p95_under_20ms() {
         eprintln!("overhead p95 per step: {p95:?}");
     }
     assert!(p95 < Duration::from_millis(20), "p95 {p95:?}");
+}
+
+// ---------- review fixes ----------
+
+#[tokio::test(start_paused = true)]
+async fn driver_is_closed_for_every_terminal_status() {
+    let passed = one(st("s1", A::Navigate).val("about:blank"), FakeDriver::new()).await;
+    let failed = one(st("s1", A::Navigate).val("nope"), FakeDriver::new()).await;
+    let errored = one(
+        st("s1", A::Click).at(".b"),
+        FakeDriver::new()
+            .with_element(el("b", ".b"))
+            .fail("click", DriverError::BrowserGone, 1),
+    )
+    .await;
+    for (s, want) in [
+        (&passed, RunStatus::Passed),
+        (&failed, RunStatus::Failed),
+        (&errored, RunStatus::Errored),
+    ] {
+        assert_eq!(s.0.status, want);
+        let n = s.2.calls().iter().filter(|c| *c == "close").count();
+        assert_eq!(n, 1, "{want:?}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn retry_closes_the_driver_once_at_the_end() {
+    let d = Arc::new(FakeDriver::new());
+    let mut t = test_of(vec![st("s1", A::Navigate).val("nope")]);
+    t.retries = Some(2);
+    run(t, &d, RunSelection::All).await;
+    assert_eq!(d.calls().iter().filter(|c| *c == "close").count(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn stop_during_failure_evidence_is_prompt() {
+    let d = Arc::new(
+        FakeDriver::new()
+            .with_element(el("b", ".b"))
+            .hang("click")
+            .hang("screenshot"),
+    );
+    let t0 = Instant::now();
+    let rig = launch(
+        Env::default(),
+        test_of(vec![st("s1", A::Click)
+            .at(".b")
+            .opt("timeoutMs", json!(1000))]),
+        &d,
+        RunSelection::All,
+    );
+    // Click hangs to deadline + grace (2 s); evidence then hangs on the screenshot.
+    tokio::time::sleep(ms(2500)).await;
+    assert!(d.calls().iter().any(|c| c.starts_with("screenshot")));
+    rig.handle.stop();
+    let s = rig.join.await.unwrap();
+    assert_eq!(s.status, RunStatus::Cancelled);
+    assert!(t0.elapsed() < ms(4100), "elapsed {:?}", t0.elapsed());
+}
+
+#[tokio::test(start_paused = true)]
+async fn poll_loops_end_with_their_own_failure_under_strict_deadline() {
+    let mut b = el("b", ".b");
+    b.text = "x".into();
+    let strict = || FakeDriver::new().with_element(b.clone()).strict_deadline();
+    let (s, r, _) = one(
+        asrt("s1", "textEquals")
+            .at(".b")
+            .val("y")
+            .opt("timeoutMs", json!(1000)),
+        strict(),
+    )
+    .await;
+    assert_eq!(s.status, RunStatus::Failed);
+    assert_eq!(code(&r), C::AssertionFailed);
+    let e = r.error.unwrap();
+    assert_eq!(
+        (e.expected.as_deref(), e.actual.as_deref()),
+        (Some("y"), Some("x"))
+    );
+    let (_, r, _) = one(
+        st("s1", A::WaitFor)
+            .opt("kind", json!("url"))
+            .val("http://never/")
+            .opt("timeoutMs", json!(1000)),
+        strict(),
+    )
+    .await;
+    assert_eq!((r.status, code(&r)), (StepStatus::Failed, C::Timeout));
+    let (_, r, _) = one(
+        st("s1", A::WaitFor)
+            .opt("kind", json!("element"))
+            .at(".missing")
+            .opt("timeoutMs", json!(1000)),
+        strict(),
+    )
+    .await;
+    assert_eq!((r.status, code(&r)), (StepStatus::Failed, C::Timeout));
+    let (_, r, _) = one(
+        st("s1", A::Click)
+            .at(".missing")
+            .opt("timeoutMs", json!(1000)),
+        strict(),
+    )
+    .await;
+    assert_eq!(
+        (r.status, code(&r)),
+        (StepStatus::Failed, C::ElementNotFound)
+    );
+    // A genuinely hung call is still a browser timeout.
+    let (_, r, _) = one(
+        st("s1", A::Click).at(".b").opt("timeoutMs", json!(1000)),
+        strict().hang("click"),
+    )
+    .await;
+    assert_eq!(
+        (r.status, code(&r)),
+        (StepStatus::Errored, C::BrowserTimeout)
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn upload_paths_must_stay_inside_the_workspace() {
+    for bad in [
+        r"C:\Windows\win.ini",
+        r"\Windows\win.ini",
+        "C:win.ini",
+        "/etc/passwd",
+        "../x",
+        "a/../../x",
+        r"\\server\share\f",
+    ] {
+        let (_, r, d) = one(
+            st("s1", A::UploadFile).at(".f").val(bad),
+            FakeDriver::new().with_element(el("f", ".f")),
+        )
+        .await;
+        assert_eq!(
+            (r.status, code(&r)),
+            (StepStatus::Failed, C::InvalidStep),
+            "{bad}"
+        );
+        assert_eq!(msg(&r), "uploadFile paths must stay inside the workspace");
+        assert!(d.calls().iter().all(|c| !c.starts_with("upload")), "{bad}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn missing_value_is_explicit() {
+    let d = || FakeDriver::new().with_element(el("b", ".b"));
+    let (_, r, _) = one(
+        st("s1", A::StoreValue)
+            .at(".b")
+            .val("v")
+            .opt("from", json!("value")),
+        d(),
+    )
+    .await;
+    assert_eq!((r.status, code(&r)), (StepStatus::Failed, C::InvalidStep));
+    assert_eq!(msg(&r), "element has no value");
+    let (_, r, _) = one(
+        asrt("s1", "valueEquals")
+            .at(".b")
+            .val("")
+            .opt("timeoutMs", json!(300)),
+        d(),
+    )
+    .await;
+    assert_eq!(
+        (r.status, code(&r)),
+        (StepStatus::Failed, C::AssertionFailed)
+    );
+    assert_eq!(r.error.unwrap().actual.as_deref(), Some("no value"));
 }

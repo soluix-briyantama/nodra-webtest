@@ -15,10 +15,10 @@ async fn bounded<T, Fut: std::future::Future<Output = Result<T, DriverError>>>(
         deadline: EVIDENCE_TIMEOUT,
         cancel: cancel.clone(),
     };
-    tokio::time::timeout(EVIDENCE_TIMEOUT + HANG_GRACE, f(cx))
-        .await
-        .ok()?
-        .ok()
+    tokio::select! {
+        () = cancel.cancelled() => None,
+        r = tokio::time::timeout(EVIDENCE_TIMEOUT + HANG_GRACE, f(cx)) => r.ok()?.ok(),
+    }
 }
 
 /// Screenshot, URL, element DOM, diagnostics since `console_mark`. Calls run concurrently,

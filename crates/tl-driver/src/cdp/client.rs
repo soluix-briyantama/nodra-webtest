@@ -17,7 +17,8 @@ use tokio_util::sync::CancellationToken;
 
 type Sink = SplitSink<WebSocketStream<MaybeTlsStream<TcpStream>>, Message>;
 type Reply = Result<Value, CdpError>;
-const EVENT_CAPACITY: usize = 1024;
+const EVENT_CAPACITY: usize = 16384;
+const MAX_MESSAGE: usize = 128 * 1024 * 1024;
 
 /// A protocol event (a message without `id`).
 #[derive(Debug, Clone)]
@@ -64,9 +65,16 @@ impl Drop for CdpClient {
 
 impl CdpClient {
     pub async fn connect(ws_url: &str) -> Result<Self, CdpError> {
-        let (ws, _) = tokio_tungstenite::connect_async(ws_url)
-            .await
-            .map_err(|e| CdpError::Io(e.to_string()))?;
+        let (ws, _) = tokio_tungstenite::connect_async_with_config(
+            ws_url,
+            Some(
+                tokio_tungstenite::tungstenite::protocol::WebSocketConfig::default()
+                    .max_message_size(Some(MAX_MESSAGE)),
+            ),
+            false,
+        )
+        .await
+        .map_err(|e| CdpError::Io(e.to_string()))?;
         let (sink, mut stream) = ws.split();
         let (events, _) = broadcast::channel(EVENT_CAPACITY);
         let shared = Arc::new(Shared {

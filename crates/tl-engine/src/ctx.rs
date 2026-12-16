@@ -21,6 +21,30 @@ pub(crate) enum StepError {
     Failed(RunError),
     Errored(RunError),
     Cancelled,
+    /// The driver gave up because the step deadline passed. Poll loops turn it into their
+    /// own failure; anywhere else it is `Errored BROWSER_TIMEOUT` (see `into_final`).
+    Deadline,
+}
+
+/// Replaces `Deadline` with the caller's own failure.
+pub(crate) fn or_deadline<T>(
+    r: Result<T, StepError>,
+    f: impl FnOnce() -> StepError,
+) -> Result<T, StepError> {
+    match r {
+        Err(StepError::Deadline) => Err(f()),
+        r => r,
+    }
+}
+
+impl StepError {
+    /// A `Deadline` that no loop claimed is a browser that did not answer.
+    pub(crate) fn into_final(self) -> Self {
+        match self {
+            Self::Deadline => map_driver_error(DriverError::Timeout),
+            e => e,
+        }
+    }
 }
 
 pub(crate) fn run_error(code: RunErrorCode, message: impl Into<String>) -> RunError {
@@ -102,6 +126,9 @@ impl StepCx<'_> {
         tokio::select! {
             () = self.cancel.cancelled() => Err(StepError::Cancelled),
             r = tokio::time::timeout(limit, fut) => match r {
+                Ok(Err(DriverError::Timeout)) if self.remaining().is_zero() => {
+                    Err(StepError::Deadline)
+                }
                 Ok(inner) => inner.map_err(map_driver_error),
                 Err(_) => Err(map_driver_error(DriverError::Timeout)),
             },
@@ -227,6 +254,7 @@ mod tests {
             StepError::Failed(r) => ("failed", Some(r.code)),
             StepError::Errored(r) => ("errored", Some(r.code)),
             StepError::Cancelled => ("cancelled", None),
+            StepError::Deadline => ("deadline", None),
         };
         assert_eq!(
             code(DriverError::BrowserGone),

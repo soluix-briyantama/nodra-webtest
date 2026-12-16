@@ -107,7 +107,7 @@
   function startEdit(row: number, c: number) {
     const s = steps[row];
     const f = FIELDS[c];
-    if (readOnly || !s || !f) return;
+    if (locked || !s || !f) return;
     editing = { row, col: c, draft: f === 'action' ? s.action : s[f], error: null };
   }
 
@@ -219,7 +219,8 @@
       handled();
       return run(moveCmd(i, e.key === 'ArrowUp' ? -1 : 1));
     }
-    if (e.key === 'Enter' || e.key === 'F2') return (handled(), startEdit(i, col));
+    const plain = !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey;
+    if ((e.key === 'Enter' && plain) || e.key === 'F2') return (handled(), startEdit(i, col));
     if (e.key === 'ArrowUp') return (handled(), void moveTo(i - 1, col));
     if (e.key === 'ArrowDown') return (handled(), void moveTo(i + 1, col));
     if (e.key === 'ArrowLeft') return (handled(), void moveTo(i, col - 1));

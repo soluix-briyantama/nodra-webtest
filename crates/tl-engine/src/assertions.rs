@@ -128,8 +128,9 @@ pub(crate) async fn assert_check(
         _ => expected.to_string(),
     };
 
+    let mut last = String::from("no result before the deadline");
     loop {
-        let ev = evaluate(
+        let r = evaluate(
             cx,
             check,
             locators,
@@ -138,9 +139,13 @@ pub(crate) async fn assert_check(
             count_expected,
             re.as_ref(),
         )
-        .await?;
-        if ev.pass {
-            return Ok(ev.resolved);
+        .await;
+        match r {
+            Ok(ev) if ev.pass => return Ok(ev.resolved),
+            Ok(ev) => last = ev.actual,
+            // Out of step time mid-evaluation: report the last value seen.
+            Err(StepError::Deadline) => {}
+            Err(e) => return Err(e),
         }
         if cx.remaining().is_zero() {
             let mut e = crate::ctx::run_error(
@@ -148,7 +153,7 @@ pub(crate) async fn assert_check(
                 format!("Assertion {} failed", check.name()),
             );
             e.expected = Some(shown);
-            e.actual = Some(ev.actual);
+            e.actual = Some(last);
             return Err(StepError::Failed(e));
         }
         poll_sleep(cx).await?;
@@ -281,10 +286,10 @@ async fn evaluate(
                     eval(t == expected, t, rl)
                 }
                 A::TextContains => eval(i.text.contains(expected), i.text, rl),
-                A::ValueEquals => {
-                    let v = i.value.unwrap_or_default();
-                    eval(v == expected, v, rl)
-                }
+                A::ValueEquals => match i.value {
+                    Some(v) => eval(v == expected, v, rl),
+                    None => eval(false, "no value", rl),
+                },
                 _ => {
                     let actual = match i.checked {
                         Some(true) => "checked",

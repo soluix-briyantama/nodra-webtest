@@ -76,6 +76,23 @@ test('start rejection sets error, phase idle', async () => {
   expect(run.phase).toBe('idle');
 });
 
+test('second start while one is pending is a no-op', async () => {
+  let resolve!: (v: { runId: string }) => void;
+  vi.mocked(ipc.runStart).mockImplementation(
+    (_p, _s, cb) =>
+      new Promise((r) => {
+        resolve = (v) => (cb(started), r(v));
+      }),
+  );
+  const a = run.start('t', { kind: 'all' }, []);
+  expect(run.phase).toBe('running');
+  const b = run.start('t', { kind: 'all' }, []);
+  resolve({ runId: 'r1' });
+  await Promise.all([a, b]);
+  expect(ipc.runStart).toHaveBeenCalledTimes(1);
+  expect(run.runId).toBe('r1');
+});
+
 test('control and stop call ipc with the run id', async () => {
   vi.mocked(ipc.runStart).mockImplementation(async (_p, _s, cb) => {
     cb(started);

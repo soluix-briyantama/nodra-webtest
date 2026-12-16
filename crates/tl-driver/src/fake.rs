@@ -54,6 +54,7 @@ struct Inner {
     fails: Vec<(&'static str, DriverError, u32)>,
     hangs: Vec<&'static str>,
     calls: Vec<String>,
+    strict_deadline: bool,
 }
 
 pub struct FakeDriver {
@@ -83,6 +84,7 @@ impl FakeDriver {
                 fails: Vec::new(),
                 hangs: Vec::new(),
                 calls: Vec::new(),
+                strict_deadline: false,
             }),
         }
     }
@@ -142,6 +144,12 @@ impl FakeDriver {
         self.st().hangs.push(op);
         self
     }
+    /// Like the CDP adapter: a call with a zero deadline returns `Timeout`.
+    pub fn strict_deadline(self) -> Self {
+        self.st().strict_deadline = true;
+        self
+    }
+
     pub fn calls(&self) -> Vec<String> {
         self.st().calls.clone()
     }
@@ -169,6 +177,9 @@ impl FakeDriver {
         }
         if cx.cancel.is_cancelled() {
             return Err(DriverError::Cancelled);
+        }
+        if cx.deadline.is_zero() && self.st().strict_deadline {
+            return Err(DriverError::Timeout);
         }
         Ok(())
     }

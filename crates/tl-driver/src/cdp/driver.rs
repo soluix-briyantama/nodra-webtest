@@ -87,6 +87,46 @@ struct State {
     frames: Vec<FrameCtx>,
 }
 
+const DIAG_TEXT_MAX: usize = 2000;
+const DIAG_MAX: usize = 500;
+
+/// Caps `s` to `max` chars, appending one `\u{2026}` when cut.
+fn cap_text(s: &str, max: usize) -> String {
+    match s.char_indices().nth(max) {
+        Some((i, _)) => format!("{}\u{2026}", &s[..i]),
+        None => s.to_owned(),
+    }
+}
+
+/// First `DIAG_MAX` entries; later ones only advance the logical index so marks stay valid.
+// ponytail: later diagnostics are dropped and counted, keep a ring buffer if the newest matter more
+#[derive(Default)]
+struct DiagLog {
+    items: Vec<Diag>,
+    dropped: u64,
+}
+
+impl DiagLog {
+    fn push(&mut self, d: Diag) {
+        if self.items.len() < DIAG_MAX {
+            self.items.push(d);
+        } else {
+            self.dropped += 1;
+        }
+    }
+
+    fn mark(&self) -> u64 {
+        self.items.len() as u64 + self.dropped
+    }
+
+    fn since(&self, mark: u64) -> &[Diag] {
+        let from = usize::try_from(mark)
+            .unwrap_or(usize::MAX)
+            .min(self.items.len());
+        &self.items[from..]
+    }
+}
+
 enum Diag {
     Console(ConsoleEntry),
     Net(NetworkFailure),
@@ -102,7 +142,9 @@ struct Inner {
     client: CdpClient,
     source: String,
     state: Mutex<State>,
-    diag: Mutex<Vec<Diag>>,
+    diag: Mutex<DiagLog>,
+    /// Last bootstrap failure of an auto-attached target; surfaced by the next `navigate`/`switch_frame`.
+    bootstrap_error: Mutex<Option<String>>,
     net: Mutex<NetState>,
     /// `(session, frameId)` -> execution context of the agent world.
     worlds: Mutex<HashMap<(String, String), i64>>,
@@ -173,7 +215,7 @@ fn remote_text(arg: &Value) -> String {
 fn console(level: &str, text: String) -> ConsoleEntry {
     ConsoleEntry {
         level: level.to_owned(),
-        text,
+        text: cap_text(&text, DIAG_TEXT_MAX),
     }
 }
 
@@ -235,11 +277,12 @@ fn on_network(method: &str, p: &Value, n: &mut NetState) -> Option<NetworkFailur
             if status < 400 {
                 return None;
             }
-            let url = p
-                .pointer("/response/url")
-                .and_then(Value::as_str)
-                .unwrap_or("")
-                .to_owned();
+            let url = cap_text(
+                p.pointer("/response/url")
+                    .and_then(Value::as_str)
+                    .unwrap_or(""),
+                DIAG_TEXT_MAX,
+            );
             let text = p
                 .pointer("/response/statusText")
                 .and_then(Value::as_str)
@@ -247,7 +290,7 @@ fn on_network(method: &str, p: &Value, n: &mut NetState) -> Option<NetworkFailur
             let reason = if text.is_empty() {
                 format!("HTTP {status}")
             } else {
-                text.to_owned()
+                cap_text(text, DIAG_TEXT_MAX)
             };
             Some(NetworkFailure {
                 url,
@@ -354,6 +397,30 @@ impl Inner {
         params: Value,
     ) -> Result<Value, DriverError> {
         self.raw(b, session, method, params).await.map_err(map_cdp)
+    }
+
+    /// Fallback when the load event may have been dropped: poll `document.readyState` in the main world.
+    async fn poll_ready_state(&self, b: &Budget, tab: &str) -> Result<(), DriverError> {
+        loop {
+            let r = self
+                .send(
+                    b,
+                    Some(tab),
+                    "Runtime.evaluate",
+                    json!({"expression": "document.readyState", "returnByValue": true}),
+                )
+                .await?;
+            if r.pointer("/result/value").and_then(Value::as_str) == Some("complete") {
+                return Ok(());
+            }
+            tokio::select! {
+                () = tokio::time::sleep(Duration::from_millis(50).min(b.left())) => {}
+                () = b.cancel.cancelled() => return Err(DriverError::Cancelled),
+            }
+            if b.left().is_zero() {
+                return Err(DriverError::Timeout);
+            }
+        }
     }
 
     fn tab_session(&self) -> Result<String, DriverError> {
@@ -629,8 +696,20 @@ impl Inner {
             let b = Budget::detached(EVENT_CALL);
             if kind == "iframe" || kind == "page" {
                 lock(&this.children).insert(target.clone(), session.clone());
-                // Errors: the target may already be gone; nothing to report to.
-                let _ = this.bootstrap(&b, &session, &target, waiting).await;
+                if let Err(e) = this.bootstrap(&b, &session, &target, waiting).await {
+                    // Never leave the page paused; the error surfaces on the next navigate/switch_frame.
+                    if waiting {
+                        let _ = this
+                            .raw(
+                                &b,
+                                Some(&session),
+                                "Runtime.runIfWaitingForDebugger",
+                                json!({}),
+                            )
+                            .await;
+                    }
+                    *lock(&this.bootstrap_error) = Some(format!("frame bootstrap failed: {e:?}"));
+                }
             } else if waiting {
                 let _ = this
                     .raw(
@@ -672,6 +751,7 @@ fn spawn_events(
                     Some(i) => i.on_event(ev),
                     None => break,
                 },
+                // ponytail: network idle may not settle after lag; reconnect-free resync arrives with E07
                 Err(RecvError::Lagged(_)) => {}
                 Err(RecvError::Closed) => break,
             }
@@ -695,7 +775,8 @@ impl CdpDriver {
                 current: String::new(),
                 frames: Vec::new(),
             }),
-            diag: Mutex::new(Vec::new()),
+            diag: Mutex::new(DiagLog::default()),
+            bootstrap_error: Mutex::new(None),
             net: Mutex::new(NetState {
                 urls: HashMap::new(),
                 inflight: HashSet::new(),
@@ -785,7 +866,7 @@ impl BrowserDriver for CdpDriver {
     }
 
     fn diagnostics_mark(&self) -> u64 {
-        lock(&self.inner.diag).len() as u64
+        lock(&self.inner.diag).mark()
     }
 
     async fn diagnostics_since(
@@ -794,9 +875,8 @@ impl BrowserDriver for CdpDriver {
         mark: u64,
     ) -> Result<Diagnostics, DriverError> {
         let d = lock(&self.inner.diag);
-        let from = usize::try_from(mark).unwrap_or(usize::MAX).min(d.len());
         let mut out = Diagnostics::default();
-        for e in &d[from..] {
+        for e in d.since(mark) {
             match e {
                 Diag::Console(c) => out.console_errors.push(c.clone()),
                 Diag::Net(n) => out.network_failures.push(n.clone()),
@@ -808,6 +888,9 @@ impl BrowserDriver for CdpDriver {
     async fn navigate(&self, cx: &CallCtx, url: &str) -> Result<(), DriverError> {
         let (i, b) = (&self.inner, Budget::of(cx));
         let tab = i.tab_session()?;
+        if let Some(e) = lock(&i.bootstrap_error).take() {
+            return Err(DriverError::Protocol(e));
+        }
         let mut rx = i.client.subscribe();
         let r = i
             .send(&b, Some(&tab), "Page.navigate", json!({"url": url}))
@@ -823,7 +906,8 @@ impl BrowserDriver for CdpDriver {
             tokio::select! {
                 ev = rx.recv() => match ev {
                     Ok(e) if e.method == "Page.loadEventFired" && e.session_id.as_deref() == Some(&tab) => return Ok(()),
-                    Ok(_) | Err(RecvError::Lagged(_)) => {}
+                    Ok(_) => {}
+                    Err(RecvError::Lagged(_)) => return i.poll_ready_state(&b, &tab).await,
                     Err(RecvError::Closed) => return Err(DriverError::BrowserGone),
                 },
                 () = tokio::time::sleep(b.left()) => return Err(DriverError::Timeout),
@@ -1116,6 +1200,11 @@ impl BrowserDriver for CdpDriver {
                 // ponytail: cross-origin frames rely on Target.setAutoAttach; if it proves unreliable
                 // return Unsupported("cross-origin frame") here instead of waiting for the child session.
                 let child = lock(&i.children).get(&frame_id).cloned();
+                if child.is_some() {
+                    if let Some(e) = lock(&i.bootstrap_error).take() {
+                        return Err(DriverError::Protocol(e));
+                    }
+                }
                 let frame_session = match child {
                     Some(s) => s,
                     None => {
@@ -1267,6 +1356,31 @@ mod tests {
             code: -32000,
             message: m.into(),
         }
+    }
+
+    #[test]
+    fn cap_text_truncates_with_ellipsis() {
+        assert_eq!(cap_text("abc", 3), "abc");
+        assert_eq!(cap_text("abcd", 3), "abc\u{2026}");
+        assert_eq!(cap_text("\u{e9}\u{e9}\u{e9}", 2), "\u{e9}\u{e9}\u{2026}");
+    }
+
+    #[test]
+    fn diag_log_caps_and_keeps_marks_logical() {
+        let mut l = DiagLog::default();
+        let e = || Diag::Console(console("error", "x".into()));
+        for _ in 0..DIAG_MAX {
+            l.push(e());
+        }
+        let mark = l.mark();
+        assert_eq!(mark, DIAG_MAX as u64);
+        l.push(e());
+        l.push(e());
+        assert_eq!(l.items.len(), DIAG_MAX);
+        assert_eq!(l.mark(), mark + 2);
+        assert!(l.since(mark).is_empty());
+        assert_eq!(l.since(10).len(), DIAG_MAX - 10);
+        assert!(l.since(u64::MAX).is_empty());
     }
 
     #[test]

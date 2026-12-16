@@ -44,6 +44,10 @@ impl From<StepError> for Stop {
             StepError::Failed(e) => Self::Failed(e),
             StepError::Errored(e) => Self::Errored(e),
             StepError::Cancelled => Self::Cancelled,
+            e @ StepError::Deadline => match e.into_final() {
+                StepError::Errored(e) => Self::Errored(e),
+                _ => Self::Cancelled,
+            },
         }
     }
 }
@@ -190,6 +194,7 @@ impl Engine {
                 .as_ref()
                 .map_or(0, |v| u32::try_from(v.len()).unwrap_or(u32::MAX)),
         });
+        let launched = selected.is_ok();
         let (status, error) = match selected {
             Err(id) => (
                 RunStatus::Errored,
@@ -200,7 +205,7 @@ impl Engine {
             ),
             Ok(indices) => self.attempts(&indices).await,
         };
-        if status == RunStatus::Cancelled {
+        if launched {
             self.close_driver().await;
         }
         self.emit(RunEvent::Finished {
@@ -217,7 +222,8 @@ impl Engine {
             deadline: CLOSE_TIMEOUT,
             cancel: CancellationToken::new(),
         };
-        // The adapter may be hung: bound the call, the result is irrelevant after a stop.
+        // The adapter may be hung: bound the call. The result is dropped on purpose: the run
+        // already has its final status and a failed close cannot change it.
         let _ = tokio::time::timeout(CLOSE_TIMEOUT, self.ports.driver.close(&c)).await;
     }
 
@@ -334,6 +340,10 @@ impl Engine {
             Err(StepError::Cancelled) => return Err(Stop::Cancelled),
             Err(StepError::Failed(e)) => (StepStatus::Failed, e),
             Err(StepError::Errored(e)) => (StepStatus::Errored, e),
+            Err(e @ StepError::Deadline) => match e.into_final() {
+                StepError::Errored(e) => (StepStatus::Errored, e),
+                _ => return Err(Stop::Cancelled),
+            },
         };
         result.status = status;
         // The called test's own failing step already carries the evidence.
@@ -351,6 +361,10 @@ impl Engine {
         result.error = Some(err.clone());
         self.emit(RunEvent::StepFinished { result });
         self.ctl.step_done();
+        // stop() during evidence capture wins over the step's own status.
+        if self.cancel.is_cancelled() {
+            return Err(Stop::Cancelled);
+        }
         match status {
             StepStatus::Failed if soft => {
                 self.soft_failed = true;

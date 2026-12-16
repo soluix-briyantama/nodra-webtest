@@ -28,7 +28,7 @@
 
 <section aria-label="Run result">
   {#if summary}
-    <p role="status">{summaryText}{#if attempt && attempt.of > 1} (attempt {attempt.n} of {attempt.of}){/if}</p>
+    <p>{summaryText}{#if attempt && attempt.of > 1} (attempt {attempt.n} of {attempt.of}){/if}</p>
   {/if}
   {#if shown}
     <div class="details">

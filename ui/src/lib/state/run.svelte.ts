@@ -20,7 +20,9 @@ class RunState {
 
   /** `stepIds`: ordered root step ids, used to number the failing step. */
   async start(path: string, selection: RunSelection, stepIds: string[]): Promise<void> {
+    if (this.phase === 'running' || this.phase === 'paused') return;
     this.reset();
+    this.phase = 'running';
     this.path = path;
     this.#stepIds = stepIds;
     try {

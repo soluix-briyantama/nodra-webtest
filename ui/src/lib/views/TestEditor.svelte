@@ -33,6 +33,17 @@
   const runOne = () => sel && go({ kind: 'steps', stepIds: [sel.id] });
   const ctl = (c: Parameters<typeof runState.control>[0]) => void runState.control(c);
 
+  let runBtn = $state<HTMLButtonElement>();
+  let stopBtn = $state<HTMLButtonElement>();
+  let wasActive = false;
+  $effect(() => {
+    const a = active;
+    const f = document.activeElement;
+    if (a && !wasActive) stopBtn?.focus();
+    else if (!a && wasActive && (!f || f === document.body || f === stopBtn)) runBtn?.focus();
+    wasActive = a;
+  });
+
   function runKey(e: KeyboardEvent): boolean {
     if (e.altKey || e.metaKey) return false;
     const k = e.key;
@@ -114,13 +125,13 @@
   {:else}
     <div class="toolbar" role="toolbar" aria-label="Run">
       <span>Run: {phaseLabel}</span>
-      <button type="button" class="btn pri" disabled={!canRun} title="Runs the steps shown here, including unsaved edits" aria-keyshortcuts="F5" onclick={runAll}>Run</button>
+      <button type="button" class="btn pri" bind:this={runBtn} disabled={!canRun} title="Runs the steps shown here, including unsaved edits" aria-keyshortcuts="F5" onclick={runAll}>Run</button>
       <button type="button" class="btn" disabled={!canRun || !sel} aria-keyshortcuts="Control+F5" onclick={runFrom}>Run from here</button>
       <button type="button" class="btn" disabled={!canRun || !sel} aria-keyshortcuts="Control+Shift+Enter" onclick={runOne}>Run selected step</button>
       <button type="button" class="btn" disabled={runState.phase !== 'running'} aria-keyshortcuts="Control+Shift+F5" onclick={() => ctl('pause')}>Pause</button>
       <button type="button" class="btn" disabled={runState.phase !== 'paused'} aria-keyshortcuts="F5" onclick={() => ctl('resume')}>Resume</button>
       <button type="button" class="btn" disabled={runState.phase !== 'paused'} aria-keyshortcuts="F10" onclick={() => ctl('stepOver')}>Step over</button>
-      <button type="button" class="btn" disabled={!active} aria-keyshortcuts="Shift+F5" onclick={() => ctl('stop')}>Stop</button>
+      <button type="button" class="btn" bind:this={stopBtn} disabled={!active} aria-keyshortcuts="Shift+F5" onclick={() => ctl('stop')}>Stop</button>
     </div>
     <div class="toolbar" role="toolbar" aria-label="Step actions">
       <button type="button" class="btn" disabled={locked} onclick={() => run({ kind: 'addStep', after: sel?.id ?? null, action: 'click' })}>Add step</button>

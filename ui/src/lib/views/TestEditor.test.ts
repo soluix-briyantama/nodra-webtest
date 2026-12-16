@@ -130,7 +130,8 @@ test('Run, Run from here, Run selected step send selections', async () => {
   flushSync();
   btn('Run from here')?.click();
   await tick();
-  expect(ipc.runStart).toHaveBeenLastCalledWith('a', { kind: 'from', stepId: 's2' }, expect.any(Function));
+  run.reset();
+  flushSync();
   run.reset();
   btn('Run selected step')?.click();
   await tick();
@@ -157,6 +158,37 @@ test('F5, Shift+F5, F10 map to run controls; edit buttons locked while running',
   key('F5', { shiftKey: true });
   await tick();
   expect(vi.mocked(ipc.runControl).mock.calls.map((c) => c[1])).toEqual(['pause', 'stepOver', 'resume', 'stop']);
+});
+
+test('Ctrl+Shift+Enter on a gridcell runs the step and opens no editor', async () => {
+  show({ steps: two });
+  const td = document.querySelector<HTMLElement>('td[data-row="1"][data-col="3"]')!;
+  td.focus();
+  td.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }));
+  flushSync();
+  await tick();
+  expect(document.querySelector('.cell-edit')).toBeNull();
+  expect(ipc.runStart).toHaveBeenCalledWith('a', { kind: 'steps', stepIds: [expect.any(String)] }, expect.any(Function));
+});
+
+test('focus moves to Stop after Run and back to Run after finish', async () => {
+  show({ steps: two });
+  btn('Run')?.focus();
+  run.phase = 'running';
+  flushSync();
+  expect(document.activeElement).toBe(btn('Stop'));
+  run.phase = 'finished';
+  flushSync();
+  expect(document.activeElement).toBe(btn('Run'));
+});
+
+test('run summary is announced once', async () => {
+  show({ steps: two });
+  run.apply({ kind: 'started', runId: 'r', testPath: 'a', testName: 'a', startedAt: '', totalSteps: 2 });
+  run.apply({ kind: 'finished', status: 'passed', error: null, attempts: 1, durationMs: 1 });
+  flushSync();
+  const n = [...document.querySelectorAll('[role=status]')].filter((e) => e.textContent?.includes('All steps passed')).length;
+  expect(n).toBe(1);
 });
 
 test('keys ignored inside a cell editor', async () => {

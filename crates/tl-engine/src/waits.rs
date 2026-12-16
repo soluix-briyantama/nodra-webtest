@@ -6,7 +6,7 @@ use tl_core::run::{ResolvedLocator, RunErrorCode};
 use tl_core::testcase::Locator;
 
 use crate::assertions::{compile, first_match, gone, invalid, poll_sleep};
-use crate::ctx::{failed, StepCx, StepError};
+use crate::ctx::{failed, or_deadline, StepCx, StepError};
 
 pub(crate) async fn wait_for(
     cx: &StepCx<'_>,
@@ -48,7 +48,9 @@ pub(crate) async fn wait_for(
             };
             loop {
                 let c = cx.call_ctx();
-                let url = cx.guard(&c, cx.driver.current_url(&c)).await?;
+                let url = or_deadline(cx.guard(&c, cx.driver.current_url(&c)).await, || {
+                    timeout(total_ms, "the URL to match")
+                })?;
                 let ok = match (&re, match_mode) {
                     (Some(r), _) => r.is_match(&url),
                     (None, "contains") => url.contains(value),
@@ -70,23 +72,28 @@ pub(crate) async fn wait_for(
                 )));
             }
             loop {
-                let f = first_match(cx, locators).await?;
-                let (ok, rl) = match (state, f.resolved) {
-                    ("detached", r) => (f.count == 0, r.map(|r| r.0)),
-                    ("attached", r) => (f.count > 0, r.map(|r| r.0)),
-                    ("hidden", None) => (f.count == 0, None),
-                    (_, None) => (false, None),
-                    (s, Some((rl, el))) => {
-                        let c = cx.call_ctx();
-                        let vis = gone(cx.guard(&c, cx.driver.describe(&c, &el)).await)?
-                            .map(|i| i.visible);
-                        let ok = match (s, vis) {
-                            ("hidden", v) => v != Some(true),
-                            (_, v) => v == Some(true),
-                        };
-                        (ok, Some(rl))
-                    }
+                let it = async {
+                    let f = first_match(cx, locators).await?;
+                    Ok(match (state, f.resolved) {
+                        ("detached", r) => (f.count == 0, r.map(|r| r.0)),
+                        ("attached", r) => (f.count > 0, r.map(|r| r.0)),
+                        ("hidden", None) => (f.count == 0, None),
+                        (_, None) => (false, None),
+                        (s, Some((rl, el))) => {
+                            let c = cx.call_ctx();
+                            let vis = gone(cx.guard(&c, cx.driver.describe(&c, &el)).await)?
+                                .map(|i| i.visible);
+                            let ok = match (s, vis) {
+                                ("hidden", v) => v != Some(true),
+                                (_, v) => v == Some(true),
+                            };
+                            (ok, Some(rl))
+                        }
+                    })
                 };
+                let (ok, rl) = or_deadline(it.await, || {
+                    timeout(total_ms, &format!("the element to be {state}"))
+                })?;
                 if ok {
                     return Ok(rl);
                 }

@@ -20,9 +20,10 @@ function show(results: StepResult[], over: Record<string, unknown> = {}) {
   return document.body.textContent ?? '';
 }
 
-test('summary line is a status region', () => {
+test('summary line is visible text, not a live region', () => {
   show([]);
-  expect(document.querySelector('section[aria-label="Run result"] [role="status"]')?.textContent).toBe('Test failed at step 1');
+  expect(document.querySelector('section[aria-label="Run result"] [role="status"]')).toBeNull();
+  expect(document.querySelector('section[aria-label="Run result"] > p')?.textContent).toBe('Test failed at step 1');
 });
 
 test('first failed result shown with expected, actual and code', () => {

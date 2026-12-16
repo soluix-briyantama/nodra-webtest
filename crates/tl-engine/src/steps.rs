@@ -11,7 +11,7 @@ use tl_core::FileSystem;
 use tl_driver::port::{Actionability, ClickKind, ElementRef, FrameTarget, KeyPress, TabTarget};
 
 use crate::assertions::{assert_check, invalid, poll_sleep};
-use crate::ctx::{failed, map_driver_error, StepCx, StepError};
+use crate::ctx::{failed, map_driver_error, or_deadline, StepCx, StepError};
 use crate::evidence::capture_screenshot;
 use crate::resolve::{raw, resolve_actionable};
 use crate::waits::wait_for;
@@ -103,6 +103,9 @@ async fn act(
                     return Err(map_driver_error(e));
                 }
                 poll_sleep(cx).await?;
+                if cx.remaining().is_zero() {
+                    return Err(map_driver_error(e));
+                }
             }
             Err(e) => return Err(map_driver_error(e)),
         }
@@ -178,20 +181,26 @@ fn check_url(v: &str) -> bool {
     }
 }
 
+/// Relative, no drive/UNC prefix, no `..`; `/` and `\\` both count as separators on every OS.
+fn stays_inside(p: &str) -> bool {
+    let norm = p.replace('\\', "/");
+    let b = norm.as_bytes();
+    if norm.starts_with('/') || (b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':') {
+        return false;
+    }
+    Path::new(&norm)
+        .components()
+        .all(|c| matches!(c, Component::Normal(_) | Component::CurDir))
+}
+
 fn upload_paths(rt: &RunState, value: &str) -> Result<Vec<String>, StepError> {
     let mut paths = Vec::new();
     for raw_p in value.split('|').map(str::trim).filter(|p| !p.is_empty()) {
-        let p = Path::new(raw_p);
-        if p.components().any(|c| c == Component::ParentDir) {
-            return Err(invalid(format!(
-                "Path \"{raw_p}\" must not contain .. segments"
-            )));
+        if !stays_inside(raw_p) {
+            return Err(invalid("uploadFile paths must stay inside the workspace"));
         }
-        let full = if p.is_absolute() {
-            p.to_path_buf()
-        } else {
-            rt.workspace_root.join(p)
-        };
+        // ponytail: symlinks inside the workspace are not resolved, add a canonicalize call to the FileSystem port
+        let full = rt.workspace_root.join(raw_p);
         if !rt.fs.is_file(&full) {
             return Err(failed(
                 RunErrorCode::FileNotFound,
@@ -220,13 +229,20 @@ async fn switch_tab(cx: &StepCx<'_>, value: &str) -> Result<(), StepError> {
     };
     loop {
         let c = cx.call_ctx();
-        match raw(cx, &c, cx.driver.switch_tab(&c, to.clone())).await? {
+        let r = or_deadline(
+            raw(cx, &c, cx.driver.switch_tab(&c, to.clone())).await,
+            || failed(RunErrorCode::ElementNotFound, "Tab not found"),
+        )?;
+        match r {
             Ok(()) => return Ok(()),
             Err(DriverError::NotFound) => {
                 if cx.remaining().is_zero() {
                     return Err(failed(RunErrorCode::ElementNotFound, "Tab not found"));
                 }
                 poll_sleep(cx).await?;
+                if cx.remaining().is_zero() {
+                    return Err(failed(RunErrorCode::ElementNotFound, "Tab not found"));
+                }
             }
             Err(e) => return Err(map_driver_error(e)),
         }
@@ -393,7 +409,7 @@ pub(crate) async fn execute(
                     .guard(&c, d.describe(&c, &el))
                     .await?
                     .value
-                    .unwrap_or_default(),
+                    .ok_or_else(|| invalid("element has no value"))?,
                 "attribute" => {
                     let name = step.option_str("attribute").ok_or_else(|| {
                         invalid("storeValue from attribute needs options.attribute")
