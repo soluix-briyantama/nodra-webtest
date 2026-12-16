@@ -20,6 +20,8 @@ pub enum ErrorCode {
     InvalidArgument,
     NoOpenWorkspace,
     Internal,
+    CircularCall,
+    TestNotFound,
 }
 
 #[cfg(test)]
