@@ -16,7 +16,7 @@
       "label": "QA engineer",
       "sublabel": "GUI or CLI user",
       "pos": [
-        420,
+        560,
         40
       ],
       "size": [
@@ -30,7 +30,7 @@
       "label": "CI / scheduler",
       "sublabel": "headless runs",
       "pos": [
-        760,
+        1080,
         40
       ],
       "size": [
@@ -44,7 +44,7 @@
       "label": "ui",
       "sublabel": "Svelte 5 in WebView",
       "pos": [
-        60,
+        560,
         170
       ],
       "size": [
@@ -58,7 +58,7 @@
       "label": "src-tauri",
       "sublabel": "GUI root, IPC host",
       "pos": [
-        60,
+        40,
         300
       ],
       "size": [
@@ -72,7 +72,7 @@
       "label": "tl-cli",
       "sublabel": "CLI root, no Tauri, Fase 2",
       "pos": [
-        640,
+        1080,
         170
       ],
       "size": [
@@ -86,7 +86,7 @@
       "label": "tl-engine",
       "sublabel": "run loop, auto-wait, widgets",
       "pos": [
-        330,
+        300,
         300
       ],
       "size": [
@@ -114,7 +114,7 @@
       "label": "tl-driver",
       "sublabel": "BrowserDriver, CDP 1A, WebDriver 3",
       "pos": [
-        60,
+        40,
         470
       ],
       "size": [
@@ -128,7 +128,7 @@
       "label": "tl-store",
       "sublabel": "workspace, SQLite, secrets",
       "pos": [
-        820,
+        1080,
         470
       ],
       "size": [
@@ -156,7 +156,7 @@
       "label": "Chrome / Edge",
       "sublabel": "user install, temp profile",
       "pos": [
-        310,
+        560,
         640
       ],
       "size": [
@@ -170,7 +170,7 @@
       "label": "Firefox / Safari driver",
       "sublabel": "Fase 3, Safari per OP-4",
       "pos": [
-        40,
+        300,
         780
       ],
       "size": [
@@ -184,7 +184,7 @@
       "label": "Workspace files",
       "sublabel": "YAML tests, source of truth",
       "pos": [
-        690,
+        1080,
         640
       ],
       "size": [
@@ -198,7 +198,7 @@
       "label": "SQLite",
       "sublabel": "runs, drafts, history",
       "pos": [
-        900,
+        820,
         640
       ],
       "size": [
@@ -212,7 +212,7 @@
       "label": "OS credential store",
       "sublabel": "secrets",
       "pos": [
-        980,
+        820,
         780
       ],
       "size": [

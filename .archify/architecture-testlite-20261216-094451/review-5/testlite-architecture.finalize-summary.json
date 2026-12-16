@@ -1,0 +1,176 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "architecture",
+  "quality": "showcase",
+  "specification": {
+    "path": "C:\\Users\\solui\\nodra-webtest\\.archify\\architecture-testlite-20261216-094451\\candidate.json",
+    "sha256": "619ba18a732697022a4be39e94de1a36a97c52ec095b585efb5f9bb8d2e0492b",
+    "bytes": 7733
+  },
+  "artifact": {
+    "path": "C:\\Users\\solui\\nodra-webtest\\.archify\\architecture-testlite-20261216-094451\\testlite-architecture.html",
+    "sha256": "95cbfb99b10f92e9c73919cd611ac73c745ceb3e0bc2b008f40797cb587e3041",
+    "bytes": 967049
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "pass"
+  },
+  "diagnostics": [],
+  "diagnosticSummary": {
+    "total": 0,
+    "shown": 0,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "C:\\Users\\solui\\nodra-webtest\\.archify\\architecture-testlite-20261216-094451\\review-5\\testlite-architecture.finalize.json",
+    "summaryReceipt": "C:\\Users\\solui\\nodra-webtest\\.archify\\architecture-testlite-20261216-094451\\review-5\\testlite-architecture.finalize-summary.json",
+    "browserCheckReceipt": "C:\\Users\\solui\\nodra-webtest\\.archify\\architecture-testlite-20261216-094451\\review-5\\testlite-architecture.browser-check.json"
+  },
+  "update": {
+    "status": "current",
+    "installedVersion": "3.3.5",
+    "availableVersion": "3.3.5",
+    "releaseNotes": null,
+    "checkedAt": "2026-12-15T17:34:55.001Z",
+    "source": "cache",
+    "noticeRequired": false,
+    "noticeText": null
+  },
+  "visualReview": "not-requested",
+  "durationMs": 9444,
+  "browserCheck": {
+    "requested": true,
+    "ran": true
+  },
+  "visualReviewRecommendation": {
+    "action": "inspect-route-readability",
+    "signals": {
+      "resolvedCrossovers": 4,
+      "routesOverSuggestedBends": 1
+    },
+    "reason": "Automated gates passed, but crossings or detours still need perceptual review before claiming visual quality.",
+    "affectedRoutes": {
+      "crossings": [
+        {
+          "left": {
+            "id": "ui-tauri",
+            "from": "ui",
+            "to": "tauri",
+            "label": "IPC invoke",
+            "collectionIndex": 3,
+            "artifactIndex": 4
+          },
+          "right": {
+            "id": "cli-driver",
+            "from": "cli",
+            "to": "driver",
+            "label": "constructs",
+            "collectionIndex": 13,
+            "artifactIndex": 14
+          },
+          "point": [
+            101,
+            262
+          ]
+        },
+        {
+          "left": {
+            "id": "engine-core",
+            "from": "engine",
+            "to": "core",
+            "label": "domain + ports",
+            "collectionIndex": 6,
+            "artifactIndex": 7
+          },
+          "right": {
+            "id": "tauri-store",
+            "from": "tauri",
+            "to": "store",
+            "label": "constructs",
+            "collectionIndex": 10,
+            "artifactIndex": 11
+          },
+          "point": [
+            630.5,
+            446
+          ]
+        },
+        {
+          "left": {
+            "id": "engine-driver",
+            "from": "engine",
+            "to": "driver",
+            "label": "port only",
+            "collectionIndex": 7,
+            "artifactIndex": 8
+          },
+          "right": {
+            "id": "tauri-store",
+            "from": "tauri",
+            "to": "store",
+            "label": "constructs",
+            "collectionIndex": 10,
+            "artifactIndex": 11
+          },
+          "point": [
+            316,
+            446
+          ]
+        },
+        {
+          "left": {
+            "id": "driver-core",
+            "from": "driver",
+            "to": "core",
+            "label": "core types",
+            "collectionIndex": 8,
+            "artifactIndex": 9
+          },
+          "right": {
+            "id": "driver-browser",
+            "from": "driver",
+            "to": "browser",
+            "label": "CDP, loopback, 1A",
+            "collectionIndex": 14,
+            "artifactIndex": 15
+          },
+          "point": [
+            517,
+            554
+          ],
+          "sharedNode": "driver"
+        }
+      ],
+      "detours": [
+        {
+          "relationship": {
+            "id": "cli-driver",
+            "from": "cli",
+            "to": "driver",
+            "label": "constructs",
+            "collectionIndex": 13,
+            "artifactIndex": 14
+          },
+          "bends": 3,
+          "stretch": 1.049
+        }
+      ],
+      "truncated": false
+    },
+    "hints": [
+      "driver has 4 relationships facing its right side, which fits 3 ports: make that side at least 74px, or move some of those neighbours so they face another side of driver.",
+      "ui → tauri crosses cli → driver: move the node of whichever is a branch, return, or second entrance to the other side of the main path, so that relationship runs through an empty corridor.",
+      "engine → core crosses tauri → store: move the node of whichever is a branch, return, or second entrance to the other side of the main path, so that relationship runs through an empty corridor.",
+      "engine → driver crosses tauri → store: move the node of whichever is a branch, return, or second entrance to the other side of the main path, so that relationship runs through an empty corridor.",
+      "driver → core and driver → browser cross next to driver: move node core or browser so the two reach driver from different sides (for example one level with it, one directly above or below it).",
+      "cli → driver needs 3 bends: move node cli or driver so they share a row or column with matching centers, or sit diagonally with a clear corner."
+    ],
+    "repair": "Trace these relationships at the desktop viewport. For Architecture, use references/architecture-layout-repair.md: reflow a blocked main path or tangled connected scene, and repair an isolated defect locally only when the surrounding composition is accepted. Preserve all semantic content and user-fixed geometry. Rerun finalize once after the edit."
+  }
+}

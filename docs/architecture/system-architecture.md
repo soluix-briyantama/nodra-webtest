@@ -44,10 +44,15 @@ flowchart TB
   subgraph CLIP[CLI process]
     Cli[tl-cli] --> Eng2[tl-engine]
   end
-  Eng --> Drv[tl-driver]
-  Eng --> Sto[tl-store]
-  Eng2 --> Drv
-  Eng2 --> Sto
+  Eng -->|BrowserDriver port only| Drv[tl-driver]
+  Eng2 -->|BrowserDriver port only| Drv
+  Host -->|constructs adapters| Drv
+  Host -->|constructs adapters| Sto[tl-store]
+  Cli -->|constructs adapters| Drv
+  Cli -->|constructs adapters| Sto
+  Eng --> Core[tl-core ports and domain]
+  Drv --> Core
+  Sto --> Core
   Drv -->|CDP WebSocket 127.0.0.1| B1[Chrome / Edge]
   Sto --> Files[(Workspace files)]
   Sto --> Sql[(SQLite)]
@@ -58,12 +63,12 @@ flowchart TB
 
 | Module | Responsibility | Epics |
 |---|---|---|
-| `tl-core` | Domain: `Test`, `Step`, `Action`, `Element`, `Locator`, ranking, variable resolution, validation, report rendering, importers (parse only). No IO | E02, E06, E08, E11, E12 |
-| `tl-engine` | Run loop, auto-wait, assertions, widget adapters, recorder session logic, scheduler, services used by both hosts | E03, E05, E09, E16 |
-| `tl-driver` | `BrowserDriver` port; CDP adapter (Fase 1A); WebDriver adapter (Fase 3); browser detection and launch; the embedded page agent | E04, E03, E05 |
-| `tl-store` | Workspace repository (atomic writes, watcher), SQLite run store, artifact store, secret store (OS credential store, env fallback in CLI) | E01, E07, E08 |
+| `tl-core` | Domain: `Test`, `Step`, `Action`, `Element`, `Locator`, ranking, variable resolution, validation, report rendering, importers (parse only). No IO | E02, E06, E08, E11 |
+| `tl-engine` | Run loop, auto-wait, assertions, widget adapters, recorder session logic, scheduler, services used by both hosts. Sees `tl-core` ports and the driver port only; never imports `tl-store` (CA-§2) | E03, E09, E12, E13, E16 |
+| `tl-driver` | `BrowserDriver` port; CDP adapter (Fase 1A); WebDriver adapter (Fase 3); browser detection and launch; the embedded page agent | E04, E05 (injection transport) |
+| `tl-store` | Workspace repository (atomic writes, watcher), SQLite run store, artifact store, secret store (OS credential store, env fallback in CLI) | E01, E07 |
 | `tl-cli` | Argument parsing, console and JSON progress, exit codes (R11.3), CLI composition root | E10 |
-| `src-tauri` | Window, IPC commands and events, Tauri capabilities, GUI composition root | E02, E05, E07 |
+| `src-tauri` | Window, IPC commands and events, Tauri capabilities, GUI composition root | E00, E14 |
 | `ui/` | Views and editor state; talks only to `src-tauri` through the typed IPC wrapper | E02, E05, E06, E07 |
 
 Rules that bind every row: the engine never sees Tauri types; the UI never touches the filesystem or the database directly; the page agent is an asset of `tl-driver`, not a browser extension (D6).
