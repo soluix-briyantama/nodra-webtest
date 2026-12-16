@@ -1,0 +1,184 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "architecture",
+  "quality": "showcase",
+  "specification": {
+    "path": "C:\\Users\\solui\\nodra-webtest\\.archify\\architecture-testlite-20261216-094451\\candidate.json",
+    "sha256": "9abde965961e2c4a74370e9c74bffac795066bf2fbc2ce15413c3cf5e577b29a",
+    "bytes": 7727
+  },
+  "artifact": {
+    "path": "C:\\Users\\solui\\nodra-webtest\\.archify\\architecture-testlite-20261216-094451\\testlite-architecture.html",
+    "sha256": "6e6f5f4219b695de2e02c5dea066c2f3197a2c8140412dfb251192e47a424b6a",
+    "bytes": 966655
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "pass"
+  },
+  "diagnostics": [],
+  "diagnosticSummary": {
+    "total": 0,
+    "shown": 0,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "C:\\Users\\solui\\nodra-webtest\\.archify\\architecture-testlite-20261216-094451\\review-2\\testlite-architecture.finalize.json",
+    "summaryReceipt": "C:\\Users\\solui\\nodra-webtest\\.archify\\architecture-testlite-20261216-094451\\review-2\\testlite-architecture.finalize-summary.json",
+    "browserCheckReceipt": "C:\\Users\\solui\\nodra-webtest\\.archify\\architecture-testlite-20261216-094451\\review-2\\testlite-architecture.browser-check.json"
+  },
+  "update": {
+    "status": "current",
+    "installedVersion": "3.3.5",
+    "availableVersion": "3.3.5",
+    "releaseNotes": null,
+    "checkedAt": "2026-12-15T17:34:55.001Z",
+    "source": "cache",
+    "noticeRequired": false,
+    "noticeText": null
+  },
+  "visualReview": "not-requested",
+  "durationMs": 9605,
+  "browserCheck": {
+    "requested": true,
+    "ran": true
+  },
+  "visualReviewRecommendation": {
+    "action": "inspect-route-readability",
+    "signals": {
+      "resolvedCrossovers": 5
+    },
+    "reason": "Automated gates passed, but crossings or detours still need perceptual review before claiming visual quality.",
+    "affectedRoutes": {
+      "crossings": [
+        {
+          "left": {
+            "id": "engine-core",
+            "from": "engine",
+            "to": "core",
+            "label": "domain + ports",
+            "collectionIndex": 6,
+            "artifactIndex": 7
+          },
+          "right": {
+            "id": "tauri-store",
+            "from": "tauri",
+            "to": "store",
+            "label": "constructs",
+            "collectionIndex": 10,
+            "artifactIndex": 11
+          },
+          "point": [
+            630.5,
+            415
+          ]
+        },
+        {
+          "left": {
+            "id": "engine-core",
+            "from": "engine",
+            "to": "core",
+            "label": "domain + ports",
+            "collectionIndex": 6,
+            "artifactIndex": 7
+          },
+          "right": {
+            "id": "cli-driver",
+            "from": "cli",
+            "to": "driver",
+            "label": "constructs",
+            "collectionIndex": 13,
+            "artifactIndex": 14
+          },
+          "point": [
+            630.5,
+            446
+          ]
+        },
+        {
+          "left": {
+            "id": "engine-driver",
+            "from": "engine",
+            "to": "driver",
+            "label": "port only",
+            "collectionIndex": 7,
+            "artifactIndex": 8
+          },
+          "right": {
+            "id": "tauri-store",
+            "from": "tauri",
+            "to": "store",
+            "label": "constructs",
+            "collectionIndex": 10,
+            "artifactIndex": 11
+          },
+          "point": [
+            346,
+            415
+          ]
+        },
+        {
+          "left": {
+            "id": "engine-driver",
+            "from": "engine",
+            "to": "driver",
+            "label": "port only",
+            "collectionIndex": 7,
+            "artifactIndex": 8
+          },
+          "right": {
+            "id": "cli-driver",
+            "from": "cli",
+            "to": "driver",
+            "label": "constructs",
+            "collectionIndex": 13,
+            "artifactIndex": 14
+          },
+          "point": [
+            346,
+            446
+          ],
+          "sharedNode": "driver"
+        },
+        {
+          "left": {
+            "id": "tauri-store",
+            "from": "tauri",
+            "to": "store",
+            "label": "constructs",
+            "collectionIndex": 10,
+            "artifactIndex": 11
+          },
+          "right": {
+            "id": "cli-driver",
+            "from": "cli",
+            "to": "driver",
+            "label": "constructs",
+            "collectionIndex": 13,
+            "artifactIndex": 14
+          },
+          "point": [
+            719,
+            415
+          ]
+        }
+      ],
+      "detours": [],
+      "truncated": false
+    },
+    "hints": [
+      "driver has 4 relationships facing its right side, which fits 3 ports: make that side at least 74px, or move some of those neighbours so they face another side of driver.",
+      "engine → core crosses tauri → store: move the node of whichever is a branch, return, or second entrance to the other side of the main path, so that relationship runs through an empty corridor.",
+      "engine → core crosses cli → driver: move the node of whichever is a branch, return, or second entrance to the other side of the main path, so that relationship runs through an empty corridor.",
+      "engine → driver crosses tauri → store: move the node of whichever is a branch, return, or second entrance to the other side of the main path, so that relationship runs through an empty corridor.",
+      "engine → driver and cli → driver cross next to driver: move node engine or cli so the two reach driver from different sides (for example one level with it, one directly above or below it).",
+      "tauri → store crosses cli → driver: move the node of whichever is a branch, return, or second entrance to the other side of the main path, so that relationship runs through an empty corridor."
+    ],
+    "repair": "Trace these relationships at the desktop viewport. For Architecture, use references/architecture-layout-repair.md: reflow a blocked main path or tangled connected scene, and repair an isolated defect locally only when the surrounding composition is accepted. Preserve all semantic content and user-fixed geometry. Rerun finalize once after the edit."
+  }
+}

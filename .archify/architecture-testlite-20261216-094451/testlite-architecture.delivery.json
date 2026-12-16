@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "5ee378a6-e778-4da7-b466-2d043229cf00",
+  "status": "current",
+  "command": "deliver",
+  "type": "architecture",
+  "input": "C:\\Users\\solui\\nodra-webtest\\.archify\\architecture-testlite-20261216-094451\\candidate.json",
+  "output": "C:\\Users\\solui\\nodra-webtest\\.archify\\architecture-testlite-20261216-094451\\testlite-architecture.html",
+  "specification": {
+    "sha256": "9abde965961e2c4a74370e9c74bffac795066bf2fbc2ce15413c3cf5e577b29a",
+    "bytes": 7727
+  },
+  "artifact": {
+    "sha256": "6e6f5f4219b695de2e02c5dea066c2f3197a2c8140412dfb251192e47a424b6a",
+    "bytes": 966655
+  }
+}

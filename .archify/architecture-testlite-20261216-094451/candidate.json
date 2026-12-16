@@ -1,0 +1,391 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Testlite: system architecture (proposed, v2)",
+    "output": ".archify/architecture-testlite-20261216-094451/testlite-architecture.html",
+    "quality_profile": "showcase"
+  },
+  "layout": {
+    "mode": "grid"
+  },
+  "components": [
+    {
+      "id": "user",
+      "type": "external",
+      "label": "QA engineer",
+      "sublabel": "GUI or CLI user",
+      "pos": [
+        420,
+        40
+      ],
+      "size": [
+        130,
+        60
+      ]
+    },
+    {
+      "id": "ci",
+      "type": "external",
+      "label": "CI / scheduler",
+      "sublabel": "headless runs",
+      "pos": [
+        760,
+        40
+      ],
+      "size": [
+        150,
+        60
+      ]
+    },
+    {
+      "id": "ui",
+      "type": "frontend",
+      "label": "ui",
+      "sublabel": "Svelte 5 in WebView",
+      "pos": [
+        60,
+        170
+      ],
+      "size": [
+        128,
+        60
+      ]
+    },
+    {
+      "id": "tauri",
+      "type": "backend",
+      "label": "src-tauri",
+      "sublabel": "GUI root, IPC host",
+      "pos": [
+        60,
+        300
+      ],
+      "size": [
+        122,
+        60
+      ]
+    },
+    {
+      "id": "cli",
+      "type": "backend",
+      "label": "tl-cli",
+      "sublabel": "CLI root, no Tauri, Fase 2",
+      "pos": [
+        640,
+        170
+      ],
+      "size": [
+        172,
+        60
+      ]
+    },
+    {
+      "id": "engine",
+      "type": "backend",
+      "label": "tl-engine",
+      "sublabel": "run loop, auto-wait, widgets",
+      "pos": [
+        330,
+        300
+      ],
+      "size": [
+        185,
+        60
+      ]
+    },
+    {
+      "id": "core",
+      "type": "backend",
+      "label": "tl-core",
+      "sublabel": "domain + ports, no IO",
+      "pos": [
+        560,
+        470
+      ],
+      "size": [
+        141,
+        60
+      ]
+    },
+    {
+      "id": "driver",
+      "type": "backend",
+      "label": "tl-driver",
+      "sublabel": "BrowserDriver, CDP 1A, WebDriver 3",
+      "pos": [
+        60,
+        470
+      ],
+      "size": [
+        223,
+        60
+      ]
+    },
+    {
+      "id": "store",
+      "type": "backend",
+      "label": "tl-store",
+      "sublabel": "workspace, SQLite, secrets",
+      "pos": [
+        820,
+        470
+      ],
+      "size": [
+        172,
+        60
+      ]
+    },
+    {
+      "id": "agent",
+      "type": "security",
+      "label": "Page agent",
+      "sublabel": "tl-driver asset, isolated world",
+      "pos": [
+        40,
+        640
+      ],
+      "size": [
+        204,
+        60
+      ]
+    },
+    {
+      "id": "browser",
+      "type": "external",
+      "label": "Chrome / Edge",
+      "sublabel": "user install, temp profile",
+      "pos": [
+        310,
+        640
+      ],
+      "size": [
+        172,
+        60
+      ]
+    },
+    {
+      "id": "wd",
+      "type": "external",
+      "label": "Firefox / Safari driver",
+      "sublabel": "Fase 3, Safari per OP-4",
+      "pos": [
+        40,
+        780
+      ],
+      "size": [
+        214,
+        60
+      ]
+    },
+    {
+      "id": "files",
+      "type": "database",
+      "label": "Workspace files",
+      "sublabel": "YAML tests, source of truth",
+      "pos": [
+        690,
+        640
+      ],
+      "size": [
+        179,
+        60
+      ]
+    },
+    {
+      "id": "sqlite",
+      "type": "database",
+      "label": "SQLite",
+      "sublabel": "runs, drafts, history",
+      "pos": [
+        900,
+        640
+      ],
+      "size": [
+        141,
+        60
+      ]
+    },
+    {
+      "id": "keyring",
+      "type": "security",
+      "label": "OS credential store",
+      "sublabel": "secrets",
+      "pos": [
+        980,
+        780
+      ],
+      "size": [
+        185,
+        60
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "user-ui",
+      "from": "user",
+      "to": "ui",
+      "label": "record, edit, run"
+    },
+    {
+      "id": "user-cli",
+      "from": "user",
+      "to": "cli",
+      "label": "testlite run"
+    },
+    {
+      "id": "ci-cli",
+      "from": "ci",
+      "to": "cli",
+      "label": "testlite run, exit code"
+    },
+    {
+      "id": "ui-tauri",
+      "from": "ui",
+      "to": "tauri",
+      "label": "IPC invoke"
+    },
+    {
+      "id": "tauri-engine",
+      "from": "tauri",
+      "to": "engine",
+      "label": "run, try step"
+    },
+    {
+      "id": "cli-engine",
+      "from": "cli",
+      "to": "engine",
+      "label": "run"
+    },
+    {
+      "id": "engine-core",
+      "from": "engine",
+      "to": "core",
+      "label": "domain + ports"
+    },
+    {
+      "id": "engine-driver",
+      "from": "engine",
+      "to": "driver",
+      "label": "port only"
+    },
+    {
+      "id": "driver-core",
+      "from": "driver",
+      "to": "core",
+      "label": "core types"
+    },
+    {
+      "id": "store-core",
+      "from": "store",
+      "to": "core",
+      "label": "implements ports"
+    },
+    {
+      "id": "tauri-store",
+      "from": "tauri",
+      "to": "store",
+      "label": "constructs",
+      "variant": "dashed"
+    },
+    {
+      "id": "tauri-driver",
+      "from": "tauri",
+      "to": "driver",
+      "label": "constructs",
+      "variant": "dashed"
+    },
+    {
+      "id": "cli-store",
+      "from": "cli",
+      "to": "store",
+      "label": "constructs",
+      "variant": "dashed"
+    },
+    {
+      "id": "cli-driver",
+      "from": "cli",
+      "to": "driver",
+      "label": "constructs",
+      "variant": "dashed"
+    },
+    {
+      "id": "driver-browser",
+      "from": "driver",
+      "to": "browser",
+      "label": "CDP, loopback, 1A",
+      "variant": "emphasis"
+    },
+    {
+      "id": "driver-wd",
+      "from": "driver",
+      "to": "wd",
+      "label": "WebDriver, 3",
+      "variant": "dashed"
+    },
+    {
+      "id": "driver-agent",
+      "from": "driver",
+      "to": "agent",
+      "label": "inject"
+    },
+    {
+      "id": "agent-driver",
+      "from": "agent",
+      "to": "driver",
+      "label": "binding events",
+      "variant": "security"
+    },
+    {
+      "id": "store-files",
+      "from": "store",
+      "to": "files",
+      "label": "atomic write"
+    },
+    {
+      "id": "store-sqlite",
+      "from": "store",
+      "to": "sqlite",
+      "label": "single writer"
+    },
+    {
+      "id": "store-keyring",
+      "from": "store",
+      "to": "keyring",
+      "label": "SecretStore",
+      "variant": "security"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Layering (CA-§2)",
+      "items": [
+        "tl-core imports nothing of ours",
+        "tl-engine sees tl-core and the driver port, never tl-store",
+        "Adapters (driver, store) never import each other",
+        "Only src-tauri and tl-cli construct adapters"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "One engine, two roots",
+      "items": [
+        "GUI and CLI share tl-engine",
+        "tl-cli never links Tauri",
+        "Engine reaches Store through the tl-core port, wired by the root",
+        "No sidecar, no bundled browser"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Boundaries",
+      "items": [
+        "Secrets masked before IPC and store",
+        "Page agent in an isolated CDP world where the Fase 0 spike allows (SEC-19)",
+        "No network except the app under test and the opt-in update check (D8); no telemetry"
+      ]
+    }
+  ]
+}
