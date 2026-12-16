@@ -26,7 +26,7 @@ pub use manifest::{create_layout, read_manifest, ManifestLoad, LAYOUT_DIRS, MANI
 pub use path::{WorkspacePath, WorkspaceRoot};
 pub use recent::{RecentEntry, RecentWorkspaces};
 pub use registry::{hash_bytes, FileRegistry};
-pub use session::{Deps, HistoryStatus, OpenWorkspace, ReadOnly, WorkspaceInfo};
+pub use session::{Deps, HistoryStatus, OpenWorkspace, ReadOnly, TestView, WorkspaceInfo};
 pub use state_dir::{ensure_state_dir, STATE_DIR};
 pub use test_files::{
     call_graph, callee_info, create_test_file, list_tests, read_test, write_test, TestLoad,

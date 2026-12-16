@@ -1,8 +1,13 @@
 //! An open workspace: manifest, change-detection registry, history store and watcher.
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use tl_core::{Clock, ErrorCode, FileSystem, Workspace, WorkspaceId, WORKSPACE_SCHEMA_VERSION};
+use tl_core::{
+    callee_paths, find_cycle, Applied, Clock, EditCommand, ErrorCode, FileSystem, Test,
+    ValidationContext, ValidationIssue, Workspace, WorkspaceId, TEST_SCHEMA_VERSION,
+    WORKSPACE_SCHEMA_VERSION,
+};
 
 use crate::atomic::{atomic_write, clean_stale_temps};
 use crate::error::StoreError;
@@ -11,6 +16,7 @@ use crate::manifest::{create_layout, manifest_path, read_manifest, ManifestLoad,
 use crate::path::WorkspaceRoot;
 use crate::registry::{hash_bytes, FileRegistry};
 use crate::state_dir::ensure_state_dir;
+use crate::test_files::{self, test_rel, TestLoad, TestSummary};
 use crate::watch::{ChangeSink, WorkspaceWatcher};
 use crate::yaml::to_yaml;
 
@@ -41,10 +47,29 @@ pub struct WorkspaceInfo {
     pub history: HistoryStatus,
 }
 
+/// Editor view of an open test; `dirty` mirrors the registry flag.
+#[derive(Debug, Clone)]
+pub struct TestView {
+    pub path: String,
+    /// `None` when the file was saved by a newer schema.
+    pub test: Option<Test>,
+    pub read_only: Option<ReadOnly>,
+    /// Raw file text, only for a newer-schema test.
+    pub raw: Option<String>,
+    pub dirty: bool,
+}
+
+struct OpenTest {
+    test: Option<Test>,
+    read_only: Option<ReadOnly>,
+    raw: Option<String>,
+}
+
 pub struct OpenWorkspace {
     deps: Deps,
     root: WorkspaceRoot,
     registry: Arc<Mutex<FileRegistry>>,
+    open_tests: BTreeMap<String, OpenTest>,
     info: WorkspaceInfo,
     ws: Option<Workspace>,
     history: Option<SqliteHistoryStore>,
@@ -90,7 +115,7 @@ fn check_rel(root: &WorkspaceRoot, rel: &str) -> Result<(), StoreError> {
     if wp.rel() == MANIFEST_FILE {
         Ok(())
     } else {
-        // ponytail: only the manifest is a tracked file in E01, E02 generalizes
+        // ponytail: file_reload and file_keep_edits stay manifest-only; tests use reload_test and keep_test_edits
         Err(StoreError::InvalidArgument("unsupported file".into()))
     }
 }
@@ -130,6 +155,7 @@ impl OpenWorkspace {
             deps,
             root,
             registry: Arc::new(Mutex::new(registry)),
+            open_tests: BTreeMap::new(),
             ws: None,
             history: None,
             watcher: None,
@@ -247,6 +273,216 @@ impl OpenWorkspace {
         self.ws = Some(ws.clone());
         if let Ok(mut reg) = self.reg() {
             reg.set_dirty(MANIFEST_FILE, false);
+        }
+        Ok(())
+    }
+
+    /// `test_rel` + `resolve` for every test path argument; returns the registry key.
+    fn test_key(&self, path: &str) -> Result<String, StoreError> {
+        let rel = test_rel(path)?;
+        self.root.resolve(&rel)?;
+        Ok(rel)
+    }
+
+    fn open_state(&self, path: &str) -> Result<&OpenTest, StoreError> {
+        self.open_tests
+            .get(path)
+            .ok_or_else(|| StoreError::InvalidArgument(format!("test is not open: {path}")))
+    }
+
+    fn view(&self, path: &str, rel: &str) -> Result<TestView, StoreError> {
+        let o = self.open_state(path)?;
+        let dirty = self.reg()?.is_dirty(rel);
+        Ok(TestView {
+            path: path.to_owned(),
+            test: o.test.clone(),
+            read_only: o.read_only.clone(),
+            raw: o.raw.clone(),
+            dirty,
+        })
+    }
+
+    fn newer_err(rel: &str, ro: &ReadOnly) -> StoreError {
+        StoreError::UnsupportedSchemaVersion {
+            path: rel.to_owned(),
+            found: ro.found_version,
+            supported: ro.supported_version,
+        }
+    }
+
+    fn to_open(load: TestLoad, text: String) -> OpenTest {
+        match load {
+            TestLoad::Current(t) => OpenTest {
+                test: Some(*t),
+                read_only: None,
+                raw: None,
+            },
+            TestLoad::Newer { found, .. } => OpenTest {
+                test: None,
+                read_only: Some(ReadOnly {
+                    found_version: found,
+                    supported_version: TEST_SCHEMA_VERSION,
+                }),
+                raw: Some(text),
+            },
+        }
+    }
+
+    pub fn list_tests(&self) -> Result<Vec<TestSummary>, StoreError> {
+        test_files::list_tests(&*self.deps.fs, &self.root)
+    }
+
+    pub fn create_test(&mut self, name: &str) -> Result<TestView, StoreError> {
+        let id = crate::ids::new_test_id()?;
+        let (path, test, hash) =
+            test_files::create_test_file(&*self.deps.fs, &self.root, name, id)?;
+        let rel = self.test_key(&path)?;
+        {
+            let mut reg = self.reg()?;
+            reg.set_baseline(&rel, hash);
+            reg.set_dirty(&rel, false);
+        }
+        self.open_tests.insert(
+            path.clone(),
+            OpenTest {
+                test: Some(test),
+                read_only: None,
+                raw: None,
+            },
+        );
+        self.view(&path, &rel)
+    }
+
+    pub fn read_test(&mut self, path: &str) -> Result<TestView, StoreError> {
+        let rel = self.test_key(path)?;
+        if !self.open_tests.contains_key(path) {
+            let (load, hash, text) = test_files::read_test(&*self.deps.fs, &self.root, path)?;
+            self.reg()?.set_baseline(&rel, hash);
+            self.open_tests
+                .insert(path.to_owned(), Self::to_open(load, text));
+        }
+        self.view(path, &rel)
+    }
+
+    pub fn apply_edit(
+        &mut self,
+        path: &str,
+        cmd: EditCommand,
+    ) -> Result<(TestView, Applied), StoreError> {
+        let rel = self.test_key(path)?;
+        let open = self.open_state(path)?;
+        if let Some(ro) = &open.read_only {
+            return Err(Self::newer_err(&rel, ro));
+        }
+        // `test` is Some whenever `read_only` is None.
+        let mut test = open
+            .test
+            .clone()
+            .ok_or_else(|| StoreError::InvalidArgument(format!("test is not loaded: {path}")))?;
+        let applied = tl_core::apply(&mut test, &cmd)
+            .map_err(|e| StoreError::InvalidArgument(e.to_string()))?;
+        if let Some(o) = self.open_tests.get_mut(path) {
+            o.test = Some(test);
+        }
+        self.reg()?.set_dirty(&rel, true);
+        Ok((self.view(path, &rel)?, applied))
+    }
+
+    pub fn save_test(&mut self, path: &str) -> Result<TestView, StoreError> {
+        let rel = self.test_key(path)?;
+        let open = self.open_state(path)?;
+        if let Some(ro) = &open.read_only {
+            return Err(Self::newer_err(&rel, ro));
+        }
+        let test = open
+            .test
+            .clone()
+            .ok_or_else(|| StoreError::InvalidArgument(format!("test is not loaded: {path}")))?;
+        // Cycle check before any disk write of this test.
+        let graph = test_files::call_graph(&*self.deps.fs, &self.root, (path, &test));
+        if let Some(cycle) = find_cycle(&graph, path) {
+            return Err(StoreError::CircularCall {
+                path: path.to_owned(),
+                cycle,
+            });
+        }
+        let abs = self.root.resolve(&rel)?.abs().to_path_buf();
+        let old = self.reg()?.baseline(&rel);
+        let on_disk = match self.deps.fs.read(&abs) {
+            Ok(b) => Some(hash_bytes(&b)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            Err(e) => return Err(StoreError::io(&abs, e)),
+        };
+        // A missing file with a cleared baseline may be re-created.
+        if on_disk != old {
+            return Err(StoreError::FileChangedOnDisk { path: rel });
+        }
+        let bytes = to_yaml(&test)?.into_bytes();
+        // New baseline first: the watcher event of our own write must hash-match and be ignored.
+        self.reg()?.set_baseline(&rel, hash_bytes(&bytes));
+        if let Err(e) = test_files::write_test(&*self.deps.fs, &self.root, path, &test) {
+            // Best effort: the write error is the one to report.
+            if let Ok(mut reg) = self.reg() {
+                match old {
+                    Some(h) => reg.set_baseline(&rel, h),
+                    None => reg.clear_baseline(&rel),
+                }
+            }
+            return Err(e);
+        }
+        if let Ok(mut reg) = self.reg() {
+            reg.set_dirty(&rel, false);
+        }
+        self.view(path, &rel)
+    }
+
+    pub fn validate_test(&self, path: &str) -> Result<Vec<ValidationIssue>, StoreError> {
+        self.test_key(path)?;
+        let open = self.open_state(path)?;
+        let Some(test) = &open.test else {
+            return Ok(Vec::new());
+        };
+        let callees = callee_paths(test)
+            .into_iter()
+            .map(|c| {
+                let info = test_files::callee_info(&*self.deps.fs, &self.root, &c);
+                (c, info)
+            })
+            .collect();
+        let ctx = ValidationContext {
+            variables: self
+                .ws
+                .as_ref()
+                .map(|w| w.variables.keys().cloned().collect()),
+            callees,
+        };
+        Ok(tl_core::validate_test(test, &ctx))
+    }
+
+    pub fn reload_test(&mut self, path: &str, discard_edits: bool) -> Result<TestView, StoreError> {
+        let rel = self.test_key(path)?;
+        if !discard_edits && self.reg()?.is_dirty(&rel) {
+            return Err(StoreError::UnsavedEdits { path: rel });
+        }
+        let (load, hash, text) = test_files::read_test(&*self.deps.fs, &self.root, path)?;
+        {
+            let mut reg = self.reg()?;
+            reg.set_baseline(&rel, hash);
+            reg.set_dirty(&rel, false);
+        }
+        self.open_tests
+            .insert(path.to_owned(), Self::to_open(load, text));
+        self.view(path, &rel)
+    }
+
+    pub fn keep_test_edits(&mut self, path: &str) -> Result<(), StoreError> {
+        let rel = self.test_key(path)?;
+        self.open_state(path)?;
+        let abs = self.root.resolve(&rel)?.abs().to_path_buf();
+        match self.deps.fs.read(&abs) {
+            Ok(b) => self.reg()?.set_baseline(&rel, hash_bytes(&b)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => self.reg()?.clear_baseline(&rel),
+            Err(e) => return Err(StoreError::io(abs, e)),
         }
         Ok(())
     }
