@@ -14,7 +14,7 @@ ADRs capture decisions that are costly to reverse. Format: MADR-lite (Status, Co
 | [0006](0006-recorder-by-injection.md) | Recorder by injection over CDP | Accepted |
 | [0007](0007-multi-locator-and-healing.md) | Multi-locator elements and confirm-to-heal | Accepted |
 | [0008](0008-one-engine-gui-and-cli.md) | One engine for GUI and CLI | Accepted |
-| [0009](0009-webview-idle-memory-budget.md) | WebView2 idle memory against R12.3 | Proposed |
+| [0009](0009-webview-idle-memory-budget.md) | WebView2 idle memory against R12.3 | Accepted |
 
 ## Status values
 

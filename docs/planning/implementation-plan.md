@@ -29,10 +29,10 @@ E00 → E01 → E02 → E03 (membutuhkan E04) → E08 secrets → E06 → E05 (b
 
 ### Fase 0
 - [ ] Scaffold Cargo workspace, shell Tauri, CI (job `fast`) (E00-S01)
-- [ ] Prototipe budget pada mesin referensi; catat angka dan keputusan terima / ruang lingkup ulang apa pun (E00-S02)
+- [x] Prototipe budget pada mesin referensi; catat angka dan keputusan terima / ruang lingkup ulang apa pun (E00-S02)
 - [x] Launch CDP, inject, klik pada Chrome dan Edge (E00-S03)
 - [x] Spike recorder yang di-inject pada halaman Angular, tanpa ekstensi (E00-S04)
-- [ ] Catatan sign-off, lalu design freeze (E00-S05)
+- [x] Catatan sign-off, lalu design freeze (E00-S05)
 
 ### Fase 1A
 - [ ] Workspace create/open/save, atomic write, `schemaVersion`, read-only pada skema yang lebih baru, reload saat ada perubahan eksternal (E01)

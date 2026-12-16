@@ -20,6 +20,7 @@ Each phase from 1A on is usable standalone. A story never ships across phases; a
   - CDP launch, injection, and a click performed on Chrome and on Edge (R12.8, R5.1 spike).
   - Injected recorder (R3.1 spike) captures one click on an Angular page, with the event returned over the CDP binding and no extension installed (D6).
   - Sign-off recorded; design freeze follows it.
+  - Recorded 2026-12-16: [sign-off and design freeze](e00-signoff.md), [budget results](e00-budget-results.md), [CDP spike](e00-cdp-spike.md), [injection spike](e00-injection-spike.md). R12.3 missed on the tree metric and redefined to the host process by [ADR-0009](../architecture/adr/0009-webview-idle-memory-budget.md).
 
 ### 1A - Foundation
 - **Theme:** write a test by hand, run it, see why it failed.

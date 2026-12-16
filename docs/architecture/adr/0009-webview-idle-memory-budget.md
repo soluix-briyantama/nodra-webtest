@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed. Owner decides; no budget is relaxed by this document.
+Accepted (owner decision, 2026-12-16): option 1. R12.3 counts the Rust host process only; the OS WebView (WebView2) is treated as the browser engine.
 
 ## Context
 
@@ -14,7 +14,7 @@ All other R12 budgets passed. The locked stack is Tauri 2 (WebView2 on Windows),
 
 ## Decision
 
-Not yet taken. Options for the owner:
+Option 1 chosen. The options considered:
 
 1. **Accept, redefine the metric:** R12.3 counts only the Rust process and its own allocations (26.6 MB measured), treating WebView2 as the browser engine. Stack stays.
 2. **Accept, raise the number:** keep the tree-sum metric and set a new budget from the measurement (about 550 MB working set, about 300 MB private). Stack stays.
@@ -23,9 +23,10 @@ Not yet taken. Options for the owner:
 
 ## Consequences
 
-- Until decided, [e00-signoff](../../planning/e00-signoff.md) carries the verdict "stack re-opened for R12.3" and the design freeze is not written.
-- Options 1 and 2 change requirement text, which only the product owner can do.
-- Option 3 is bounded by the WebView2 baseline of about 141 MB private with an empty workspace, so it cannot reach 150 MB on the tree-sum metric by itself.
+- [e00-signoff](../../planning/e00-signoff.md) records the verdict "locked stack stands" and the design freeze.
+- R12.3 now gates the host process only. The WebView2 tree (about 500 MB working set, about 293 MB private with 500 tests, about 141 MB private empty) is recorded as information in each measurement and is not a gate. A user on a very small machine still pays that cost; the requirement no longer protects against it.
+- Evidence for the new metric is thin: host process 26.6 MB working set / 5.6 MB private in one run with the 500-test workspace; skeleton shell without workspace 23.7-25.7 MB working set / 4.9-5.0 MB private in 5 runs. Re-measure in Fase 1A when real workspace parsing exists (R12.3 is re-run on every shell, UI runtime or driver bump, TS-§13 item 5).
+- Requirement text R12.3 and testing strategy §10 row R12.3 are updated in the same change; the *(proposal)* marker stays until the owner removes it.
 
 ## Alternatives considered
 

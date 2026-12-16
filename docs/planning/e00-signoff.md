@@ -1,6 +1,6 @@
 # E00 Prototype sign-off (Fase 0)
 
-Date: 2026-12-16. Status: **verdict recorded; design freeze pending owner decision on R12.3** ([ADR-0009](../architecture/adr/0009-webview-idle-memory-budget.md), Proposed).
+Date: 2026-12-16. Status: **signed off, design freeze recorded.** R12.3 was missed on the tree-sum metric; the owner chose to redefine the metric to the Rust host process ([ADR-0009](../architecture/adr/0009-webview-idle-memory-budget.md), Accepted).
 
 ## Environment
 
@@ -18,7 +18,7 @@ Date: 2026-12-16. Status: **verdict recorded; design freeze pending owner decisi
 |---|---|---|---|
 | R12.1 installer | <= 15 MB | 1.12 MB download bootstrapper, 3.01 MB embed bootstrapper; 300.4 MB offline installer; fixed runtime not measured (about 180 MB) | Pass for bootstrapper modes; the offline and fixed-runtime options exceed the budget |
 | R12.2 cold start | < 2 s | median 578 ms, max 3,900 ms (20 launches, 2 dropped, warm disk cache) | Pass on median |
-| R12.3 idle memory | <= 150 MB, 500 tests | working-set sum median 502.5 MB (max 632.5); private sum about 293 MB | **Fail** |
+| R12.3 idle memory | <= 150 MB, 500 tests | Original metric (app + WebView2 tree): working-set sum median 502.5 MB (max 632.5), private sum about 293 MB, **fail**. Metric after ADR-0009 (Rust host only): 26.6 MB working set / 5.6 MB private with 500 tests (1 run); 23.7-25.7 MB / 4.9-5.0 MB for the skeleton shell without workspace (5 runs) | Pass on the decided metric; the fail on the tree metric is recorded, not hidden |
 | R12.4 engine overhead | <= 20 ms p95 | 0.0002 ms fake driver; 0.0172 ms over CDP on Chrome | Pass |
 | R12.5a open 500 tests | < 1 s | median 42.6 ms, p95 46.0 ms | Pass |
 | R12.5b keystroke, 1,000 steps | p95 < 100 ms | p95 16.9 ms (in-page measurement) | Pass |
@@ -42,12 +42,12 @@ Open item: killing the browser process tree leaves processes behind in Chrome (1
 
 ## R12.8 statement
 
-R12.1-R12.5 were measured on the reference machine, and CDP launch, injection and click were performed on Chrome and Edge. One number is missed (R12.3). No budget was relaxed.
+R12.1-R12.5 were measured on the reference machine, and CDP launch, injection and click were performed on Chrome and Edge. One number was missed on the original metric (R12.3, tree sum). The owner accepted option 1 of ADR-0009 on 2026-12-16: R12.3 now counts the Rust host process only and treats WebView2 as the browser engine. The number 150 MB was not changed; the measured scope was.
 
 ## Stack verdict
 
-**Stack re-opened for R12.3.** Idle memory of the app tree with a 500-test workspace is about 3.3 times the proposal on the working-set metric (502.5 vs 150 MB) and about 2 times on private bytes. An empty-workspace WebView2 tree is already about 141 MB private. All other budgets and both browser paths pass. The decision options (accept with a redefined metric, accept with a new number, reduce and re-measure, re-open the stack) are in ADR-0009 and belong to the owner.
+**Locked stack stands (Tauri 2, Svelte 5, Rust).** All of R12.1-R12.5 pass on the metrics as now defined, and both browsers pass launch, inject and click. Caveats the owner accepted by choosing option 1: the WebView2 tree stays at about 500 MB working set / 293 MB private with 500 tests (about 141 MB private empty), which is no longer gated; R12.3 evidence for the host process rests on one run with the 500-test workspace and must be re-measured with real workspace parsing in Fase 1A.
 
 ## Design freeze
 
-Not written. It follows the owner decision on ADR-0009.
+Design freeze recorded 2026-12-16 after the owner decision on ADR-0009. The locked stack and the budgets in requirements R12 (still *(proposal)* until the owner removes the marker) are the baseline for Fase 1A. Changing the stack or a budget from here needs a new ADR.
