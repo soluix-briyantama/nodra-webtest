@@ -45,13 +45,14 @@ jobs:
           npm test
           npm audit --audit-level=high
       - run: cargo build --workspace --release --locked
-      - name: SBOM
+      - name: SBOM (rust)
         run: |
           cargo install --locked cargo-cyclonedx
           cargo cyclonedx --format json
-          npx --yes @cyclonedx/cyclonedx-npm --output-file ui-sbom.json
-        working-directory: ${{ github.workspace }}
         shell: bash
+      - name: SBOM (ui)
+        run: npx --yes @cyclonedx/cyclonedx-npm --output-file ui-sbom.json
+        working-directory: ui
       - uses: actions/upload-artifact@v4
         with:
           name: sbom
