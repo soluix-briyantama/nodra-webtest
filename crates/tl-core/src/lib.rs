@@ -11,6 +11,7 @@ pub mod time;
 pub mod validate;
 pub mod workspace;
 
+pub use edit::{apply, next_step_id, Applied, EditCommand, EditError, StepField};
 pub use error::ErrorCode;
 pub use ids::{IdError, TestId, WorkspaceId};
 pub use ports::{Clock, DirEntryInfo, FileSystem};
@@ -19,4 +20,7 @@ pub use testcase::{
     ActionKind, Locator, Param, Step, Target, Test, TestHeader, TestMeta, TEST_SCHEMA_VERSION,
 };
 pub use time::format_utc_millis;
+pub use validate::{
+    callee_paths, find_cycle, validate_test, Callee, IssueCode, ValidationContext, ValidationIssue,
+};
 pub use workspace::{Extra, Profile, Retention, Settings, Viewport, Workspace, WorkspaceHeader};

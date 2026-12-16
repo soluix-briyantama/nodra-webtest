@@ -160,44 +160,62 @@ schemaVersion: 1
 id: 01JF3QA1B2C3D4E5F6G7H8J9KM
 name: Valid login
 description: Sales Incentive login reaches the dashboard.
-tags: [smoke, login]
+tags:
+- smoke
+- login
 timeoutMs: 15000
 retries: 1
 params:
-  - {name: username, default: "{{username}}"}
+- name: username
+  default: "{{username}}"
 steps:
-  - id: s1
-    action: navigate
-    value: "{{baseUrl}}/login"
-  - id: s2
-    action: type
-    target: {element: login.username}
-    value: "{{username}}"
-  - id: s3
-    action: type
-    target: {element: login.password}
-    value: "{{password}}"
-  - id: s4
-    action: click
-    target:
-      locators:
-        - {kind: role, role: button, name: Login}
-        - {kind: css, value: "form button[type=submit]"}
-    options: {timeoutMs: 20000}
-  - id: s5
-    action: assert
-    target: {element: dashboard.heading}
-    value: Dashboard
-    options: {check: textContains}
-  - id: s6
-    action: widget
-    target: {element: dashboard.grid}
-    options: {adapter: ag-grid, op: findRow, column: Name, text: Budi}
-  - id: s7
-    action: runTest
-    value: shared/logout
-    options: {args: {reason: end-of-test}}
-    enabled: false
+- id: s1
+  action: navigate
+  value: "{{baseUrl}}/login"
+- id: s2
+  action: type
+  target:
+    element: login.username
+  value: "{{username}}"
+- id: s3
+  action: type
+  target:
+    element: login.password
+  value: "{{password}}"
+- id: s4
+  action: click
+  target:
+    locators:
+    - kind: role
+      name: Login
+      role: button
+    - kind: css
+      value: form button[type=submit]
+  options:
+    timeoutMs: 20000
+- id: s5
+  action: assert
+  target:
+    element: dashboard.heading
+  value: Dashboard
+  options:
+    check: textContains
+- id: s6
+  action: widget
+  target:
+    element: dashboard.grid
+  options:
+    adapter: ag-grid
+    column: Name
+    op: findRow
+    text: Budi
+- id: s7
+  action: runTest
+  value: shared/logout
+  options:
+    args:
+      reason: end-of-test
+  enabled: false
 ```
 
 Action names: `navigate`, `click`, `doubleClick`, `rightClick`, `hover`, `type`, `clear`, `selectOption`, `check`, `uncheck`, `pressKey`, `scrollTo`, `uploadFile`, `switchFrame`, `switchTab`, `handleDialog`, `waitFor`, `assert`, `storeValue`, `screenshot`, `runTest` (R2.2), plus `widget` (adapter operations, R18.3-R18.5) and `script` (Fase 4, R14) *(proposal)*. `options` is a free map per action; common keys are `timeoutMs`, `soft` (R5.5, R8.5), `check` (assert kind, R8.1-R8.2), and `adapter` and `op` for `widget`. `runTest` takes the callee as a workspace path relative to `tests/` without extension; the app rewrites callers when a test is renamed or moved. `enabled` is omitted when true; a disabled step is skipped, never deleted (R2.3).
