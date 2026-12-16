@@ -96,3 +96,15 @@ test('circular call save error text', async () => {
     'Save failed: circular call a -> b -> a (CIRCULAR_CALL). Remove one of the run test steps in the loop, then save.',
   );
 });
+
+test('Ctrl+S inside a cell editor does not save', async () => {
+  show({ dirty: true, steps: [{ id: 's1', action: 'click', target: 'x', value: '', options: '', enabled: true }] });
+  const td = document.querySelector<HTMLElement>('td[data-row="0"][data-col="3"]')!;
+  td.focus();
+  td.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  flushSync();
+  const input = document.querySelector<HTMLInputElement>('input.cell-edit')!;
+  input.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true, cancelable: true }));
+  await tick();
+  expect(ipc.saveTest).not.toHaveBeenCalled();
+});

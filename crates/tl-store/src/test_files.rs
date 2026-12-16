@@ -53,6 +53,10 @@ pub fn test_rel(path: &str) -> Result<String, StoreError> {
     if path.ends_with(EXT) {
         return Err(bad(path, "test path must not end with .yml"));
     }
+    // One spelling per test: graph keys must equal `callee_paths` values.
+    if path.split('/').any(|s| matches!(s, "" | "." | "..")) {
+        return Err(bad(path, "empty, . or .. path segment"));
+    }
     Ok(format!("{TESTS_DIR}/{path}{EXT}"))
 }
 
@@ -103,8 +107,13 @@ pub fn read_test(
     Ok((load, hash, text))
 }
 
-/// All test paths (relative stems), unsorted. Unreadable directories are skipped.
-fn walk(fs: &dyn FileSystem, root: &WorkspaceRoot) -> Vec<String> {
+/// All test paths (relative stems), unsorted. Missing directories are skipped; other
+/// `read_dir` errors fail when `strict`, else the directory is skipped.
+fn walk(
+    fs: &dyn FileSystem,
+    root: &WorkspaceRoot,
+    strict: bool,
+) -> Result<Vec<String>, StoreError> {
     let mut out = Vec::new();
     let mut stack = vec![String::new()];
     while let Some(dir) = stack.pop() {
@@ -115,8 +124,11 @@ fn walk(fs: &dyn FileSystem, root: &WorkspaceRoot) -> Vec<String> {
         };
         // A link escaping the root fails `resolve` and is skipped (SEC-61).
         let Ok(wp) = root.resolve(&rel) else { continue };
-        let Ok(entries) = fs.read_dir(wp.abs()) else {
-            continue;
+        let entries = match fs.read_dir(wp.abs()) {
+            Ok(e) => e,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(_) if !strict => continue,
+            Err(e) => return Err(StoreError::io(wp.abs().to_path_buf(), e)),
         };
         for e in entries {
             let child = if dir.is_empty() {
@@ -131,7 +143,7 @@ fn walk(fs: &dyn FileSystem, root: &WorkspaceRoot) -> Vec<String> {
             }
         }
     }
-    out
+    Ok(out)
 }
 
 fn file_stem(path: &str) -> &str {
@@ -173,7 +185,7 @@ pub fn list_tests(
     fs: &dyn FileSystem,
     root: &WorkspaceRoot,
 ) -> Result<Vec<TestSummary>, StoreError> {
-    let mut v: Vec<_> = walk(fs, root)
+    let mut v: Vec<_> = walk(fs, root, true)?
         .iter()
         .map(|p| summarize(fs, root, p))
         .collect();
@@ -206,6 +218,7 @@ pub fn create_test_file(
     root: &WorkspaceRoot,
     name: &str,
     id: TestId,
+    is_open: &dyn Fn(&str) -> bool,
 ) -> Result<(String, Test, u64), StoreError> {
     let name = name.trim();
     let len = name.chars().count();
@@ -238,7 +251,7 @@ pub fn create_test_file(
             format!("{stem}-{n}")
         };
         // Case collisions are rejected on every OS (NFR-9); reserved names fail `resolve`.
-        if taken.contains(&cand.to_lowercase()) {
+        if taken.contains(&cand.to_lowercase()) || is_open(&cand) {
             continue;
         }
         let Ok(abs) = abs_of(root, &cand).map(|(_, a)| a) else {
@@ -285,7 +298,7 @@ pub fn call_graph(
     current: (&str, &Test),
 ) -> BTreeMap<String, Vec<String>> {
     let mut g = BTreeMap::new();
-    for p in walk(fs, root) {
+    for p in walk(fs, root, false).unwrap_or_default() {
         if let Ok((TestLoad::Current(t), _, _)) = read_test(fs, root, &p) {
             let edges = callee_paths(&t);
             g.insert(p, edges);
@@ -333,7 +346,9 @@ mod tests {
 
     #[test]
     fn test_rel_rejects_bad_paths() {
-        for p in ["", "a\\b", "/a", "a/", "a.yml"] {
+        for p in [
+            "", "a\\b", "/a", "a/", "a.yml", "a//b", "a/./b", "./a", "a/../b", "..", ".",
+        ] {
             assert!(
                 matches!(test_rel(p), Err(StoreError::InvalidPath { .. })),
                 "{p}"
@@ -371,7 +386,7 @@ mod tests {
     #[test]
     fn create_sanitizes_and_avoids_collisions() {
         let (d, r) = ws();
-        let c = |n: &str| create_test_file(&StdFileSystem, &r, n, id());
+        let c = |n: &str| create_test_file(&StdFileSystem, &r, n, id(), &|_| false);
         let (p, t, h) = c("Valid login!").unwrap();
         assert_eq!(p, "Valid login");
         assert_eq!(t.name, "Valid login!");
@@ -388,7 +403,7 @@ mod tests {
     #[test]
     fn read_current_newer_missing() {
         let (d, r) = ws();
-        let (p, t, h) = create_test_file(&StdFileSystem, &r, "T", id()).unwrap();
+        let (p, t, h) = create_test_file(&StdFileSystem, &r, "T", id(), &|_| false).unwrap();
         let (load, hash, text) = read_test(&StdFileSystem, &r, &p).unwrap();
         assert!(matches!(load, TestLoad::Current(b) if *b == t));
         assert_eq!(hash, h);
@@ -405,9 +420,55 @@ mod tests {
     }
 
     #[test]
+    fn create_skips_open_candidate() {
+        let (_d, r) = ws();
+        let open = |p: &str| p.eq_ignore_ascii_case("x");
+        let (p, _, _) = create_test_file(&StdFileSystem, &r, "x", id(), &open).unwrap();
+        assert_eq!(p, "x-2");
+    }
+
+    struct DenyDir(StdFileSystem);
+    impl FileSystem for DenyDir {
+        fn read(&self, p: &std::path::Path) -> std::io::Result<Vec<u8>> {
+            self.0.read(p)
+        }
+        fn create_new_synced(&self, p: &std::path::Path, b: &[u8]) -> std::io::Result<()> {
+            self.0.create_new_synced(p, b)
+        }
+        fn rename(&self, a: &std::path::Path, b: &std::path::Path) -> std::io::Result<()> {
+            self.0.rename(a, b)
+        }
+        fn remove_file(&self, p: &std::path::Path) -> std::io::Result<()> {
+            self.0.remove_file(p)
+        }
+        fn create_dir_all(&self, p: &std::path::Path) -> std::io::Result<()> {
+            self.0.create_dir_all(p)
+        }
+        fn read_dir(&self, _: &std::path::Path) -> std::io::Result<Vec<tl_core::DirEntryInfo>> {
+            Err(std::io::ErrorKind::PermissionDenied.into())
+        }
+        fn is_file(&self, p: &std::path::Path) -> bool {
+            self.0.is_file(p)
+        }
+        fn is_dir(&self, p: &std::path::Path) -> bool {
+            self.0.is_dir(p)
+        }
+    }
+
+    #[test]
+    fn list_propagates_read_dir_errors() {
+        let (d, r) = ws();
+        put(&d, "tests/a.yml", "schemaVersion: 1\n");
+        assert!(matches!(
+            list_tests(&DenyDir(StdFileSystem), &r),
+            Err(StoreError::Io { .. })
+        ));
+    }
+
+    #[test]
     fn write_roundtrip() {
         let (_d, r) = ws();
-        let (p, mut t, _) = create_test_file(&StdFileSystem, &r, "T", id()).unwrap();
+        let (p, mut t, _) = create_test_file(&StdFileSystem, &r, "T", id(), &|_| false).unwrap();
         t.steps.push(call_step("x"));
         let h = write_test(&StdFileSystem, &r, &p, &t).unwrap();
         let (load, hash, _) = read_test(&StdFileSystem, &r, &p).unwrap();
@@ -425,6 +486,7 @@ mod tests {
         b.params.push(Param {
             name: "user".into(),
             default_value: None,
+            extra: Default::default(),
         });
         put(&d, "tests/b.yml", &to_yaml(&b).unwrap());
         put(&d, "tests/c.yml", "schemaVersion: 9\n");

@@ -68,6 +68,7 @@
     const sel = selectedIndex;
     untrack(() => {
       curRow = sel >= 0 ? sel : Math.min(curRow, Math.max(0, len - 1));
+      if (inside) reveal(curRow);
       if (inside) void tick().then(focusCell);
     });
   });
@@ -76,15 +77,19 @@
     wrap?.querySelector<HTMLElement>(`td[data-row="${curRow}"][data-col="${col}"]`)?.focus();
   }
 
-  async function moveTo(row: number, c: number) {
-    if (steps.length === 0) return;
-    row = Math.max(0, Math.min(steps.length - 1, row));
-    c = Math.max(0, Math.min(LAST_COL, c));
+  function reveal(row: number) {
     if (virtual && (row < start + 1 || row >= end - 1)) {
       const top = Math.max(0, row * ROW_H - 3 * ROW_H);
       wrap.scrollTop = top;
       scrollTop = top;
     }
+  }
+
+  async function moveTo(row: number, c: number) {
+    if (steps.length === 0) return;
+    row = Math.max(0, Math.min(steps.length - 1, row));
+    c = Math.max(0, Math.min(LAST_COL, c));
+    reveal(row);
     curRow = row;
     col = c;
     const s = steps[row];
@@ -176,7 +181,10 @@
   function onkeydown(e: KeyboardEvent) {
     if (menu) return;
     if (editing) {
-      if (e.key === 'Enter') {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        e.stopPropagation();
+      } else if (e.key === 'Enter') {
         e.preventDefault();
         void commitEdit();
       } else if (e.key === 'Escape') {

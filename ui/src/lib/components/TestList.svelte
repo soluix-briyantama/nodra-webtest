@@ -7,7 +7,7 @@
   let creating = $state(false);
 
   function onkeydown(e: KeyboardEvent) {
-    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'n' && !creating && !tests.busy) {
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'n' && !creating && !tests.busy && !document.querySelector('[aria-modal="true"], [role="dialog"], [role="menu"]')) {
       e.preventDefault();
       creating = true;
     }

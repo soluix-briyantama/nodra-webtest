@@ -335,7 +335,9 @@ impl OpenWorkspace {
     pub fn create_test(&mut self, name: &str) -> Result<TestView, StoreError> {
         let id = crate::ids::new_test_id()?;
         let (path, test, hash) =
-            test_files::create_test_file(&*self.deps.fs, &self.root, name, id)?;
+            test_files::create_test_file(&*self.deps.fs, &self.root, name, id, &|p| {
+                self.open_tests.keys().any(|k| k.eq_ignore_ascii_case(p))
+            })?;
         let rel = self.test_key(&path)?;
         {
             let mut reg = self.reg()?;
@@ -381,10 +383,10 @@ impl OpenWorkspace {
             .ok_or_else(|| StoreError::InvalidArgument(format!("test is not loaded: {path}")))?;
         let applied = tl_core::apply(&mut test, &cmd)
             .map_err(|e| StoreError::InvalidArgument(e.to_string()))?;
+        self.reg()?.set_dirty(&rel, true);
         if let Some(o) = self.open_tests.get_mut(path) {
             o.test = Some(test);
         }
-        self.reg()?.set_dirty(&rel, true);
         Ok((self.view(path, &rel)?, applied))
     }
 

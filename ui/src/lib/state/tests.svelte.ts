@@ -36,6 +36,7 @@ class TestsState {
   error = $state.raw<IpcError | null>(null);
   errorOp = $state.raw('Request');
   busy = $state.raw(false);
+  #pending = 0;
   announcement = $state.raw('');
   /** Keyed by workspace-relative file (`tests/<path>.yml`). */
   externalChanges = $state.raw<Record<string, WorkspaceChangedDto>>({});
@@ -66,6 +67,15 @@ class TestsState {
     });
   }
 
+  /** Watcher-driven refresh: never touches `busy`; surfaces a failure only if no error is showing. */
+  async #backgroundRefresh(): Promise<void> {
+    try {
+      this.list = await ipc.listTests();
+    } catch (e) {
+      if (this.error === null) this.fail(e, 'Load tests');
+    }
+  }
+
   create(name: string): Promise<boolean> {
     return this.#run('Create', async () => {
       const doc = await ipc.createTest(name);
@@ -89,15 +99,14 @@ class TestsState {
       this.#setDoc(r.test);
       this.stack(path).push({ label: r.label, undo: r.undo, redo: r.redo });
       this.announcement = r.label;
-      this.#selectAfter(command, oldIds, r.test);
+      this.#selectAfter(path, command, oldIds, r.test);
       void this.scheduleValidate(path);
     });
   }
 
   /** Cell edit: null on success, else the rejection message (the table keeps the cell open). */
   async edit(path: string, id: string, field: StepField, text: string): Promise<string | null> {
-    this.busy = true;
-    this.error = null;
+    this.#begin();
     try {
       const r = await ipc.applyEdit(path, { kind: 'setStepField', id, field, text });
       this.#setDoc(r.test);
@@ -108,7 +117,7 @@ class TestsState {
     } catch (e) {
       return ipc.normalize(e).message;
     } finally {
-      this.busy = false;
+      this.#end();
     }
   }
 
@@ -174,7 +183,7 @@ class TestsState {
     if (!c.path.startsWith('tests/') || !c.path.endsWith('.yml')) return;
     const path = c.path.slice('tests/'.length, -'.yml'.length);
     if (this.docs[path]) this.externalChanges = { ...this.externalChanges, [c.path]: c };
-    void this.refreshList();
+    void this.#backgroundRefresh();
   }
 
   reset(): void {
@@ -205,7 +214,8 @@ class TestsState {
     this.externalChanges = rest;
   }
 
-  #selectAfter(c: EditCommand, oldIds: string[], doc: TestDocDto): void {
+  #selectAfter(path: string, c: EditCommand, oldIds: string[], doc: TestDocDto): void {
+    if (this.activePath !== path) return;
     if (c.kind === 'addStep' || c.kind === 'duplicateStep') {
       this.selectedId = doc.steps.find((s) => !oldIds.includes(s.id))?.id ?? this.selectedId;
     } else if (c.kind === 'deleteStep') {
@@ -232,7 +242,7 @@ class TestsState {
         const r = await ipc.applyEdit(path, c);
         this.#setDoc(r.test);
         const id = affected(c);
-        if (id !== null) this.selectedId = r.test.steps.some((x) => x.id === id) ? id : null;
+        if (id !== null && this.activePath === path) this.selectedId = r.test.steps.some((x) => x.id === id) ? id : null;
       } catch (e) {
         onFail(s, entry);
         throw e;
@@ -245,8 +255,7 @@ class TestsState {
   }
 
   async #run(op: string, fn: () => Promise<void>): Promise<boolean> {
-    this.busy = true;
-    this.error = null;
+    this.#begin();
     try {
       await fn();
       return true;
@@ -254,8 +263,18 @@ class TestsState {
       this.fail(e, op);
       return false;
     } finally {
-      this.busy = false;
+      this.#end();
     }
+  }
+
+  #begin(): void {
+    this.#pending++;
+    this.busy = true;
+    this.error = null;
+  }
+
+  #end(): void {
+    this.busy = --this.#pending > 0;
   }
 }
 

@@ -28,3 +28,20 @@ test('active item and unsaved text', () => {
   expect(items[1]?.getAttribute('aria-current')).toBeNull();
   expect(items[0]?.textContent).toContain('unsaved changes');
 });
+
+const ctrlN = () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'n', ctrlKey: true, bubbles: true, cancelable: true }));
+
+test('Ctrl+N opens the dialog, but not over another dialog', () => {
+  app = mount(TestList, { target: document.body });
+  const other = document.createElement('div');
+  other.setAttribute('role', 'dialog');
+  document.body.append(other);
+  ctrlN();
+  flushSync();
+  expect(document.querySelectorAll('[role=dialog]')).toHaveLength(1);
+  other.remove();
+  ctrlN();
+  flushSync();
+  expect(document.querySelectorAll('[role=dialog]')).toHaveLength(1);
+  expect(document.querySelector('[role=dialog]')).not.toBe(other);
+});

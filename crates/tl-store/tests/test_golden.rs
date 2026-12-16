@@ -42,6 +42,14 @@ fn test_unknown_keys_survive_at_every_level() {
 }
 
 #[test]
+fn test_param_unknown_keys_round_trip() {
+    let text = "schemaVersion: 1\nid: 01JF3QA1B2C3D4E5F6G7H8J9KM\nname: \"n\"\nparams:\n- name: user\n  default: bob\n  paramFuture: 1\nsteps: []\n";
+    let t: Test = from_yaml("t.yml", text).unwrap();
+    assert_eq!(t.params[0].extra["paramFuture"], 1);
+    assert_eq!(to_yaml(&t).unwrap(), text);
+}
+
+#[test]
 fn test_unquoted_scalar_value_loads_as_string() {
     let text = "schemaVersion: 1\nid: 01JF3QA1B2C3D4E5F6G7H8J9KM\nname: n\nsteps:\n- id: s1\n  action: type\n  value: 5000\n";
     let t: Test = from_yaml("t.yml", text).unwrap();

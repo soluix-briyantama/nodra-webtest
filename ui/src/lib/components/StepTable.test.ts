@@ -1,6 +1,7 @@
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, expect, test, vi } from 'vitest';
 import type { StepDto, ValidationIssueDto } from '../ipc';
+import { SvelteMap } from 'svelte/reactivity';
 import StepTable from './StepTable.svelte';
 
 const mk = (n: number): StepDto[] =>
@@ -188,4 +189,28 @@ test('context menu: items, disabled Move up, Esc returns focus', async () => {
   await press('Escape');
   expect(document.querySelector('[role="menu"]')).toBeNull();
   expect(document.activeElement).toBe(cell(0, 1));
+});
+
+test('selection outside the virtual window scrolls into view before focus', async () => {
+  const sel = new SvelteMap<string, string>();
+  sel.set('id', 's900');
+  const p = show({ steps: mk(1000) });
+  unmount(app);
+  app = mount(StepTable, {
+    target: document.body,
+    props: { ...p, get selectedId() { return sel.get('id') ?? null; } },
+  });
+  flushSync();
+  const wrap = document.querySelector<HTMLElement>('.table-wrap')!;
+  wrap.scrollTop = 36 * 900;
+  wrap.dispatchEvent(new Event('scroll'));
+  flushSync();
+  cell(899, 1).focus();
+  sel.set('id', 's5');
+  flushSync();
+  await tick();
+  const stops = document.querySelectorAll('td[tabindex="0"]');
+  expect(stops).toHaveLength(1);
+  expect(document.activeElement).toBe(stops[0]);
+  expect((document.activeElement as HTMLElement).dataset.row).toBe('4');
 });

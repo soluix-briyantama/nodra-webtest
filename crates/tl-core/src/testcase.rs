@@ -240,6 +240,9 @@ pub struct Param {
     pub name: String,
     #[serde(default, rename = "default", skip_serializing_if = "Option::is_none")]
     pub default_value: Option<String>,
+    #[serde(flatten, default, skip_serializing_if = "serde_json::Map::is_empty")]
+    #[cfg_attr(feature = "ts", ts(skip))]
+    pub extra: Extra,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -449,6 +452,7 @@ mod tests {
         m.params = vec![Param {
             name: "p".into(),
             default_value: Some("1".into()),
+            extra: Default::default(),
         }];
         t.set_meta(m.clone());
         assert_eq!(t.meta(), m);

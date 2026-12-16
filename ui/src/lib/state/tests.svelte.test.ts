@@ -7,6 +7,7 @@ vi.mock('../ipc', () => ({
   readTest: vi.fn(),
   applyEdit: vi.fn(),
   reloadTest: vi.fn(),
+  saveTest: vi.fn(),
   validateTest: vi.fn().mockResolvedValue([]),
 }));
 import * as ipc from '../ipc';
@@ -104,4 +105,36 @@ test('change for a closed test only refreshes the list', () => {
 
 test('fileOf', () => {
   expect(tests.fileOf('x/y')).toBe('tests/x/y.yml');
+});
+
+test('watcher refresh leaves busy and error alone', async () => {
+  let done!: (d: TestDocDto) => void;
+  vi.mocked(ipc.saveTest).mockReturnValue(new Promise((r) => (done = r)));
+  const saving = tests.save('a');
+  expect(tests.busy).toBe(true);
+  tests.onWorkspaceChanged({ path: 'tests/x.yml' } as never);
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(tests.busy).toBe(true);
+  done(doc([]));
+  await saving;
+  expect(tests.busy).toBe(false);
+
+  tests.fail({ code: 'INTERNAL', message: 'boom', details: null }, 'Save');
+  vi.mocked(ipc.listTests).mockRejectedValue({ code: 'INTERNAL', message: 'other', details: null });
+  tests.onWorkspaceChanged({ path: 'tests/x.yml' } as never);
+  await new Promise((r) => setTimeout(r));
+  expect(tests.error?.message).toBe('boom');
+  expect(tests.errorOp).toBe('Save');
+});
+
+test('commit result for a no-longer-active test does not change selection', async () => {
+  let done!: (r: EditResultDto) => void;
+  vi.mocked(ipc.applyEdit).mockReturnValue(new Promise((r) => (done = r)));
+  const p = tests.commit('a', { kind: 'addStep', after: null, action: 'click' });
+  vi.mocked(ipc.readTest).mockResolvedValue({ ...doc([]), path: 'b' });
+  await tests.open('b');
+  done(res(['s1']));
+  await p;
+  expect(tests.selectedId).toBeNull();
 });

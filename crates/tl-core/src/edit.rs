@@ -87,12 +87,19 @@ pub fn next_step_id(test: &Test) -> String {
             if d.is_empty() || !d.bytes().all(|b| b.is_ascii_digit()) {
                 return None;
             }
-            d.parse::<u64>().ok()
+            d.parse::<u32>().ok().map(u64::from)
         })
         .max()
         .unwrap_or(0);
-    format!("s{}", max + 1)
+    // An ignored (non-u32) id such as `s4294967296` may equal `max + 1`: skip taken ids.
+    let mut n = max + 1;
+    while test.steps.iter().any(|s| s.id == format!("s{n}")) {
+        n += 1;
+    }
+    format!("s{n}")
 }
+
+const MAX_TEXT_BYTES: usize = 65_536;
 
 fn index_of(test: &Test, id: &str) -> Result<usize, EditError> {
     test.steps
@@ -196,6 +203,11 @@ pub fn apply(test: &mut Test, cmd: &EditCommand) -> Result<Applied, EditError> {
         }
         EditCommand::SetStepField { id, field, text } => {
             let i = index_of(test, id)?;
+            if !matches!(field, StepField::Action) && text.len() > MAX_TEXT_BYTES {
+                return Err(EditError::Invalid(format!(
+                    "text is too long (max {MAX_TEXT_BYTES} bytes)"
+                )));
+            }
             let old = test.steps[i].clone();
             let mut new = old.clone();
             let label = match field {
@@ -304,6 +316,18 @@ fn normalize_meta(m: &TestMeta) -> Result<TestMeta, EditError> {
     }
     if m.retries.is_some_and(|r| r > 10) {
         return bad("retries must be between 0 and 10");
+    }
+    if m.description
+        .as_ref()
+        .is_some_and(|d| d.chars().count() > 10_000)
+    {
+        return bad("description must be at most 10000 characters");
+    }
+    if m.tags.len() > 100 || m.tags.iter().any(|t| t.chars().count() > 100) {
+        return bad("tags: at most 100 tags of at most 100 characters each");
+    }
+    if m.params.len() > 100 {
+        return bad("params: at most 100 parameters");
     }
     let mut tags: Vec<String> = Vec::new();
     for t in m.tags.iter().map(|t| t.trim()).filter(|t| !t.is_empty()) {
@@ -560,6 +584,7 @@ mod tests {
             params: vec![Param {
                 name: "user".into(),
                 default_value: Some("x".into()),
+                extra: Extra::new(),
             }],
             ..t.meta()
         };
@@ -583,7 +608,14 @@ mod tests {
         let p = |n: &str| Param {
             name: n.into(),
             default_value: None,
+            extra: Extra::new(),
         };
+        assert!(bad(&|m| m.description = Some("x".repeat(10_001))).contains("description"));
+        assert!(bad(&|m| m.tags = vec!["x".repeat(101)]).contains("tags"));
+        assert!(bad(&|m| m.tags = (0..101).map(|i| i.to_string()).collect()).contains("tags"));
+        assert!(
+            bad(&|m| m.params = (0..101).map(|i| p(&format!("p{i}"))).collect()).contains("params")
+        );
         assert!(bad(&|m| m.params = vec![p("1a")]).contains("params"));
         assert!(bad(&|m| m.params = vec![p("a"), p("a")]).contains("params"));
     }
@@ -630,6 +662,39 @@ mod tests {
             err_unchanged(&t, EditCommand::ReplaceStep { step }),
             EditError::StepNotFound(_)
         ));
+    }
+
+    #[test]
+    fn text_limit() {
+        let t = base(1);
+        let long = "x".repeat(65_537);
+        for f in [StepField::Target, StepField::Value, StepField::Options] {
+            let EditError::Invalid(m) = err_unchanged(&t, set("s1", f, &long)) else {
+                panic!()
+            };
+            assert!(m.contains("too long"));
+        }
+    }
+
+    #[test]
+    fn huge_ids_do_not_panic() {
+        let mut t = base(3);
+        t.steps[0].id = "s18446744073709551615".into();
+        t.steps[1].id = "s4294967295".into();
+        let n = next_step_id(&t);
+        assert!(t.steps.iter().all(|s| s.id != n));
+        t.steps[1].id = "s4294967295".into();
+        t.steps[2].id = "s4294967296".into();
+        let n = next_step_id(&t);
+        assert!(t.steps.iter().all(|s| s.id != n));
+        apply(
+            &mut t,
+            &EditCommand::AddStep {
+                after: None,
+                action: ActionKind::Click,
+            },
+        )
+        .unwrap();
     }
 
     #[test]

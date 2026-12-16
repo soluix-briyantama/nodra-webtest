@@ -316,6 +316,7 @@ mod tests {
         t.params.push(Param {
             name: "p".into(),
             default_value: None,
+            extra: Default::default(),
         });
         let i = validate_test(&t, &vars(&["ws"]));
         // `later` is unknown at s1 (defined only afterwards), known at s3

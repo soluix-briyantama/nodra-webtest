@@ -212,6 +212,39 @@ fn cycle_rejected_at_save() {
 }
 
 #[test]
+fn non_canonical_callee_cannot_bypass_cycle_check() {
+    let t = tempfile::tempdir().unwrap();
+    let mut w = ws(t.path());
+    caller(&mut w, "b", "a");
+    w.save_test("b").unwrap();
+    caller(&mut w, "a", "./b");
+    // `./b` is not a valid test path: reported as unknown, and it never aliases `b`.
+    let codes: Vec<_> = w
+        .validate_test("a")
+        .unwrap()
+        .into_iter()
+        .map(|i| i.code)
+        .collect();
+    assert_eq!(codes, [IssueCode::UnknownTest]);
+    assert!(matches!(
+        w.read_test("a//b"),
+        Err(StoreError::InvalidPath { .. })
+    ));
+}
+
+#[test]
+fn create_does_not_replace_open_dirty_test() {
+    let t = tempfile::tempdir().unwrap();
+    let mut w = ws(t.path());
+    w.create_test("x").unwrap();
+    add(&mut w, "x", ActionKind::Click);
+    fs::remove_file(file(t.path(), "x")).unwrap();
+    assert_eq!(w.create_test("x").unwrap().path, "x-2");
+    let v = w.read_test("x").unwrap();
+    assert_eq!(v.test.unwrap().steps.len(), 1);
+}
+
+#[test]
 fn validate_rules() {
     let t = tempfile::tempdir().unwrap();
     let mut w = ws(t.path());
