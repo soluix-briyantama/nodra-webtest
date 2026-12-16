@@ -19,6 +19,7 @@ pub use atomic::{atomic_write, clean_stale_temps, TEMP_SUFFIX};
 pub use clock::SystemClock;
 pub use error::StoreError;
 pub use fs::StdFileSystem;
+pub use history::SqliteHistoryStore;
 pub use ids::new_workspace_id;
 pub use path::{WorkspacePath, WorkspaceRoot};
 pub use recent::{RecentEntry, RecentWorkspaces};
