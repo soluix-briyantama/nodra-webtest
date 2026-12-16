@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>Testlite design system: components</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="theme.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="components.css">
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="theme.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="components.css"><link rel="stylesheet" href="icons.css"><link rel="stylesheet" href="forced-colors.css">
 <script src="theme.js"></script>
 </head><body class="catalog">
 <a class="btn skip-link" href="#main">Skip to content</a>
@@ -31,12 +31,12 @@
 <figure class="demo"><div class="stage"><button class="btn" type="button" disabled>Record</button><button class="btn pri" type="button" disabled>Run</button><button class="btn stop" type="button" disabled>Stop</button></div><figcaption>Disabled</figcaption></figure>
 <figure class="demo"><div class="stage"><button class="btn sm" type="button">Reload</button><button class="btn pri sm" type="button">Save test</button></div><figcaption>Small (.btn.sm)</figcaption></figure>
 <figure class="demo wide"><div class="stage">
-<button class="btn icon" type="button" aria-label="Move up" data-tip="Move up"><i aria-hidden="true">↑</i></button>
-<button class="btn icon is-hover" type="button" aria-label="Duplicate" data-tip="Duplicate"><i aria-hidden="true">⧉</i></button>
-<button class="btn icon is-focus" type="button" aria-label="Disable" data-tip="Disable"><i aria-hidden="true">⊘</i></button>
-<button class="btn icon" type="button" aria-label="Delete" data-tip="Delete"><i aria-hidden="true">×</i></button>
-<button class="btn icon" type="button" aria-label="Move down" disabled><i aria-hidden="true">↓</i></button>
-<button class="btn icon sm" type="button" aria-label="Move up" data-tip="Move up"><i aria-hidden="true">↑</i></button>
+<button class="btn icon" type="button" aria-label="Move up" data-tip="Move up"><i class="ic ic-up" aria-hidden="true"></i></button>
+<button class="btn icon is-hover" type="button" aria-label="Duplicate" data-tip="Duplicate"><i class="ic ic-copy" aria-hidden="true"></i></button>
+<button class="btn icon is-focus" type="button" aria-label="Disable" data-tip="Disable"><i class="ic ic-ban" aria-hidden="true"></i></button>
+<button class="btn icon" type="button" aria-label="Delete" data-tip="Delete"><i class="ic ic-x" aria-hidden="true"></i></button>
+<button class="btn icon" type="button" aria-label="Move down" disabled><i class="ic ic-down" aria-hidden="true"></i></button>
+<button class="btn icon sm" type="button" aria-label="Move up" data-tip="Move up"><i class="ic ic-up" aria-hidden="true"></i></button>
 </div><figcaption>Icon-only (.btn.icon): default, hover, focus, hover tooltip on focus, disabled, small. Tooltip appears above on hover or focus.</figcaption></figure>
 </div>
 </section>
@@ -51,10 +51,10 @@
 <figure class="demo"><div class="field"><label for="in-foc">Start URL</label><input class="input is-focus" id="in-foc" value="https://shop.test"></div><figcaption>Focus-visible</figcaption></figure>
 <figure class="demo"><div class="field"><label for="in-dis">Start URL</label><input class="input" id="in-dis" value="https://shop.test" disabled></div><figcaption>Disabled</figcaption></figure>
 <figure class="demo"><div class="field"><label for="in-ro">Test file</label><input class="input" id="in-ro" value="login-and-open-grid.test.json" readonly><p class="field-hint" id="in-ro-h">Read-only.</p></div><figcaption>Readonly (dashed border)</figcaption></figure>
-<figure class="demo"><div class="field"><label for="in-inv">Value</label><input class="input" id="in-inv" value="{{menuWait}}" aria-invalid="true" aria-describedby="in-inv-e"><p class="field-error" id="in-inv-e"><i aria-hidden="true">✕</i><span>Unknown variable {{menuWait}}. Define it in the environment</span></p></div><figcaption>Invalid (R2.5): icon + text, linked</figcaption></figure>
+<figure class="demo"><div class="field"><label for="in-inv">Value</label><input class="input" id="in-inv" value="{{menuWait}}" aria-invalid="true" aria-describedby="in-inv-e"><p class="field-error" id="in-inv-e"><i class="ic ic-x" aria-hidden="true"></i><span>Unknown variable {{menuWait}}. Define it in the environment</span></p></div><figcaption>Invalid (R2.5): icon + text, linked</figcaption></figure>
 <figure class="demo wide"><table aria-label="Cell editor samples"><thead><tr><th scope="col">Action</th><th scope="col">Target</th><th scope="col">Value</th></tr></thead>
 <tbody><tr><td>type</td><td>Username field</td><td><input class="cell-edit" aria-label="Value, step 2" value="admin"></td></tr>
-<tr><td>type</td><td>Menu "Sales"</td><td><input class="cell-edit" aria-label="Value, step 5" value="{{menuWait}}" aria-invalid="true" aria-describedby="ce-err"><p class="field-error" id="ce-err"><i aria-hidden="true">✕</i><span>Unknown variable {{menuWait}}. Define it in the environment</span></p></td></tr></tbody></table>
+<tr><td>type</td><td>Menu "Sales"</td><td><input class="cell-edit" aria-label="Value, step 5" value="{{menuWait}}" aria-invalid="true" aria-describedby="ce-err"><p class="field-error" id="ce-err"><i class="ic ic-x" aria-hidden="true"></i><span>Unknown variable {{menuWait}}. Define it in the environment</span></p></td></tr></tbody></table>
 <figcaption>.cell-edit in a step cell: Enter commits, Esc cancels. No visible label because the column header names it; <code>aria-label</code> adds column and row.</figcaption></figure>
 </div>
 </section>
@@ -67,7 +67,7 @@
 <figure class="demo"><div class="field"><label for="sel-env">Environment</label><select class="input" id="sel-env"><option>staging</option><option>local</option></select></div><figcaption>Default</figcaption></figure>
 <figure class="demo"><div class="field"><label for="sel-foc">Profile</label><select class="input is-focus" id="sel-foc"><option>Chrome 131, temporary, headed</option></select></div><figcaption>Focus-visible</figcaption></figure>
 <figure class="demo"><div class="field"><label for="sel-dis">Browser</label><select class="input" id="sel-dis" disabled><option>Edge 131</option></select></div><figcaption>Disabled</figcaption></figure>
-<figure class="demo"><div class="field"><label for="sel-inv">Profile</label><select class="input" id="sel-inv" aria-invalid="true" aria-describedby="sel-inv-e"><option>Choose a profile</option></select><p class="field-error" id="sel-inv-e"><i aria-hidden="true">✕</i><span>Select a profile before you run</span></p></div><figcaption>Invalid</figcaption></figure>
+<figure class="demo"><div class="field"><label for="sel-inv">Profile</label><select class="input" id="sel-inv" aria-invalid="true" aria-describedby="sel-inv-e"><option>Choose a profile</option></select><p class="field-error" id="sel-inv-e"><i class="ic ic-x" aria-hidden="true"></i><span>Select a profile before you run</span></p></div><figcaption>Invalid</figcaption></figure>
 </div>
 </section>
 
@@ -76,27 +76,27 @@
 <h2 id="h-badge">Status badge</h2>
 <p class="lede">Icon plus text, color is the third cue. Running pulses only when <code>prefers-reduced-motion: no-preference</code>. A healed step is never shown as Passed.</p>
 <div class="demos"><figure class="demo full"><div class="stage">
-<span class="b pass"><i aria-hidden="true">✓</i>Passed</span>
-<span class="b fail"><i aria-hidden="true">✕</i>Failed</span>
-<span class="b heal"><i aria-hidden="true">◐</i>Healed</span>
-<span class="b skip"><i aria-hidden="true">○</i>Skipped</span>
-<span class="b err"><i aria-hidden="true">!</i>Errored</span>
-<span class="b run"><i aria-hidden="true">◌</i>Running</span>
-<span class="b pause"><i aria-hidden="true">❚❚</i>Paused</span>
-<span class="b off"><i aria-hidden="true">⊘</i>Disabled</span>
+<span class="b pass"><i class="ic ic-check" aria-hidden="true"></i>Passed</span>
+<span class="b fail"><i class="ic ic-x" aria-hidden="true"></i>Failed</span>
+<span class="b heal"><i class="ic ic-half" aria-hidden="true"></i>Healed</span>
+<span class="b skip"><i class="ic ic-circle" aria-hidden="true"></i>Skipped</span>
+<span class="b err"><i class="ic ic-alert" aria-hidden="true"></i>Errored</span>
+<span class="b run"><i class="ic ic-circle-dashed" aria-hidden="true"></i>Running</span>
+<span class="b pause"><i class="ic ic-pause" aria-hidden="true"></i>Paused</span>
+<span class="b off"><i class="ic ic-ban" aria-hidden="true"></i>Disabled</span>
 </div><figcaption>All seven run states plus Disabled (disabled step, struck through in the table).</figcaption></figure></div>
 <h3 class="sub-h">Icon vocabulary</h3>
 <table class="vocab"><caption class="sr-only">Status icon vocabulary</caption>
 <thead><tr><th scope="col">Status</th><th scope="col">Icon</th><th scope="col">Class</th><th scope="col">Color token</th></tr></thead>
 <tbody>
-<tr><th scope="row">Passed</th><td class="glyph">✓</td><td><code>.b.pass</code></td><td><code>--status-passed-*</code></td></tr>
-<tr><th scope="row">Failed</th><td class="glyph">✕</td><td><code>.b.fail</code></td><td><code>--status-failed-*</code></td></tr>
-<tr><th scope="row">Healed</th><td class="glyph">◐</td><td><code>.b.heal</code></td><td><code>--status-healed-*</code></td></tr>
-<tr><th scope="row">Skipped</th><td class="glyph">○</td><td><code>.b.skip</code></td><td><code>--status-skipped-*</code></td></tr>
-<tr><th scope="row">Errored</th><td class="glyph">!</td><td><code>.b.err</code></td><td><code>--status-errored-*</code></td></tr>
-<tr><th scope="row">Running</th><td class="glyph">◌</td><td><code>.b.run</code></td><td><code>--status-running-*</code></td></tr>
-<tr><th scope="row">Paused</th><td class="glyph">❚❚</td><td><code>.b.pause</code></td><td><code>--status-paused-*</code></td></tr>
-<tr><th scope="row">Disabled</th><td class="glyph">⊘</td><td><code>.b.off</code></td><td><code>--muted</code></td></tr>
+<tr><th scope="row">Passed</th><td class="glyph"><i class="ic ic-check" aria-hidden="true"></i></td><td><code>.b.pass</code></td><td><code>--status-passed-*</code></td></tr>
+<tr><th scope="row">Failed</th><td class="glyph"><i class="ic ic-x" aria-hidden="true"></i></td><td><code>.b.fail</code></td><td><code>--status-failed-*</code></td></tr>
+<tr><th scope="row">Healed</th><td class="glyph"><i class="ic ic-half" aria-hidden="true"></i></td><td><code>.b.heal</code></td><td><code>--status-healed-*</code></td></tr>
+<tr><th scope="row">Skipped</th><td class="glyph"><i class="ic ic-circle" aria-hidden="true"></i></td><td><code>.b.skip</code></td><td><code>--status-skipped-*</code></td></tr>
+<tr><th scope="row">Errored</th><td class="glyph"><i class="ic ic-alert" aria-hidden="true"></i></td><td><code>.b.err</code></td><td><code>--status-errored-*</code></td></tr>
+<tr><th scope="row">Running</th><td class="glyph"><i class="ic ic-circle-dashed" aria-hidden="true"></i></td><td><code>.b.run</code></td><td><code>--status-running-*</code></td></tr>
+<tr><th scope="row">Paused</th><td class="glyph"><i class="ic ic-pause" aria-hidden="true"></i></td><td><code>.b.pause</code></td><td><code>--status-paused-*</code></td></tr>
+<tr><th scope="row">Disabled</th><td class="glyph"><i class="ic ic-ban" aria-hidden="true"></i></td><td><code>.b.off</code></td><td><code>--muted</code></td></tr>
 </tbody></table>
 </section>
 
@@ -105,9 +105,9 @@
 <h2 id="h-chip">Chip</h2>
 <p class="lede">Labelled context on a step row (section 8). Icon plus text; static, not focusable, never needed to understand the step.</p>
 <div class="demos">
-<figure class="demo"><div class="stage"><span class="chip widget"><i aria-hidden="true">▦</i>ag-grid</span><span class="chip widget"><i aria-hidden="true">▤</i>Date picker</span><span class="chip widget"><i aria-hidden="true">◫</i>Overlay</span></div><figcaption>.chip.widget</figcaption></figure>
-<figure class="demo"><div class="stage"><span class="chip context"><i aria-hidden="true">↳</i>In dialog "Confirm"</span></div><figcaption>.chip.context</figcaption></figure>
-<figure class="demo wide"><div class="stage"><span class="chip warn"><i aria-hidden="true">▲</i>Fragile locator</span><span class="chip warn"><i aria-hidden="true">▲</i>Ambiguous: matches 3 elements</span><span class="chip warn"><i aria-hidden="true">▲</i>Fixed wait</span></div><figcaption>.chip.warn (R4.7, R8.4)</figcaption></figure>
+<figure class="demo"><div class="stage"><span class="chip widget"><i class="ic ic-grid" aria-hidden="true"></i>ag-grid</span><span class="chip widget"><i class="ic ic-calendar" aria-hidden="true"></i>Date picker</span><span class="chip widget"><i class="ic ic-layers" aria-hidden="true"></i>Overlay</span></div><figcaption>.chip.widget</figcaption></figure>
+<figure class="demo"><div class="stage"><span class="chip context"><i class="ic ic-enter" aria-hidden="true"></i>In dialog "Confirm"</span></div><figcaption>.chip.context</figcaption></figure>
+<figure class="demo wide"><div class="stage"><span class="chip warn"><i class="ic ic-alert" aria-hidden="true"></i>Fragile locator</span><span class="chip warn"><i class="ic ic-alert" aria-hidden="true"></i>Ambiguous: matches 3 elements</span><span class="chip warn"><i class="ic ic-alert" aria-hidden="true"></i>Fixed wait</span></div><figcaption>.chip.warn (R4.7, R8.4)</figcaption></figure>
 </div>
 </section>
 
@@ -120,32 +120,32 @@
 <thead><tr><th scope="col">#</th><th scope="col">Action</th><th scope="col">Target</th><th scope="col">Value</th><th scope="col"><span class="sr-only">Row actions</span></th></tr></thead>
 <tbody>
 <tr><td class="n">1</td><td>navigate</td><td class="t">Start page</td><td class="m">{{baseUrl}}</td><td class="act"><div class="row-actions" role="group" aria-label="Row actions, step 1">
-<button class="btn icon sm" type="button" aria-label="Move up" data-tip="Move up" disabled><i aria-hidden="true">↑</i></button>
-<button class="btn icon sm" type="button" aria-label="Move down" data-tip="Move down"><i aria-hidden="true">↓</i></button>
-<button class="btn icon sm" type="button" aria-label="Duplicate" data-tip="Duplicate"><i aria-hidden="true">⧉</i></button>
-<button class="btn icon sm" type="button" aria-label="Disable" data-tip="Disable"><i aria-hidden="true">⊘</i></button>
-<button class="btn icon sm" type="button" aria-label="Delete" data-tip="Delete"><i aria-hidden="true">×</i></button></div></td></tr>
-<tr class="sel"><td class="n">2</td><td>grid click cell</td><td class="t">Orders grid <span class="chip widget"><i aria-hidden="true">▦</i>ag-grid</span></td><td class="m">Name = "Rina"</td><td class="act"><div class="row-actions" role="group" aria-label="Row actions, step 2">
-<button class="btn icon sm" type="button" aria-label="Move up" data-tip="Move up"><i aria-hidden="true">↑</i></button>
-<button class="btn icon sm" type="button" aria-label="Move down" data-tip="Move down"><i aria-hidden="true">↓</i></button>
-<button class="btn icon sm" type="button" aria-label="Duplicate" data-tip="Duplicate"><i aria-hidden="true">⧉</i></button>
-<button class="btn icon sm" type="button" aria-label="Disable" data-tip="Disable"><i aria-hidden="true">⊘</i></button>
-<button class="btn icon sm" type="button" aria-label="Delete" data-tip="Delete"><i aria-hidden="true">×</i></button></div></td></tr>
-<tr class="off"><td class="n">3</td><td>click</td><td class="t">Sign in button <span class="b off"><i aria-hidden="true">⊘</i>Disabled</span></td><td class="m"></td><td class="act"><div class="row-actions" role="group" aria-label="Row actions, step 3">
-<button class="btn icon sm" type="button" aria-label="Move up" data-tip="Move up"><i aria-hidden="true">↑</i></button>
-<button class="btn icon sm" type="button" aria-label="Move down" data-tip="Move down" disabled><i aria-hidden="true">↓</i></button>
-<button class="btn icon sm" type="button" aria-label="Duplicate" data-tip="Duplicate"><i aria-hidden="true">⧉</i></button>
-<button class="btn icon sm" type="button" aria-label="Enable" data-tip="Enable"><i aria-hidden="true">⊘</i></button>
-<button class="btn icon sm" type="button" aria-label="Delete" data-tip="Delete"><i aria-hidden="true">×</i></button></div></td></tr>
+<button class="btn icon sm" type="button" aria-label="Move up" data-tip="Move up" disabled><i class="ic ic-up" aria-hidden="true"></i></button>
+<button class="btn icon sm" type="button" aria-label="Move down" data-tip="Move down"><i class="ic ic-down" aria-hidden="true"></i></button>
+<button class="btn icon sm" type="button" aria-label="Duplicate" data-tip="Duplicate"><i class="ic ic-copy" aria-hidden="true"></i></button>
+<button class="btn icon sm" type="button" aria-label="Disable" data-tip="Disable"><i class="ic ic-ban" aria-hidden="true"></i></button>
+<button class="btn icon sm" type="button" aria-label="Delete" data-tip="Delete"><i class="ic ic-x" aria-hidden="true"></i></button></div></td></tr>
+<tr class="sel"><td class="n">2</td><td>grid click cell</td><td class="t">Orders grid <span class="chip widget"><i class="ic ic-grid" aria-hidden="true"></i>ag-grid</span></td><td class="m">Name = "Rina"</td><td class="act"><div class="row-actions" role="group" aria-label="Row actions, step 2">
+<button class="btn icon sm" type="button" aria-label="Move up" data-tip="Move up"><i class="ic ic-up" aria-hidden="true"></i></button>
+<button class="btn icon sm" type="button" aria-label="Move down" data-tip="Move down"><i class="ic ic-down" aria-hidden="true"></i></button>
+<button class="btn icon sm" type="button" aria-label="Duplicate" data-tip="Duplicate"><i class="ic ic-copy" aria-hidden="true"></i></button>
+<button class="btn icon sm" type="button" aria-label="Disable" data-tip="Disable"><i class="ic ic-ban" aria-hidden="true"></i></button>
+<button class="btn icon sm" type="button" aria-label="Delete" data-tip="Delete"><i class="ic ic-x" aria-hidden="true"></i></button></div></td></tr>
+<tr class="off"><td class="n">3</td><td>click</td><td class="t">Sign in button <span class="b off"><i class="ic ic-ban" aria-hidden="true"></i>Disabled</span></td><td class="m"></td><td class="act"><div class="row-actions" role="group" aria-label="Row actions, step 3">
+<button class="btn icon sm" type="button" aria-label="Move up" data-tip="Move up"><i class="ic ic-up" aria-hidden="true"></i></button>
+<button class="btn icon sm" type="button" aria-label="Move down" data-tip="Move down" disabled><i class="ic ic-down" aria-hidden="true"></i></button>
+<button class="btn icon sm" type="button" aria-label="Duplicate" data-tip="Duplicate"><i class="ic ic-copy" aria-hidden="true"></i></button>
+<button class="btn icon sm" type="button" aria-label="Enable" data-tip="Enable"><i class="ic ic-ban" aria-hidden="true"></i></button>
+<button class="btn icon sm" type="button" aria-label="Delete" data-tip="Delete"><i class="ic ic-x" aria-hidden="true"></i></button></div></td></tr>
 </tbody></table>
 <figcaption>Row 1: hidden at rest, appears on hover or when any button inside has focus. Row 2: selected, always visible. Row 3: disabled step, Disable becomes Enable.</figcaption></figure>
 <figure class="demo full"><ol class="locators" aria-label="Locators for step 4">
 <li><span class="c-meta">1</span><span>role+name</span><span>button "Sign in"</span><span>1 match</span><span class="flags"></span>
-<span class="mv"><button class="btn icon sm" type="button" aria-label="Move up" data-tip="Move up" disabled><i aria-hidden="true">↑</i></button><button class="btn icon sm" type="button" aria-label="Move down" data-tip="Move down"><i aria-hidden="true">↓</i></button></span></li>
-<li><span class="c-meta">2</span><span>text</span><span>"Sign in"</span><span>2 matches</span><span class="flags"><span class="chip warn"><i aria-hidden="true">▲</i>Ambiguous: matches 2 elements</span></span>
-<span class="mv"><button class="btn icon sm" type="button" aria-label="Move up" data-tip="Move up"><i aria-hidden="true">↑</i></button><button class="btn icon sm" type="button" aria-label="Move down" data-tip="Move down"><i aria-hidden="true">↓</i></button></span></li>
-<li><span class="c-meta">3</span><span>xpath</span><span>//div[3]/button[2]</span><span>1 match</span><span class="flags"><span class="chip warn"><i aria-hidden="true">▲</i>Fragile locator: index-based XPath</span></span>
-<span class="mv"><button class="btn icon sm" type="button" aria-label="Move up" data-tip="Move up"><i aria-hidden="true">↑</i></button><button class="btn icon sm" type="button" aria-label="Move down" data-tip="Move down" disabled><i aria-hidden="true">↓</i></button></span></li>
+<span class="mv"><button class="btn icon sm" type="button" aria-label="Move up" data-tip="Move up" disabled><i class="ic ic-up" aria-hidden="true"></i></button><button class="btn icon sm" type="button" aria-label="Move down" data-tip="Move down"><i class="ic ic-down" aria-hidden="true"></i></button></span></li>
+<li><span class="c-meta">2</span><span>text</span><span>"Sign in"</span><span>2 matches</span><span class="flags"><span class="chip warn"><i class="ic ic-alert" aria-hidden="true"></i>Ambiguous: matches 2 elements</span></span>
+<span class="mv"><button class="btn icon sm" type="button" aria-label="Move up" data-tip="Move up"><i class="ic ic-up" aria-hidden="true"></i></button><button class="btn icon sm" type="button" aria-label="Move down" data-tip="Move down"><i class="ic ic-down" aria-hidden="true"></i></button></span></li>
+<li><span class="c-meta">3</span><span>xpath</span><span>//div[3]/button[2]</span><span>1 match</span><span class="flags"><span class="chip warn"><i class="ic ic-alert" aria-hidden="true"></i>Fragile locator: index-based XPath</span></span>
+<span class="mv"><button class="btn icon sm" type="button" aria-label="Move up" data-tip="Move up"><i class="ic ic-up" aria-hidden="true"></i></button><button class="btn icon sm" type="button" aria-label="Move down" data-tip="Move down" disabled><i class="ic ic-down" aria-hidden="true"></i></button></span></li>
 </ol><figcaption>Locator list (R4.4, R4.5, R4.7): rank, kind, value, match count, flags, move buttons. First item cannot move up, last cannot move down.</figcaption></figure>
 </div>
 </section>
@@ -155,10 +155,10 @@
 <h2 id="h-banner">Banner</h2>
 <p class="lede">Inline above the editor, never auto-dismissed. Actionable: <code>role="region"</code> with <code>aria-label</code>. Informational: <code>role="status"</code>.</p>
 <div class="demos">
-<figure class="demo full"><div class="banner is-warn" role="region" aria-label="External change"><i aria-hidden="true">▲</i><span>File changed on disk. Reload or keep your edits</span><span class="actions"><button class="btn sm" type="button">Reload</button><button class="btn sm" type="button">Keep my edits</button></span></div><figcaption>.is-warn: external change (R1.5)</figcaption></figure>
-<figure class="demo full"><div class="banner is-rec" role="region" aria-label="Recording"><i aria-hidden="true">●</i><span>Recording. Click through your site. Stop here when done.</span><span class="actions"><button class="btn sm stop" type="button">Stop</button></span></div><figcaption>.is-rec: recording (R3.5)</figcaption></figure>
-<figure class="demo full"><div class="banner is-info" role="status"><i aria-hidden="true">ⓘ</i><span>Opened read-only: this file was saved by a newer Testlite (schema 3)</span></div><figcaption>.is-info: read-only file (R1.4), not actionable</figcaption></figure>
-<figure class="demo full"><div class="banner is-restricted" role="region" aria-label="Restricted mode"><i aria-hidden="true">▣</i><span>Restricted mode: this workspace contains scripts. They stay off until you trust it.</span><span class="actions"><button class="btn sm" type="button">Trust workspace</button></span></div><figcaption>.is-restricted: restricted mode (R14.4). Copy is a placeholder: not defined in ui-guidelines section 6.</figcaption></figure>
+<figure class="demo full"><div class="banner is-warn" role="region" aria-label="External change"><i class="ic ic-alert" aria-hidden="true"></i><span>File changed on disk. Reload or keep your edits</span><span class="actions"><button class="btn sm" type="button">Reload</button><button class="btn sm" type="button">Keep my edits</button></span></div><figcaption>.is-warn: external change (R1.5)</figcaption></figure>
+<figure class="demo full"><div class="banner is-rec" role="region" aria-label="Recording"><i class="ic ic-dot" aria-hidden="true"></i><span>Recording. Click through your site. Stop here when done.</span><span class="actions"><button class="btn sm stop" type="button">Stop</button></span></div><figcaption>.is-rec: recording (R3.5)</figcaption></figure>
+<figure class="demo full"><div class="banner is-info" role="status"><i class="ic ic-info" aria-hidden="true"></i><span>Opened read-only: this file was saved by a newer Testlite (schema 3)</span></div><figcaption>.is-info: read-only file (R1.4), not actionable</figcaption></figure>
+<figure class="demo full"><div class="banner is-restricted" role="region" aria-label="Restricted mode"><i class="ic ic-shield" aria-hidden="true"></i><span>Restricted mode: this workspace contains scripts. They stay off until you trust it.</span><span class="actions"><button class="btn sm" type="button">Trust workspace</button></span></div><figcaption>.is-restricted: restricted mode (R14.4). Copy is a placeholder: not defined in ui-guidelines section 6.</figcaption></figure>
 </div>
 </section>
 
@@ -183,9 +183,9 @@
 <h2 id="h-toast">Toast</h2>
 <p class="lede">Never the only place an error appears. Info and success: <code>role="status"</code>, auto-dismiss after 5 s. Errors that need action: <code>role="alert"</code>, persistent, Dismiss control. Bottom right at <code>--z-toast</code>; shown statically in a frame.</p>
 <div class="demos"><figure class="demo full"><div class="frame"><div class="toast-region">
-<div class="toast is-info" role="status"><i aria-hidden="true">ⓘ</i><span class="msg">Test saved: login-and-open-grid</span></div>
-<div class="toast is-success" role="status"><i aria-hidden="true">✓</i><span class="msg">All steps passed</span></div>
-<div class="toast is-error" role="alert"><i aria-hidden="true">✕</i><span class="msg">Run errored: Chrome exited during step 3 (BROWSER_EXITED). Check the profile flags, then run again.</span><button class="btn sm" type="button">Dismiss</button></div>
+<div class="toast is-info" role="status"><i class="ic ic-info" aria-hidden="true"></i><span class="msg">Test saved: login-and-open-grid</span></div>
+<div class="toast is-success" role="status"><i class="ic ic-check" aria-hidden="true"></i><span class="msg">All steps passed</span></div>
+<div class="toast is-error" role="alert"><i class="ic ic-x" aria-hidden="true"></i><span class="msg">Run errored: Chrome exited during step 3 (BROWSER_EXITED). Check the profile flags, then run again.</span><button class="btn sm" type="button">Dismiss</button></div>
 </div></div><figcaption>Info (5 s), success (5 s), error (persistent, alert)</figcaption></figure></div>
 </section>
 
@@ -224,12 +224,12 @@
 <figure class="demo"><div class="split-demo"><div class="split-pane w" id="sp-b">Sidebar</div><div class="splitter is-hover is-focus" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize sidebar (focused)" aria-controls="sp-b" aria-valuenow="232" aria-valuemin="160" aria-valuemax="400"></div><div class="split-pane grow">Editor</div></div><figcaption>Vertical, hover and focus-visible</figcaption></figure>
 <figure class="demo"><div class="split-demo col"><div class="split-pane grow">Editor</div><div class="splitter" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="Resize inspector" aria-controls="sp-c" aria-valuenow="120" aria-valuemin="80" aria-valuemax="240"></div><div class="split-pane h" id="sp-c">Inspector</div></div><figcaption>Horizontal (inspector under main, 960-1199px)</figcaption></figure>
 <figure class="demo"><div class="split-demo"><nav class="rail" aria-label="Sidebar, collapsed">
-<button class="btn icon" type="button" aria-label="Tests" data-tip="Tests" aria-current="page"><i aria-hidden="true">☰</i></button>
-<button class="btn icon" type="button" aria-label="Elements" data-tip="Elements"><i aria-hidden="true">◇</i></button>
-<button class="btn icon" type="button" aria-label="Suites" data-tip="Suites"><i aria-hidden="true">▦</i></button>
-<button class="btn icon" type="button" aria-label="Environments" data-tip="Environments"><i aria-hidden="true">⚙</i></button>
-<button class="btn icon" type="button" aria-label="Data" data-tip="Data"><i aria-hidden="true">≣</i></button>
-<button class="btn icon" type="button" aria-label="History, unsaved changes" data-tip="History"><i aria-hidden="true">⟲</i><i class="dot" aria-hidden="true">●</i></button>
+<button class="btn icon" type="button" aria-label="Tests" data-tip="Tests" aria-current="page"><i class="ic ic-menu" aria-hidden="true"></i></button>
+<button class="btn icon" type="button" aria-label="Elements" data-tip="Elements"><i class="ic ic-diamond" aria-hidden="true"></i></button>
+<button class="btn icon" type="button" aria-label="Suites" data-tip="Suites"><i class="ic ic-grid" aria-hidden="true"></i></button>
+<button class="btn icon" type="button" aria-label="Environments" data-tip="Environments"><i class="ic ic-gear" aria-hidden="true"></i></button>
+<button class="btn icon" type="button" aria-label="Data" data-tip="Data"><i class="ic ic-list" aria-hidden="true"></i></button>
+<button class="btn icon" type="button" aria-label="History, unsaved changes" data-tip="History"><i class="ic ic-history" aria-hidden="true"></i><i class="dot ic ic-dot" aria-hidden="true"></i></button>
 </nav><div class="split-pane grow">Editor</div></div><figcaption>Collapsed sidebar rail (guidelines section 1): icon buttons named, unsaved marker is icon plus accessible text</figcaption></figure>
 </div>
 </section>

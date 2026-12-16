@@ -64,6 +64,7 @@ kbd {
   padding: 0 var(--space-1);
 }
 i[aria-hidden="true"] { font-style: normal; }
+.vocab td.glyph .ic { width: 1.25em; height: 1.25em; margin: 0; }
 .is-focus { outline: 2px solid var(--focus); outline-offset: 2px; } /* catalog-only forced state; same recipe as theme.css */
 
 /* ── 1. Button ─────────────────────────────────────────────────────── */
@@ -255,7 +256,7 @@ ol.locators .mv { display: inline-flex; gap: var(--space-1); }
 }
 .rail .btn[aria-current="page"] { background: var(--sel); color: var(--fg); border-color: var(--accent-fg); }
 .rail .btn[data-tip]::after { bottom: auto; top: 50%; left: calc(100% + var(--space-2)); transform: translateY(-50%); }
-.rail .dot { position: absolute; top: 0; right: var(--space-1); font-size: var(--text-2xs); line-height: 1; color: var(--warn); }
+.rail .dot { position: absolute; top: var(--space-1); right: var(--space-1); width: .5em; height: .5em; margin: 0; font-size: var(--text-xs); color: var(--warn); }
 
 /* ── Catalog page (body.catalog replaces the app grid) ─────────────── */
 body.catalog { display: block; height: auto; min-height: 0; }

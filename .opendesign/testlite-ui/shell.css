@@ -9,10 +9,9 @@
  * Body is class="app". Welcome uses class="welcome" (centered card, own rules).
  */
 *{box-sizing:border-box}
-html{min-width:960px}
 body{margin:0;background:var(--bg);color:var(--fg);font:var(--text-sm)/var(--leading-body) var(--font-body);font-feature-settings:"cv01","ss03"}
 
-body.app{height:100vh;min-height:600px;display:grid;
+body.app{height:100vh;min-height:var(--win-min-h);min-width:var(--win-min-w);display:grid;
   grid-template-columns:var(--sidebar-w) minmax(0,1fr) var(--inspector-w);
   grid-template-rows:var(--topbar-h) minmax(0,1fr) var(--statusbar-h);
   grid-template-areas:"top top top" "nav main aside" "foot foot foot"}

@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><title>Testlite: welcome (mockup)</title><meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="theme.css"><link rel="stylesheet" href="shell.css">
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="theme.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="icons.css"><link rel="stylesheet" href="forced-colors.css">
 <script src="theme.js"></script>
 <style>
 body.welcome{min-height:100vh;display:grid;grid-template-rows:var(--topbar-h) minmax(0,1fr)}
@@ -20,9 +20,9 @@ small{display:block;color:var(--meta);margin-top:var(--space-4)}
 <div class="row"><button class="btn pri" type="button">Create workspace</button><button class="btn" type="button">Open workspace</button></div>
 <small>No tour, no telemetry. Tests are plain files in your folder.</small></section>
 <section><div class="card"><h2>Browsers detected</h2><ul>
-<li><span><span class="ok">✓</span> Chrome <span class="mono">131.0.6778</span></span><span class="tag">Default</span></li>
-<li><span><span class="ok">✓</span> Edge <span class="mono">131.0.2903</span></span><span class="tag">Available</span></li>
-<li><span>○ Firefox</span><span class="mono">Fase 3</span></li></ul></div>
+<li><span><span class="ok"><i class="ic ic-check" aria-hidden="true"></i></span> Chrome <span class="mono">131.0.6778</span></span><span class="tag">Default</span></li>
+<li><span><span class="ok"><i class="ic ic-check" aria-hidden="true"></i></span> Edge <span class="mono">131.0.2903</span></span><span class="tag">Available</span></li>
+<li><span><i class="ic ic-circle" aria-hidden="true"></i>Firefox</span><span class="mono">Fase 3</span></li></ul></div>
 <div class="card"><h2>Recent workspaces</h2><ul>
 <li tabindex="0"><span>shop-regression<br><span class="mono">C:\qa\shop-regression</span></span><span class="mono">2 d ago</span></li>
 <li tabindex="0"><span>admin-portal<br><span class="mono">C:\qa\admin-portal</span></span><span class="mono">1 w ago</span></li></ul></div></section>
