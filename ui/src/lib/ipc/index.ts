@@ -1,13 +1,41 @@
 // The only module that talks to Tauri (coding-standards section 10).
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
+import type { ActionKind } from './generated/ActionKind';
+import type { EditCommand } from './generated/EditCommand';
+import type { EditResultDto } from './generated/EditResultDto';
 import type { ErrorCode } from './generated/ErrorCode';
 import type { IpcError } from './generated/IpcError';
+import type { IssueCode } from './generated/IssueCode';
+import type { Param } from './generated/Param';
 import type { RecentEntryDto } from './generated/RecentEntryDto';
+import type { StepDto } from './generated/StepDto';
+import type { StepField } from './generated/StepField';
+import type { TestDocDto } from './generated/TestDocDto';
+import type { TestMeta } from './generated/TestMeta';
+import type { TestSummaryDto } from './generated/TestSummaryDto';
+import type { ValidationIssueDto } from './generated/ValidationIssueDto';
 import type { WorkspaceChangedDto } from './generated/WorkspaceChangedDto';
 import type { WorkspaceInfoDto } from './generated/WorkspaceInfoDto';
 
-export type { ErrorCode, IpcError, RecentEntryDto, WorkspaceChangedDto, WorkspaceInfoDto };
+export type {
+  ActionKind,
+  EditCommand,
+  EditResultDto,
+  ErrorCode,
+  IpcError,
+  IssueCode,
+  Param,
+  RecentEntryDto,
+  StepDto,
+  StepField,
+  TestDocDto,
+  TestMeta,
+  TestSummaryDto,
+  ValidationIssueDto,
+  WorkspaceChangedDto,
+  WorkspaceInfoDto,
+};
 
 const isIpcError = (e: unknown): e is IpcError =>
   typeof e === 'object' && e !== null && 'code' in e && 'message' in e && typeof e.code === 'string' && typeof e.message === 'string';
@@ -30,5 +58,13 @@ export const listRecent = () => call<RecentEntryDto[]>('workspace_recent');
 export const closeWorkspace = () => call<void>('workspace_close');
 export const reloadFile = (path: string, discardEdits: boolean) => call<WorkspaceInfoDto>('file_reload', { path, discardEdits });
 export const keepEdits = (path: string) => call<void>('file_keep_edits', { path });
+export const listTests = () => call<TestSummaryDto[]>('test_list');
+export const createTest = (name: string) => call<TestDocDto>('test_create', { name });
+export const readTest = (path: string) => call<TestDocDto>('test_read', { path });
+export const applyEdit = (path: string, command: EditCommand) => call<EditResultDto>('test_apply_edit', { path, command });
+export const saveTest = (path: string) => call<TestDocDto>('test_save', { path });
+export const validateTest = (path: string) => call<ValidationIssueDto[]>('test_validate', { path });
+export const reloadTest = (path: string, discardEdits: boolean) => call<TestDocDto>('test_reload', { path, discardEdits });
+export const keepTestEdits = (path: string) => call<void>('test_keep_edits', { path });
 export const onWorkspaceChanged = (cb: (c: WorkspaceChangedDto) => void): Promise<() => void> =>
   listen<WorkspaceChangedDto>('workspace-changed', (e) => cb(e.payload));

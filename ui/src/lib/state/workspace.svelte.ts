@@ -1,13 +1,15 @@
 import * as ipc from '../ipc';
+import { tests } from './tests.svelte';
 import type { IpcError, RecentEntryDto, WorkspaceChangedDto, WorkspaceInfoDto } from '../ipc';
 
-/** The single open file in E01; E02 generalizes. */
+/** The workspace manifest file. */
 export const MANIFEST = 'testlite.workspace.yml';
 
 class WorkspaceState {
   info = $state.raw<WorkspaceInfoDto | null>(null);
   recent = $state.raw<RecentEntryDto[]>([]);
-  externalChange = $state.raw<WorkspaceChangedDto | null>(null);
+  /** Manifest only; test files are tracked by `tests`. Keyed by workspace-relative path. */
+  externalChanges = $state.raw<Record<string, WorkspaceChangedDto>>({});
   error = $state.raw<IpcError | null>(null);
   busy = $state.raw(false);
   /** Operation name for `describeError` of the current `error`. */
@@ -22,7 +24,8 @@ class WorkspaceState {
   async init(): Promise<() => void> {
     await this.refreshRecent();
     return ipc.onWorkspaceChanged((c) => {
-      if (c.path === MANIFEST) this.externalChange = c;
+      if (c.path === MANIFEST) this.externalChanges = { ...this.externalChanges, [MANIFEST]: c };
+      else tests.onWorkspaceChanged(c);
     });
   }
 
@@ -37,12 +40,14 @@ class WorkspaceState {
   create(path: string, name: string): Promise<boolean> {
     return this.#run('Create', async () => {
       this.info = await ipc.createWorkspace(path, name);
+      await tests.refreshList();
     });
   }
 
   open(path: string): Promise<boolean> {
     return this.#run('Open', async () => {
       this.info = await ipc.openWorkspace(path);
+      await tests.refreshList();
     });
   }
 
@@ -50,7 +55,8 @@ class WorkspaceState {
     await this.#run('Close', async () => {
       await ipc.closeWorkspace();
       this.info = null;
-      this.externalChange = null;
+      this.externalChanges = {};
+      tests.reset();
     });
     await this.refreshRecent();
   }
@@ -58,14 +64,14 @@ class WorkspaceState {
   reload(discardEdits: boolean): Promise<boolean> {
     return this.#run('Reload', async () => {
       this.info = await ipc.reloadFile(MANIFEST, discardEdits);
-      this.externalChange = null;
+      this.externalChanges = {};
     });
   }
 
   keepMine(): Promise<boolean> {
     return this.#run('Keep edits', async () => {
       await ipc.keepEdits(MANIFEST);
-      this.externalChange = null;
+      this.externalChanges = {};
     });
   }
 
