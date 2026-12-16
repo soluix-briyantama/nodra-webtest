@@ -1,0 +1,311 @@
+/* Testlite component layer. Load AFTER shell.css. Tokens only: every value is a
+ * token from tokens.css or a --cmp-* property below (which itself references
+ * semantic tokens only). No hex, rgb, inline style or primitive (--gray-*).
+ * Extends theme.css (.btn, select, .b.*) and shell.css (.banner, table, ol li);
+ * it never duplicates their base rules.
+ *
+ * Class API (flat BEM-ish). "Forced state" classes (.is-hover .is-active .is-focus)
+ * exist only so the catalog can show a state statically; the product uses :hover etc.
+ *
+ * | Class                          | Element                | ARIA / keyboard contract                                                     | States |
+ * |--------------------------------|------------------------|------------------------------------------------------------------------------|--------|
+ * | .btn .btn.pri .btn.stop        | button                 | Native button; Enter/Space; name = verb (Save test, never OK)                | default hover active focus-visible disabled |
+ * | .btn.icon (+ .sm)              | button                 | MUST have aria-label; tooltip via data-tip (hover and focus); >= 24x24       | same |
+ * | .field > label + .input        | div, label, input      | Label always visible, for= id; hint/error linked by aria-describedby         | default hover focus disabled readonly invalid |
+ * | .input / select.input          | input, select          | aria-invalid="true" + .field-error (icon + text) linked by aria-describedby  | same |
+ * | .cell-edit                     | input in a grid cell   | Enter/F2 opens, Enter commits, Esc cancels; name = column header + row      | default hover focus invalid |
+ * | .b .pass .fail .heal .skip     | span                   | Icon (aria-hidden) + text; never color alone; Running animates only when     | Passed Failed Healed Skipped Errored Running Paused Disabled |
+ * |   .err .run .pause .off        |                        | prefers-reduced-motion: no-preference (shell.css)                            | |
+ * | .chip .widget .context .warn   | span                   | Icon (aria-hidden) + text; static, not focusable; not required to understand | widget context warn |
+ * | .row-actions                   | div role=group in td   | aria-label="Row actions"; each .btn.icon has aria-label; shown on row hover, | hidden shown(hover, focus-within, .sel) |
+ * |                                |                        | row focus-within and selected row; Alt+Up / Alt+Down are the key paths       | |
+ * | .locators (ol)                 | ol > li                | aria-label; rank, kind, value, match count, flags, Move up/down buttons      | default first(up disabled) last(down disabled) |
+ * | .banner .is-warn .is-rec       | div                    | Actionable: role=region + aria-label. Not actionable: role=status. No        | one per kind |
+ * |   .is-info .is-restricted      |                        | auto-dismiss                                                                 | |
+ * | .scrim > .dialog               | div role=dialog        | aria-modal=true, aria-labelledby, aria-describedby; focus trap, focus        | form, destructive |
+ * |   .dialog-head/-body/-foot     |                        | returns to trigger, Esc cancels; primary = verb                              | |
+ * | .toast-region > .toast         | div                    | info/success: role=status, auto-dismiss 5 s; error: role=alert, persistent,  | info success error |
+ * |   .is-info .is-success .is-error|                       | Dismiss button                                                               | |
+ * | .palette                       | div role=dialog        | input role=combobox aria-expanded aria-controls; ul role=listbox; li         | open, active option |
+ * |   .palette-list > li           |                        | role=option aria-selected on active; Up/Down move, Enter runs, Esc closes    | |
+ * | .empty                         | div                    | One sentence + one primary action                                            | 3 areas |
+ * | .splitter                      | div role=separator     | tabindex=0, aria-orientation, aria-valuenow/min/max, aria-controls; arrows   | default hover focus |
+ * |                                |                        | resize, Home/End min/max, Enter collapse (ARIA window-splitter pattern)      | |
+ * | .rail                          | nav                    | Collapsed sidebar; icon buttons with aria-label; aria-current on active      | default current |
+ * | .sr-only  kbd                  | utility                | Visually hidden text; keyboard key cap                                       | |
+ */
+
+:root {
+  /* Component layer: semantic tokens only. Re-resolves per theme. */
+  --cmp-btn-bg-active:   color-mix(in srgb, var(--fg) 14%, transparent);
+  --cmp-input-bg:        var(--bg);
+  --cmp-input-border:    var(--border-control);
+  --cmp-input-border-hover: var(--fg-2);
+  --cmp-input-ro-bg:     var(--panel);
+  --cmp-invalid:         var(--danger);
+  --cmp-chip-widget-fg:  var(--accent-fg);
+  --cmp-chip-widget-bg:  var(--sel);
+  --cmp-chip-context-fg: var(--muted);
+  --cmp-chip-context-bg: var(--hover2);
+  --cmp-chip-warn-fg:    var(--warn);
+  --cmp-chip-warn-bg:    color-mix(in srgb, var(--warn) 10%, transparent);
+  --cmp-overlay-bg:      var(--surface);
+  --cmp-overlay-shadow:  var(--elev-overlay);
+  --cmp-tip-bg:          var(--fg);
+  --cmp-tip-fg:          var(--bg);
+  --cmp-catalog-w:       calc(var(--palette-w) * 2);
+}
+
+/* ── Utilities ─────────────────────────────────────────────────────── */
+kbd {
+  font: var(--weight-medium) var(--text-xs)/var(--leading-body) var(--font-mono);
+  color: var(--fg-2); background: var(--surface);
+  border: 1px solid var(--border-control); border-radius: var(--radius-sm);
+  padding: 0 var(--space-1);
+}
+i[aria-hidden="true"] { font-style: normal; }
+.is-focus { outline: 2px solid var(--focus); outline-offset: 2px; } /* catalog-only forced state; same recipe as theme.css */
+
+/* ── 1. Button ─────────────────────────────────────────────────────── */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1);
+  min-height: var(--control-h); white-space: nowrap;
+}
+.btn:hover, .btn.is-hover { background: var(--btn-bg-hover); }
+.btn:active, .btn.is-active { background: var(--cmp-btn-bg-active); }
+.btn.pri.is-hover { background: var(--btn-pri-bg-hover); border-color: var(--btn-pri-bg-hover); }
+.btn.pri.is-active { background: var(--btn-pri-bg-active); border-color: var(--btn-pri-bg-active); }
+.btn.stop:active, .btn.stop.is-active { background: var(--cmp-btn-bg-active); }
+.btn:disabled:hover { background: var(--btn-bg); }
+.btn.pri:disabled:hover { background: var(--btn-pri-bg); border-color: var(--btn-pri-bg); }
+.btn.sm { min-height: calc(var(--control-h) - var(--space-1)); padding: 0 var(--space-2); font-size: var(--text-xs); }
+.btn.icon { width: var(--control-h); padding: 0; }
+.btn.icon.sm { width: calc(var(--control-h) - var(--space-1)); } /* 24x24 = SC 2.5.8 minimum */
+
+/* Tooltip: CSS only, on hover and keyboard focus. ponytail: no Esc-to-dismiss (SC 1.4.13), add a tiny JS handler when the Svelte tooltip lands. */
+.btn[data-tip] { position: relative; }
+.btn[data-tip]::after {
+  content: attr(data-tip); position: absolute; bottom: calc(100% + var(--space-1)); left: 50%;
+  transform: translateX(-50%); white-space: nowrap; z-index: var(--z-overlay);
+  background: var(--cmp-tip-bg); color: var(--cmp-tip-fg);
+  font-size: var(--text-xs); font-weight: var(--weight-regular);
+  padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm);
+  opacity: 0; visibility: hidden;
+}
+.btn[data-tip]:hover::after, .btn[data-tip]:focus-visible::after { opacity: 1; visibility: visible; }
+@media (prefers-reduced-motion: no-preference) {
+  .btn[data-tip]::after { transition: opacity var(--motion-fast) var(--ease-standard), visibility var(--motion-fast); }
+}
+
+/* ── 2/3. Field, input, cell editor, select ────────────────────────── */
+.field { display: grid; gap: var(--space-1); }
+.field > label { font-size: var(--text-xs); font-weight: var(--weight-medium); color: var(--fg-2); }
+.field-hint { margin: 0; font-size: var(--text-xs); color: var(--meta); }
+.field-error {
+  display: flex; gap: var(--space-1); align-items: flex-start; margin: 0;
+  font-size: var(--text-xs); color: var(--cmp-invalid);
+}
+.input, .cell-edit {
+  width: 100%; min-height: var(--control-h); padding: var(--space-1) var(--space-2);
+  font: inherit; color: var(--fg); background: var(--cmp-input-bg);
+  border: 1px solid var(--cmp-input-border); border-radius: var(--radius-sm);
+}
+.input::placeholder { color: var(--meta); }
+.input:hover, .input.is-hover, .cell-edit:hover { border-color: var(--cmp-input-border-hover); }
+.input:disabled { opacity: .5; cursor: not-allowed; }
+.input[readonly] { background: var(--cmp-input-ro-bg); border-style: dashed; color: var(--fg-2); }
+.input[aria-invalid="true"], .cell-edit[aria-invalid="true"] {
+  border-color: var(--cmp-invalid); box-shadow: inset 0 0 0 1px var(--cmp-invalid);
+}
+select.input { width: 100%; background: var(--cmp-input-bg); border-color: var(--cmp-input-border); }
+select.input:hover { border-color: var(--cmp-input-border-hover); }
+.cell-edit { font-family: var(--font-mono); font-size: var(--text-xs); }
+.cell-edit:focus-visible { outline-offset: 0; }
+
+/* ── 4. Status badge (missing rules; .pass .fail .heal .run .skip live in theme.css) ── */
+.b { font-variant-numeric: tabular-nums; }
+.b.err   { color: var(--status-errored-fg); background: var(--status-errored-bg); }
+.b.pause { color: var(--status-paused-fg);  background: var(--status-paused-bg); }
+.b.off   { color: var(--muted);             background: var(--hover); }
+
+/* ── 5. Chip ───────────────────────────────────────────────────────── */
+.chip {
+  display: inline-flex; align-items: center; gap: var(--space-1);
+  padding: 0 var(--space-2); font-size: var(--text-xs); line-height: var(--leading-body);
+  font-family: var(--font-body); text-decoration: none;
+  color: var(--cmp-chip-context-fg); background: var(--cmp-chip-context-bg);
+  border: 1px solid var(--border); border-radius: var(--radius-sm);
+}
+.chip.widget  { color: var(--cmp-chip-widget-fg); background: var(--cmp-chip-widget-bg); }
+.chip.context { border-style: dashed; }
+.chip.warn    { color: var(--cmp-chip-warn-fg); background: var(--cmp-chip-warn-bg); }
+
+/* ── 6. Row actions and locator list ───────────────────────────────── */
+.row-actions { display: inline-flex; gap: var(--space-1); opacity: 0; }
+tr:hover .row-actions, tr:focus-within .row-actions, tr.sel .row-actions, tr.is-hover .row-actions { opacity: 1; }
+@media (prefers-reduced-motion: no-preference) {
+  .row-actions { transition: opacity var(--motion-fast) var(--ease-standard); }
+}
+.row-actions .btn[data-tip]::after { left: auto; right: 0; transform: none; } /* stays inside the table edge */
+table.steps td.act { width: 1%; white-space: nowrap; text-align: right; }
+table.steps tbody tr { height: var(--row-h); }
+table.steps td.t > * + * { margin-left: var(--space-2); }
+
+ol.locators {
+  background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-md);
+}
+ol.locators li {
+  grid-template-columns: var(--space-6) calc(var(--space-12) * 2) minmax(0, 2fr) calc(var(--space-12) * 2) minmax(0, 1.2fr) auto;
+  padding: var(--space-2) var(--space-3);
+}
+ol.locators li:last-child { border-bottom: 0; }
+ol.locators .flags { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+ol.locators .mv { display: inline-flex; gap: var(--space-1); }
+
+/* ── 7. Banner variants (base is in shell.css) ─────────────────────── */
+.banner { flex-wrap: wrap; }
+.banner i[aria-hidden="true"] { flex: none; }
+.banner .actions { display: inline-flex; flex: none; gap: var(--space-2); }
+.banner.is-warn       { border-left-color: var(--warn); }
+.banner.is-info       { border-left-color: var(--accent-fg); }
+.banner.is-restricted { border-left-color: var(--warn); }
+
+/* ── 8. Dialog ─────────────────────────────────────────────────────── */
+.scrim {
+  position: fixed; inset: 0; z-index: var(--z-overlay);
+  display: grid; place-items: center; background: var(--scrim);
+}
+.dialog {
+  position: relative; z-index: var(--z-overlay);
+  width: var(--dialog-w); max-width: 100%;
+  background: var(--cmp-overlay-bg); color: var(--fg);
+  border-radius: var(--radius-lg); box-shadow: var(--cmp-overlay-shadow);
+}
+.dialog-head { padding: var(--space-4) var(--space-4) var(--space-2); }
+.dialog-title { margin: 0; font-size: var(--text-base); font-weight: var(--weight-semibold); }
+.dialog-body { display: grid; gap: var(--space-3); padding: 0 var(--space-4) var(--space-4); }
+.dialog-body p { margin: 0; color: var(--fg-2); }
+.dialog-foot {
+  display: flex; justify-content: flex-end; gap: var(--space-2);
+  padding: var(--space-3) var(--space-4); border-top: 1px solid var(--border);
+}
+.dialog .btn.stop { border-color: var(--danger); }
+
+/* ── 9. Toast ──────────────────────────────────────────────────────── */
+.toast-region {
+  position: fixed; right: var(--space-4); bottom: var(--space-4); z-index: var(--z-toast);
+  display: grid; gap: var(--space-2); justify-items: end;
+}
+.toast {
+  display: flex; gap: var(--space-2); align-items: flex-start;
+  width: var(--toast-w); max-width: 100%; padding: var(--space-3);
+  background: var(--cmp-overlay-bg); color: var(--fg);
+  border-left: 3px solid var(--accent-fg); border-radius: var(--radius-md); box-shadow: var(--cmp-overlay-shadow);
+}
+.toast.is-success { border-left-color: var(--success); }
+.toast.is-error   { border-left-color: var(--danger); }
+.toast .msg { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.toast.is-success > i[aria-hidden="true"] { color: var(--success); }
+.toast.is-error > i[aria-hidden="true"]   { color: var(--danger); }
+.toast.is-info > i[aria-hidden="true"]    { color: var(--accent-fg); }
+
+/* ── 10. Command palette ───────────────────────────────────────────── */
+.palette {
+  position: relative; z-index: var(--z-overlay);
+  width: var(--palette-w); max-width: 100%; padding: var(--space-2);
+  background: var(--cmp-overlay-bg); color: var(--fg);
+  border-radius: var(--radius-lg); box-shadow: var(--cmp-overlay-shadow);
+}
+.palette-list { list-style: none; margin: var(--space-2) 0 0; padding: 0; }
+.palette-list li {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-3);
+  min-height: var(--control-h); padding: var(--space-1) var(--space-3); border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.palette-list li:hover { background: var(--hover2); }
+.palette-list li[aria-selected="true"] { background: var(--sel); box-shadow: inset 3px 0 0 var(--accent-fg); }
+.palette-list .keys { display: inline-flex; gap: var(--space-1); align-items: center; color: var(--muted); }
+
+/* ── 11. Empty state ───────────────────────────────────────────────── */
+.empty {
+  display: grid; justify-items: center; gap: var(--space-3); text-align: center;
+  padding: var(--space-8) var(--space-6);
+  border: 1px dashed var(--border-control); border-radius: var(--radius-md);
+}
+.empty p { margin: 0; max-width: var(--dialog-w); color: var(--fg-2); }
+
+/* ── 12. Splitter and icon rail ────────────────────────────────────── */
+.splitter { flex: none; position: relative; touch-action: none; }
+.splitter::before { content: ""; position: absolute; background: var(--border-control); }
+.splitter::after  { content: ""; position: absolute; } /* widens the hit area to >= 24px */
+.splitter[aria-orientation="vertical"]   { width: var(--space-2); cursor: col-resize; }
+.splitter[aria-orientation="vertical"]::before   { top: 0; bottom: 0; left: calc(50% - 0.5px); width: 1px; }
+.splitter[aria-orientation="vertical"]::after    { inset: 0 calc(var(--space-2) * -1); }
+.splitter[aria-orientation="horizontal"] { height: var(--space-2); cursor: row-resize; }
+.splitter[aria-orientation="horizontal"]::before { left: 0; right: 0; top: calc(50% - 0.5px); height: 1px; }
+.splitter[aria-orientation="horizontal"]::after  { inset: calc(var(--space-2) * -1) 0; }
+.splitter:hover::before, .splitter:focus-visible::before, .splitter.is-hover::before { background: var(--accent-fg); }
+.splitter[aria-orientation="vertical"]:hover::before,   .splitter[aria-orientation="vertical"]:focus-visible::before   { left: calc(50% - 1px); width: 2px; }
+.splitter[aria-orientation="horizontal"]:hover::before, .splitter[aria-orientation="horizontal"]:focus-visible::before { top: calc(50% - 1px); height: 2px; }
+
+.rail {
+  display: flex; flex-direction: column; align-items: center; gap: var(--space-1);
+  width: calc(var(--control-h) + var(--space-4)); padding: var(--space-2) 0;
+  background: var(--panel); border-right: 1px solid var(--border); overflow: visible;
+}
+.rail .btn[aria-current="page"] { background: var(--sel); color: var(--fg); border-color: var(--accent-fg); }
+.rail .btn[data-tip]::after { bottom: auto; top: 50%; left: calc(100% + var(--space-2)); transform: translateY(-50%); }
+.rail .dot { position: absolute; top: 0; right: var(--space-1); font-size: var(--text-2xs); line-height: 1; color: var(--warn); }
+
+/* ── Catalog page (body.catalog replaces the app grid) ─────────────── */
+body.catalog { display: block; height: auto; min-height: 0; }
+body.catalog > main {
+  overflow: visible; max-width: var(--cmp-catalog-w); margin-inline: auto;
+  padding: var(--space-6);
+}
+body.catalog > main:focus { outline: 0; } /* skip-link target only */
+body.catalog section { margin-top: var(--space-8); scroll-margin-top: var(--space-4); }
+body.catalog h2 { margin: 0 0 var(--space-1); font-size: var(--text-lg); font-weight: var(--weight-semibold); letter-spacing: var(--tracking-display); }
+body.catalog h3.sub-h { margin: var(--space-4) 0 var(--space-2); font-size: var(--text-2xs); font-weight: var(--weight-medium); text-transform: uppercase; letter-spacing: var(--tracking-label); color: var(--meta); }
+body.catalog .lede { margin: 0 0 var(--space-3); color: var(--muted); max-width: calc(var(--palette-w) + var(--dialog-w)); }
+body.catalog .contract { margin: 0 0 var(--space-3); font-size: var(--text-xs); color: var(--meta); max-width: calc(var(--palette-w) + var(--dialog-w)); }
+body.catalog .contract code { font-family: var(--font-mono); color: var(--fg-2); }
+.skip-link { position: absolute; left: var(--space-2); top: var(--space-2); z-index: var(--z-toast); }
+.skip-link:not(:focus) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+.toc { background: transparent; border: 0; padding: 0; overflow: visible; margin-bottom: var(--space-4); }
+.toc ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.toc a {
+  display: inline-flex; min-height: var(--control-h); align-items: center; padding: 0 var(--space-3);
+  border: 1px solid var(--border); border-radius: var(--radius-pill); color: var(--fg-2); background: var(--panel);
+}
+.toc a:hover { background: var(--hover2); color: var(--fg); }
+
+.demos { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--sidebar-w)), 1fr)); }
+.demo { margin: 0; display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; padding: var(--space-3); background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-md); }
+.demo.wide { grid-column: span 2; }
+.demo.full { grid-column: 1 / -1; }
+.demo > .stage { flex: 1; display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; align-content: flex-start; min-width: 0; }
+.demo > .stage.col { display: grid; align-content: start; }
+.demo figcaption { font-size: var(--text-xs); color: var(--muted); }
+.demo .banner { margin: 0; width: 100%; }
+.demo table { background: var(--bg); }
+@media (max-width: 1199px) { .demo.wide { grid-column: 1 / -1; } }
+
+.frame {
+  position: relative; display: grid; place-items: center; padding: var(--space-6);
+  background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-lg);
+}
+.frame .scrim { position: static; width: 100%; padding: var(--space-6); border-radius: var(--radius-lg); }
+.frame .toast-region { position: static; width: 100%; }
+
+.split-demo { display: flex; width: 100%; height: calc(var(--row-h) * 3); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg); }
+.split-demo.col { flex-direction: column; }
+.split-pane { display: grid; place-items: center; min-width: 0; min-height: 0; background: var(--panel); color: var(--meta); font-size: var(--text-xs); }
+.split-demo > .split-pane.w { width: var(--sidebar-w); max-width: 50%; }
+.split-demo > .split-pane.h { height: var(--row-h); }
+.split-demo > .split-pane.grow { flex: 1; background: var(--bg); }
+.split-demo .rail { height: 100%; }
+
+.vocab td.glyph { font-size: var(--text-base); width: calc(var(--space-12) * 2); }
+.vocab td, .vocab th { vertical-align: middle; }

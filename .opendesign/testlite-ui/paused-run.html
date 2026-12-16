@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Testlite: run paused on failure (mockup)</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="theme.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="components.css">
+<script src="theme.js"></script><script src="grid.js" defer></script><script src="tabs.js" defer></script>
+<style>
+.top{min-width:0;white-space:nowrap}
+.top .rname{min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:var(--weight-medium)}
+@media(max-width:1199px){.top .lo{display:none}}
+.state.is-paused{color:var(--status-paused-fg)}
+td.m{overflow-wrap:anywhere}
+.sum{margin:0 0 var(--space-3);padding:var(--space-2) var(--space-3);display:flex;gap:var(--space-2);align-items:baseline;background:var(--bg);border:1px solid var(--border);border-left:3px solid var(--danger);border-radius:var(--radius-md);overflow-wrap:anywhere}
+.sum i{color:var(--danger);flex:none}
+.tabs{display:flex;flex-wrap:wrap;gap:var(--space-1);margin-bottom:var(--space-3)}
+.tabs [role=tab][aria-selected=true]{background:var(--sel);border-color:var(--accent-fg);color:var(--fg)}
+[role=tabpanel]+[role=tabpanel]{margin-top:var(--space-4)}
+.lbl{margin:0 0 var(--space-2);font-size:var(--text-2xs);text-transform:uppercase;letter-spacing:var(--tracking-label);color:var(--meta);font-weight:var(--weight-medium)}
+ol.locators li>span{min-width:0;overflow-wrap:anywhere}
+.acts{display:flex;flex-wrap:wrap;gap:var(--space-2);margin-top:var(--space-4)}
+.btn kbd{margin-left:var(--space-1)}
+.card p{margin:0 0 var(--space-2)}
+</style></head><body class="app">
+<header class="top"><div class="dots lo"><i></i><i></i><i></i></div><span class="brand">Testlite</span><span class="c-meta lo">/ shop-regression</span><span class="rname">Run: login-and-open-grid</span><span class="sp"></span>
+<button class="btn pri" type="button">Resume</button><button class="btn" type="button">Step over</button><button class="btn stop" type="button">Stop</button><span class="state is-paused" role="status"><i aria-hidden="true">❚❚</i> Paused on failure</span><button class="btn" type="button">Help</button></header>
+
+<nav aria-label="Workspace"><h2>Tests <small>12</small></h2>
+<a href="#">checkout.test.yml</a><a href="#">login.test.yml</a><a href="#">search.test.yml</a><a href="#">login-and-open-grid.test.yml</a>
+<h2>Elements</h2><a href="#">login-button<small>4 uses</small></a><a href="#">cart-total</a>
+<h2>Suites</h2><a href="#">smoke</a><h2>Environments</h2><a href="#">staging</a><a href="#">local</a><h2>Data</h2><a href="#">users.csv</a><h2>History</h2><a class="on" href="#" aria-current="page">Run #49 · paused</a><a href="#">Run #48 · failed</a></nav>
+
+<main><h1 class="sr-only">Run: login-and-open-grid</h1><div class="sub">Run #49 · 6 steps · paused at step 5</div>
+<table role="grid" aria-label="Run results" aria-rowcount="7"><thead><tr aria-rowindex="1"><th role="columnheader">#</th><th role="columnheader">Action</th><th role="columnheader">Target</th><th role="columnheader">Value</th><th role="columnheader">Result</th><th role="columnheader" class="ta-r">Time</th></tr></thead><tbody>
+<tr aria-rowindex="2"><td role="gridcell" tabindex="-1" class="n">1</td><td role="gridcell" tabindex="-1" class="m">open</td><td role="gridcell" tabindex="-1" class="m">{{baseUrl}}/login</td><td role="gridcell" tabindex="-1" class="m"></td><td role="gridcell" tabindex="-1"><span class="b pass"><i aria-hidden="true">✓</i>Passed</span></td><td role="gridcell" tabindex="-1" class="d">812 ms</td></tr>
+<tr aria-rowindex="3"><td role="gridcell" tabindex="-1" class="n">2</td><td role="gridcell" tabindex="-1" class="m">type</td><td role="gridcell" tabindex="-1" class="m">email</td><td role="gridcell" tabindex="-1" class="m">{{user}}</td><td role="gridcell" tabindex="-1"><span class="b pass"><i aria-hidden="true">✓</i>Passed</span></td><td role="gridcell" tabindex="-1" class="d">94 ms</td></tr>
+<tr aria-rowindex="4"><td role="gridcell" tabindex="-1" class="n">3</td><td role="gridcell" tabindex="-1" class="m">type</td><td role="gridcell" tabindex="-1" class="m">password</td><td role="gridcell" tabindex="-1" class="m">{{password}}</td><td role="gridcell" tabindex="-1"><span class="b pass"><i aria-hidden="true">✓</i>Passed</span></td><td role="gridcell" tabindex="-1" class="d">61 ms</td></tr>
+<tr aria-rowindex="5"><td role="gridcell" tabindex="-1" class="n">4</td><td role="gridcell" tabindex="-1" class="m">click</td><td role="gridcell" tabindex="-1" class="m">login-button</td><td role="gridcell" tabindex="-1" class="m"></td><td role="gridcell" tabindex="-1"><span class="b heal"><i aria-hidden="true">◐</i>Healed</span></td><td role="gridcell" tabindex="-1" class="d">412 ms</td></tr>
+<tr aria-rowindex="6" class="sel" aria-selected="true"><td role="gridcell" tabindex="0" class="n">5</td><td role="gridcell" tabindex="-1" class="m">click</td><td role="gridcell" tabindex="-1" class="m">save-button</td><td role="gridcell" tabindex="-1" class="m"></td><td role="gridcell" tabindex="-1"><span class="b fail"><i aria-hidden="true">✕</i>Failed</span></td><td role="gridcell" tabindex="-1" class="d">10 002 ms</td></tr>
+<tr aria-rowindex="7"><td role="gridcell" tabindex="-1" class="n">6</td><td role="gridcell" tabindex="-1" class="m">widget grid</td><td role="gridcell" tabindex="-1" class="m">orders-grid</td><td role="gridcell" tabindex="-1" class="m">row "A-100"</td><td role="gridcell" tabindex="-1"><span class="b skip"><i aria-hidden="true">○</i>Skipped</span></td><td role="gridcell" tabindex="-1" class="d">-</td></tr></tbody></table>
+
+<section class="detail" aria-labelledby="h-fail"><h2 id="h-fail">Step 5 failed</h2>
+<p class="sum" role="alert" tabindex="-1"><i aria-hidden="true">✕</i><span>Step 5 failed: "Save" button not found within 10 s (ELEMENT_NOT_FOUND). 2 of 3 locators matched nothing.</span></p>
+<div class="tabs" role="tablist" aria-label="Failure evidence">
+<button class="btn sm" type="button" role="tab" id="t-shot" aria-selected="true" aria-controls="p-shot" tabindex="0">Screenshot</button>
+<button class="btn sm" type="button" role="tab" id="t-page" aria-selected="false" aria-controls="p-page" tabindex="-1">Page</button>
+<button class="btn sm" type="button" role="tab" id="t-con" aria-selected="false" aria-controls="p-con" tabindex="-1">Console</button>
+<button class="btn sm" type="button" role="tab" id="t-net" aria-selected="false" aria-controls="p-net" tabindex="-1">Network</button>
+<button class="btn sm" type="button" role="tab" id="t-loc" aria-selected="false" aria-controls="p-loc" tabindex="-1">Locators tried</button></div>
+<div role="tabpanel" id="p-shot" aria-labelledby="t-shot"><div class="shot">screenshot at failure</div></div>
+<div role="tabpanel" id="p-page" aria-labelledby="t-page" hidden><pre>URL staging.shop.test/orders/new
+&lt;form class="order"&gt;&lt;button class="btn-save" disabled&gt;Save&lt;/button&gt;&lt;/form&gt;</pre></div>
+<div role="tabpanel" id="p-con" aria-labelledby="t-con" hidden><pre>[err] POST /api/orders 500
+[err] Uncaught TypeError: orders is undefined</pre></div>
+<div role="tabpanel" id="p-net" aria-labelledby="t-net" hidden><pre>POST /api/orders  500  1.2 s</pre></div>
+<!-- Static mockup shows this panel open next to Screenshot; the app hides inactive panels. -->
+<div role="tabpanel" id="p-loc" aria-labelledby="t-loc"><p class="lbl">Locators tried</p>
+<ol class="locators" aria-label="Locators tried for step 5">
+<li><span class="c-meta">1</span><span>testid</span><span>[data-testid="save"]</span><span class="fail"><i aria-hidden="true">✕</i> 0 matches</span><span class="flags"></span></li>
+<li><span class="c-meta">2</span><span>role+name</span><span>button "Save"</span><span>2 matches</span><span class="flags"><span class="chip warn"><i aria-hidden="true">▲</i>Ambiguous: matches 2 elements</span></span></li>
+<li><span class="c-meta">3</span><span>xpath</span><span>//div[3]/button[2]</span><span class="fail"><i aria-hidden="true">✕</i> 0 matches</span><span class="flags"><span class="chip warn"><i aria-hidden="true">▲</i>Fragile locator: index-based XPath</span></span></li></ol></div>
+<div class="acts"><button class="btn" type="button">Highlight in browser</button><button class="btn" type="button" aria-keyshortcuts="Control+Enter">Try this step <kbd>Ctrl</kbd>+<kbd>Enter</kbd></button><button class="btn" type="button">Edit locators</button><button class="btn pri" type="button">Resume from here</button></div></section></main>
+
+<aside aria-label="Side panel"><div class="card"><h2>Console</h2><p class="fail"><i aria-hidden="true">✕</i> 2 errors</p><pre>[err] POST /api/orders 500
+[err] Uncaught TypeError: orders is undefined</pre></div>
+<div class="card"><h2>Network</h2><p class="fail"><i aria-hidden="true">✕</i> 1 failed</p><pre>POST /api/orders  500  1.2 s</pre></div>
+<div class="card"><h2>URL</h2><pre>staging.shop.test/orders/new</pre></div></aside>
+<footer><span>Run #49 · paused at step 5 of 6 · 1 failed</span><span>Chrome 131 · CDP · 127.0.0.1</span><span class="sp"></span><span>Ctrl+K command palette</span></footer>
+</body></html>

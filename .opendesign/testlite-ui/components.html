@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Testlite design system: components</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="theme.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="components.css">
+<script src="theme.js"></script>
+</head><body class="catalog">
+<a class="btn skip-link" href="#main">Skip to content</a>
+<header class="top"><span class="brand">Testlite design system</span><span class="sp"></span><button class="btn" type="button">Help</button></header>
+<main id="main" tabindex="-1">
+<h1>Components</h1>
+<p class="sub">Living catalog. Every state is rendered statically; tab through the page to see the shared focus ring. Tokens only, dark and light.</p>
+
+<nav class="toc" aria-label="Components">
+<ul>
+<li><a href="#button">Button</a></li><li><a href="#input">Input</a></li><li><a href="#select">Select</a></li>
+<li><a href="#badge">Status badge</a></li><li><a href="#chip">Chip</a></li><li><a href="#rows">Row actions and locators</a></li>
+<li><a href="#banner">Banner</a></li><li><a href="#dialog">Dialog</a></li><li><a href="#toast">Toast</a></li>
+<li><a href="#palette">Command palette</a></li><li><a href="#empty">Empty state</a></li><li><a href="#splitter">Splitter and rail</a></li>
+</ul>
+</nav>
+
+<!-- 1 BUTTON -->
+<section id="button" aria-labelledby="h-button">
+<h2 id="h-button">Button</h2>
+<p class="lede">Verb-named actions. Icon-only buttons need <code>aria-label</code> and show a tooltip on hover and keyboard focus. Minimum target 28x28 (small 24x24, SC 2.5.8).</p>
+<div class="demos">
+<figure class="demo"><div class="stage"><button class="btn" type="button">Record</button><button class="btn pri" type="button">Run</button><button class="btn stop" type="button">Stop</button></div><figcaption>Default</figcaption></figure>
+<figure class="demo"><div class="stage"><button class="btn is-hover" type="button">Record</button><button class="btn pri is-hover" type="button">Run</button><button class="btn stop is-hover" type="button">Stop</button></div><figcaption>Hover</figcaption></figure>
+<figure class="demo"><div class="stage"><button class="btn is-active" type="button">Record</button><button class="btn pri is-active" type="button">Run</button><button class="btn stop is-active" type="button">Stop</button></div><figcaption>Active (pressed)</figcaption></figure>
+<figure class="demo"><div class="stage"><button class="btn is-focus" type="button">Record</button><button class="btn pri is-focus" type="button">Run</button><button class="btn stop is-focus" type="button">Stop</button></div><figcaption>Focus-visible (one ring)</figcaption></figure>
+<figure class="demo"><div class="stage"><button class="btn" type="button" disabled>Record</button><button class="btn pri" type="button" disabled>Run</button><button class="btn stop" type="button" disabled>Stop</button></div><figcaption>Disabled</figcaption></figure>
+<figure class="demo"><div class="stage"><button class="btn sm" type="button">Reload</button><button class="btn pri sm" type="button">Save test</button></div><figcaption>Small (.btn.sm)</figcaption></figure>
+<figure class="demo wide"><div class="stage">
+<button class="btn icon" type="button" aria-label="Move up" data-tip="Move up"><i aria-hidden="true">↑</i></button>
+<button class="btn icon is-hover" type="button" aria-label="Duplicate" data-tip="Duplicate"><i aria-hidden="true">⧉</i></button>
+<button class="btn icon is-focus" type="button" aria-label="Disable" data-tip="Disable"><i aria-hidden="true">⊘</i></button>
+<button class="btn icon" type="button" aria-label="Delete" data-tip="Delete"><i aria-hidden="true">×</i></button>
+<button class="btn icon" type="button" aria-label="Move down" disabled><i aria-hidden="true">↓</i></button>
+<button class="btn icon sm" type="button" aria-label="Move up" data-tip="Move up"><i aria-hidden="true">↑</i></button>
+</div><figcaption>Icon-only (.btn.icon): default, hover, focus, hover tooltip on focus, disabled, small. Tooltip appears above on hover or focus.</figcaption></figure>
+</div>
+</section>
+
+<!-- 2 INPUT -->
+<section id="input" aria-labelledby="h-input">
+<h2 id="h-input">Text input and cell editor</h2>
+<p class="lede">Label always visible. Border uses <code>--border-control</code> (3:1). Errors are text with an icon, linked with <code>aria-describedby</code>.</p>
+<div class="demos">
+<figure class="demo"><div class="field"><label for="in-def">Start URL</label><input class="input" id="in-def" value="https://shop.test"></div><figcaption>Default</figcaption></figure>
+<figure class="demo"><div class="field"><label for="in-hov">Start URL</label><input class="input is-hover" id="in-hov" value="https://shop.test"></div><figcaption>Hover</figcaption></figure>
+<figure class="demo"><div class="field"><label for="in-foc">Start URL</label><input class="input is-focus" id="in-foc" value="https://shop.test"></div><figcaption>Focus-visible</figcaption></figure>
+<figure class="demo"><div class="field"><label for="in-dis">Start URL</label><input class="input" id="in-dis" value="https://shop.test" disabled></div><figcaption>Disabled</figcaption></figure>
+<figure class="demo"><div class="field"><label for="in-ro">Test file</label><input class="input" id="in-ro" value="login-and-open-grid.test.json" readonly><p class="field-hint" id="in-ro-h">Read-only.</p></div><figcaption>Readonly (dashed border)</figcaption></figure>
+<figure class="demo"><div class="field"><label for="in-inv">Value</label><input class="input" id="in-inv" value="{{menuWait}}" aria-invalid="true" aria-describedby="in-inv-e"><p class="field-error" id="in-inv-e"><i aria-hidden="true">✕</i><span>Unknown variable {{menuWait}}. Define it in the environment</span></p></div><figcaption>Invalid (R2.5): icon + text, linked</figcaption></figure>
+<figure class="demo wide"><table aria-label="Cell editor samples"><thead><tr><th scope="col">Action</th><th scope="col">Target</th><th scope="col">Value</th></tr></thead>
+<tbody><tr><td>type</td><td>Username field</td><td><input class="cell-edit" aria-label="Value, step 2" value="admin"></td></tr>
+<tr><td>type</td><td>Menu "Sales"</td><td><input class="cell-edit" aria-label="Value, step 5" value="{{menuWait}}" aria-invalid="true" aria-describedby="ce-err"><p class="field-error" id="ce-err"><i aria-hidden="true">✕</i><span>Unknown variable {{menuWait}}. Define it in the environment</span></p></td></tr></tbody></table>
+<figcaption>.cell-edit in a step cell: Enter commits, Esc cancels. No visible label because the column header names it; <code>aria-label</code> adds column and row.</figcaption></figure>
+</div>
+</section>
+
+<!-- 3 SELECT -->
+<section id="select" aria-labelledby="h-select">
+<h2 id="h-select">Select</h2>
+<p class="lede">Native <code>&lt;select class="input"&gt;</code>: keeps OS keyboard and screen-reader behaviour.</p>
+<div class="demos">
+<figure class="demo"><div class="field"><label for="sel-env">Environment</label><select class="input" id="sel-env"><option>staging</option><option>local</option></select></div><figcaption>Default</figcaption></figure>
+<figure class="demo"><div class="field"><label for="sel-foc">Profile</label><select class="input is-focus" id="sel-foc"><option>Chrome 131, temporary, headed</option></select></div><figcaption>Focus-visible</figcaption></figure>
+<figure class="demo"><div class="field"><label for="sel-dis">Browser</label><select class="input" id="sel-dis" disabled><option>Edge 131</option></select></div><figcaption>Disabled</figcaption></figure>
+<figure class="demo"><div class="field"><label for="sel-inv">Profile</label><select class="input" id="sel-inv" aria-invalid="true" aria-describedby="sel-inv-e"><option>Choose a profile</option></select><p class="field-error" id="sel-inv-e"><i aria-hidden="true">✕</i><span>Select a profile before you run</span></p></div><figcaption>Invalid</figcaption></figure>
+</div>
+</section>
+
+<!-- 4 BADGE -->
+<section id="badge" aria-labelledby="h-badge">
+<h2 id="h-badge">Status badge</h2>
+<p class="lede">Icon plus text, color is the third cue. Running pulses only when <code>prefers-reduced-motion: no-preference</code>. A healed step is never shown as Passed.</p>
+<div class="demos"><figure class="demo full"><div class="stage">
+<span class="b pass"><i aria-hidden="true">✓</i>Passed</span>
+<span class="b fail"><i aria-hidden="true">✕</i>Failed</span>
+<span class="b heal"><i aria-hidden="true">◐</i>Healed</span>
+<span class="b skip"><i aria-hidden="true">○</i>Skipped</span>
+<span class="b err"><i aria-hidden="true">!</i>Errored</span>
+<span class="b run"><i aria-hidden="true">◌</i>Running</span>
+<span class="b pause"><i aria-hidden="true">❚❚</i>Paused</span>
+<span class="b off"><i aria-hidden="true">⊘</i>Disabled</span>
+</div><figcaption>All seven run states plus Disabled (disabled step, struck through in the table).</figcaption></figure></div>
+<h3 class="sub-h">Icon vocabulary</h3>
+<table class="vocab"><caption class="sr-only">Status icon vocabulary</caption>
+<thead><tr><th scope="col">Status</th><th scope="col">Icon</th><th scope="col">Class</th><th scope="col">Color token</th></tr></thead>
+<tbody>
+<tr><th scope="row">Passed</th><td class="glyph">✓</td><td><code>.b.pass</code></td><td><code>--status-passed-*</code></td></tr>
+<tr><th scope="row">Failed</th><td class="glyph">✕</td><td><code>.b.fail</code></td><td><code>--status-failed-*</code></td></tr>
+<tr><th scope="row">Healed</th><td class="glyph">◐</td><td><code>.b.heal</code></td><td><code>--status-healed-*</code></td></tr>
+<tr><th scope="row">Skipped</th><td class="glyph">○</td><td><code>.b.skip</code></td><td><code>--status-skipped-*</code></td></tr>
+<tr><th scope="row">Errored</th><td class="glyph">!</td><td><code>.b.err</code></td><td><code>--status-errored-*</code></td></tr>
+<tr><th scope="row">Running</th><td class="glyph">◌</td><td><code>.b.run</code></td><td><code>--status-running-*</code></td></tr>
+<tr><th scope="row">Paused</th><td class="glyph">❚❚</td><td><code>.b.pause</code></td><td><code>--status-paused-*</code></td></tr>
+<tr><th scope="row">Disabled</th><td class="glyph">⊘</td><td><code>.b.off</code></td><td><code>--muted</code></td></tr>
+</tbody></table>
+</section>
+
+<!-- 5 CHIP -->
+<section id="chip" aria-labelledby="h-chip">
+<h2 id="h-chip">Chip</h2>
+<p class="lede">Labelled context on a step row (section 8). Icon plus text; static, not focusable, never needed to understand the step.</p>
+<div class="demos">
+<figure class="demo"><div class="stage"><span class="chip widget"><i aria-hidden="true">▦</i>ag-grid</span><span class="chip widget"><i aria-hidden="true">▤</i>Date picker</span><span class="chip widget"><i aria-hidden="true">◫</i>Overlay</span></div><figcaption>.chip.widget</figcaption></figure>
+<figure class="demo"><div class="stage"><span class="chip context"><i aria-hidden="true">↳</i>In dialog "Confirm"</span></div><figcaption>.chip.context</figcaption></figure>
+<figure class="demo wide"><div class="stage"><span class="chip warn"><i aria-hidden="true">▲</i>Fragile locator</span><span class="chip warn"><i aria-hidden="true">▲</i>Ambiguous: matches 3 elements</span><span class="chip warn"><i aria-hidden="true">▲</i>Fixed wait</span></div><figcaption>.chip.warn (R4.7, R8.4)</figcaption></figure>
+</div>
+</section>
+
+<!-- 6 ROW ACTIONS + LOCATORS -->
+<section id="rows" aria-labelledby="h-rows">
+<h2 id="h-rows">Step row actions and locator list</h2>
+<p class="lede">Actions show on row hover, on row focus-within (keyboard reachable) and on the selected row. Drag is never the only path: Alt+Up / Alt+Down (R2.3, R2.4).</p>
+<div class="demos"><figure class="demo full">
+<table class="steps" aria-label="Step row sample">
+<thead><tr><th scope="col">#</th><th scope="col">Action</th><th scope="col">Target</th><th scope="col">Value</th><th scope="col"><span class="sr-only">Row actions</span></th></tr></thead>
+<tbody>
+<tr><td class="n">1</td><td>navigate</td><td class="t">Start page</td><td class="m">{{baseUrl}}</td><td class="act"><div class="row-actions" role="group" aria-label="Row actions, step 1">
+<button class="btn icon sm" type="button" aria-label="Move up" data-tip="Move up" disabled><i aria-hidden="true">↑</i></button>
+<button class="btn icon sm" type="button" aria-label="Move down" data-tip="Move down"><i aria-hidden="true">↓</i></button>
+<button class="btn icon sm" type="button" aria-label="Duplicate" data-tip="Duplicate"><i aria-hidden="true">⧉</i></button>
+<button class="btn icon sm" type="button" aria-label="Disable" data-tip="Disable"><i aria-hidden="true">⊘</i></button>
+<button class="btn icon sm" type="button" aria-label="Delete" data-tip="Delete"><i aria-hidden="true">×</i></button></div></td></tr>
+<tr class="sel"><td class="n">2</td><td>grid click cell</td><td class="t">Orders grid <span class="chip widget"><i aria-hidden="true">▦</i>ag-grid</span></td><td class="m">Name = "Rina"</td><td class="act"><div class="row-actions" role="group" aria-label="Row actions, step 2">
+<button class="btn icon sm" type="button" aria-label="Move up" data-tip="Move up"><i aria-hidden="true">↑</i></button>
+<button class="btn icon sm" type="button" aria-label="Move down" data-tip="Move down"><i aria-hidden="true">↓</i></button>
+<button class="btn icon sm" type="button" aria-label="Duplicate" data-tip="Duplicate"><i aria-hidden="true">⧉</i></button>
+<button class="btn icon sm" type="button" aria-label="Disable" data-tip="Disable"><i aria-hidden="true">⊘</i></button>
+<button class="btn icon sm" type="button" aria-label="Delete" data-tip="Delete"><i aria-hidden="true">×</i></button></div></td></tr>
+<tr class="off"><td class="n">3</td><td>click</td><td class="t">Sign in button <span class="b off"><i aria-hidden="true">⊘</i>Disabled</span></td><td class="m"></td><td class="act"><div class="row-actions" role="group" aria-label="Row actions, step 3">
+<button class="btn icon sm" type="button" aria-label="Move up" data-tip="Move up"><i aria-hidden="true">↑</i></button>
+<button class="btn icon sm" type="button" aria-label="Move down" data-tip="Move down" disabled><i aria-hidden="true">↓</i></button>
+<button class="btn icon sm" type="button" aria-label="Duplicate" data-tip="Duplicate"><i aria-hidden="true">⧉</i></button>
+<button class="btn icon sm" type="button" aria-label="Enable" data-tip="Enable"><i aria-hidden="true">⊘</i></button>
+<button class="btn icon sm" type="button" aria-label="Delete" data-tip="Delete"><i aria-hidden="true">×</i></button></div></td></tr>
+</tbody></table>
+<figcaption>Row 1: hidden at rest, appears on hover or when any button inside has focus. Row 2: selected, always visible. Row 3: disabled step, Disable becomes Enable.</figcaption></figure>
+<figure class="demo full"><ol class="locators" aria-label="Locators for step 4">
+<li><span class="c-meta">1</span><span>role+name</span><span>button "Sign in"</span><span>1 match</span><span class="flags"></span>
+<span class="mv"><button class="btn icon sm" type="button" aria-label="Move up" data-tip="Move up" disabled><i aria-hidden="true">↑</i></button><button class="btn icon sm" type="button" aria-label="Move down" data-tip="Move down"><i aria-hidden="true">↓</i></button></span></li>
+<li><span class="c-meta">2</span><span>text</span><span>"Sign in"</span><span>2 matches</span><span class="flags"><span class="chip warn"><i aria-hidden="true">▲</i>Ambiguous: matches 2 elements</span></span>
+<span class="mv"><button class="btn icon sm" type="button" aria-label="Move up" data-tip="Move up"><i aria-hidden="true">↑</i></button><button class="btn icon sm" type="button" aria-label="Move down" data-tip="Move down"><i aria-hidden="true">↓</i></button></span></li>
+<li><span class="c-meta">3</span><span>xpath</span><span>//div[3]/button[2]</span><span>1 match</span><span class="flags"><span class="chip warn"><i aria-hidden="true">▲</i>Fragile locator: index-based XPath</span></span>
+<span class="mv"><button class="btn icon sm" type="button" aria-label="Move up" data-tip="Move up"><i aria-hidden="true">↑</i></button><button class="btn icon sm" type="button" aria-label="Move down" data-tip="Move down" disabled><i aria-hidden="true">↓</i></button></span></li>
+</ol><figcaption>Locator list (R4.4, R4.5, R4.7): rank, kind, value, match count, flags, move buttons. First item cannot move up, last cannot move down.</figcaption></figure>
+</div>
+</section>
+
+<!-- 7 BANNER -->
+<section id="banner" aria-labelledby="h-banner">
+<h2 id="h-banner">Banner</h2>
+<p class="lede">Inline above the editor, never auto-dismissed. Actionable: <code>role="region"</code> with <code>aria-label</code>. Informational: <code>role="status"</code>.</p>
+<div class="demos">
+<figure class="demo full"><div class="banner is-warn" role="region" aria-label="External change"><i aria-hidden="true">▲</i><span>File changed on disk. Reload or keep your edits</span><span class="actions"><button class="btn sm" type="button">Reload</button><button class="btn sm" type="button">Keep my edits</button></span></div><figcaption>.is-warn: external change (R1.5)</figcaption></figure>
+<figure class="demo full"><div class="banner is-rec" role="region" aria-label="Recording"><i aria-hidden="true">●</i><span>Recording. Click through your site. Stop here when done.</span><span class="actions"><button class="btn sm stop" type="button">Stop</button></span></div><figcaption>.is-rec: recording (R3.5)</figcaption></figure>
+<figure class="demo full"><div class="banner is-info" role="status"><i aria-hidden="true">ⓘ</i><span>Opened read-only: this file was saved by a newer Testlite (schema 3)</span></div><figcaption>.is-info: read-only file (R1.4), not actionable</figcaption></figure>
+<figure class="demo full"><div class="banner is-restricted" role="region" aria-label="Restricted mode"><i aria-hidden="true">▣</i><span>Restricted mode: this workspace contains scripts. They stay off until you trust it.</span><span class="actions"><button class="btn sm" type="button">Trust workspace</button></span></div><figcaption>.is-restricted: restricted mode (R14.4). Copy is a placeholder: not defined in ui-guidelines section 6.</figcaption></figure>
+</div>
+</section>
+
+<!-- 8 DIALOG -->
+<section id="dialog" aria-labelledby="h-dialog">
+<h2 id="h-dialog">Dialog</h2>
+<p class="lede">Modal only for destructive or file-changing confirms. On open focus moves into the dialog and is trapped; <kbd>Esc</kbd> cancels; on close focus returns to the trigger. Primary button is named by its verb, never OK. Shown statically in a frame; in the app <code>.scrim</code> is fixed and covers the window at <code>--z-overlay</code>.</p>
+<div class="demos">
+<figure class="demo wide"><div class="frame"><div class="scrim"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlg1-t" aria-describedby="dlg1-d">
+<div class="dialog-head"><h3 class="dialog-title" id="dlg1-t">Save test</h3></div>
+<div class="dialog-body"><p id="dlg1-d">The test file is written only when you save.</p><div class="field"><label for="dlg1-n">Test name</label><input class="input" id="dlg1-n" value="login-and-open-grid"></div></div>
+<div class="dialog-foot"><button class="btn" type="button">Cancel</button><button class="btn pri" type="button">Save test</button></div></div></div></div><figcaption>Form dialog</figcaption></figure>
+<figure class="demo wide"><div class="frame"><div class="scrim"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlg2-t" aria-describedby="dlg2-d">
+<div class="dialog-head"><h3 class="dialog-title" id="dlg2-t">Delete element</h3></div>
+<div class="dialog-body"><p id="dlg2-d">Delete element "login-button"? Used in 4 steps.</p></div>
+<div class="dialog-foot"><button class="btn" type="button">Cancel</button><button class="btn stop" type="button">Delete element</button></div></div></div></div><figcaption>Destructive confirm (R4.6): names the consequence and count</figcaption></figure>
+</div>
+</section>
+
+<!-- 9 TOAST -->
+<section id="toast" aria-labelledby="h-toast">
+<h2 id="h-toast">Toast</h2>
+<p class="lede">Never the only place an error appears. Info and success: <code>role="status"</code>, auto-dismiss after 5 s. Errors that need action: <code>role="alert"</code>, persistent, Dismiss control. Bottom right at <code>--z-toast</code>; shown statically in a frame.</p>
+<div class="demos"><figure class="demo full"><div class="frame"><div class="toast-region">
+<div class="toast is-info" role="status"><i aria-hidden="true">ⓘ</i><span class="msg">Test saved: login-and-open-grid</span></div>
+<div class="toast is-success" role="status"><i aria-hidden="true">✓</i><span class="msg">All steps passed</span></div>
+<div class="toast is-error" role="alert"><i aria-hidden="true">✕</i><span class="msg">Run errored: Chrome exited during step 3 (BROWSER_EXITED). Check the profile flags, then run again.</span><button class="btn sm" type="button">Dismiss</button></div>
+</div></div><figcaption>Info (5 s), success (5 s), error (persistent, alert)</figcaption></figure></div>
+</section>
+
+<!-- 10 PALETTE -->
+<section id="palette" aria-labelledby="h-palette">
+<h2 id="h-palette">Command palette</h2>
+<p class="lede">Opens with <kbd>Ctrl</kbd>+<kbd>K</kbd> <em>(proposal)</em>. Input is a combobox controlling the listbox; <kbd>Up</kbd>/<kbd>Down</kbd> move the active option, <kbd>Enter</kbd> runs it, <kbd>Esc</kbd> closes. Bindings from the keymap (guidelines section 5).</p>
+<div class="demos"><figure class="demo full"><div class="frame"><div class="palette" role="dialog" aria-modal="true" aria-label="Command palette">
+<input class="input" type="text" role="combobox" aria-label="Command" aria-expanded="true" aria-controls="pal-list" aria-activedescendant="pal-o1" aria-autocomplete="list" placeholder="Type a command">
+<ul class="palette-list" id="pal-list" role="listbox" aria-label="Commands">
+<li id="pal-o1" role="option" aria-selected="true"><span>Run all</span><span class="keys"><kbd>F5</kbd></span></li>
+<li id="pal-o2" role="option" aria-selected="false"><span>Start recording</span><span class="keys"><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd></span></li>
+<li id="pal-o3" role="option" aria-selected="false"><span>Save test</span><span class="keys"><kbd>Ctrl</kbd>+<kbd>S</kbd></span></li>
+<li id="pal-o4" role="option" aria-selected="false"><span>Try this step</span><span class="keys"><kbd>Ctrl</kbd>+<kbd>Enter</kbd></span></li>
+<li id="pal-o5" role="option" aria-selected="false"><span>Duplicate step</span><span class="keys"><kbd>Ctrl</kbd>+<kbd>D</kbd></span></li>
+</ul></div></div><figcaption>Open state, first option active (selected = tint + edge bar, not color alone)</figcaption></figure></div>
+</section>
+
+<!-- 11 EMPTY -->
+<section id="empty" aria-labelledby="h-empty">
+<h2 id="h-empty">Empty state</h2>
+<p class="lede">One sentence on what the area is for, one primary action (section 7).</p>
+<div class="demos">
+<figure class="demo"><div class="empty"><p>A workspace is a folder that holds your tests.</p><button class="btn pri" type="button">Create workspace</button></div><figcaption>Welcome, no workspace</figcaption></figure>
+<figure class="demo"><div class="empty"><p>No tests yet. Record one or build steps by hand.</p><button class="btn pri" type="button">Record a test</button></div><figcaption>No tests</figcaption></figure>
+<figure class="demo"><div class="empty"><p>This test has no steps.</p><button class="btn pri" type="button">Add step</button></div><figcaption>Empty test</figcaption></figure>
+</div>
+</section>
+
+<!-- 12 SPLITTER + RAIL -->
+<section id="splitter" aria-labelledby="h-splitter">
+<h2 id="h-splitter">Splitter and icon rail</h2>
+<p class="lede">Window splitter pattern: focusable, arrows resize, <kbd>Home</kbd>/<kbd>End</kbd> min and max, <kbd>Enter</kbd> collapses to the icon rail. Sizes are remembered in <code>.testlite/</code>, never in test files. Hit area is wider than the 1px line.</p>
+<div class="demos">
+<figure class="demo"><div class="split-demo"><div class="split-pane w" id="sp-a">Sidebar</div><div class="splitter" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize sidebar" aria-controls="sp-a" aria-valuenow="232" aria-valuemin="160" aria-valuemax="400"></div><div class="split-pane grow">Editor</div></div><figcaption>Vertical, default</figcaption></figure>
+<figure class="demo"><div class="split-demo"><div class="split-pane w" id="sp-b">Sidebar</div><div class="splitter is-hover is-focus" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize sidebar (focused)" aria-controls="sp-b" aria-valuenow="232" aria-valuemin="160" aria-valuemax="400"></div><div class="split-pane grow">Editor</div></div><figcaption>Vertical, hover and focus-visible</figcaption></figure>
+<figure class="demo"><div class="split-demo col"><div class="split-pane grow">Editor</div><div class="splitter" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="Resize inspector" aria-controls="sp-c" aria-valuenow="120" aria-valuemin="80" aria-valuemax="240"></div><div class="split-pane h" id="sp-c">Inspector</div></div><figcaption>Horizontal (inspector under main, 960-1199px)</figcaption></figure>
+<figure class="demo"><div class="split-demo"><nav class="rail" aria-label="Sidebar, collapsed">
+<button class="btn icon" type="button" aria-label="Tests" data-tip="Tests" aria-current="page"><i aria-hidden="true">☰</i></button>
+<button class="btn icon" type="button" aria-label="Elements" data-tip="Elements"><i aria-hidden="true">◇</i></button>
+<button class="btn icon" type="button" aria-label="Suites" data-tip="Suites"><i aria-hidden="true">▦</i></button>
+<button class="btn icon" type="button" aria-label="Environments" data-tip="Environments"><i aria-hidden="true">⚙</i></button>
+<button class="btn icon" type="button" aria-label="Data" data-tip="Data"><i aria-hidden="true">≣</i></button>
+<button class="btn icon" type="button" aria-label="History, unsaved changes" data-tip="History"><i aria-hidden="true">⟲</i><i class="dot" aria-hidden="true">●</i></button>
+</nav><div class="split-pane grow">Editor</div></div><figcaption>Collapsed sidebar rail (guidelines section 1): icon buttons named, unsaved marker is icon plus accessible text</figcaption></figure>
+</div>
+</section>
+</main>
+</body></html>

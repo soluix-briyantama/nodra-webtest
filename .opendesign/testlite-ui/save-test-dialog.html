@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Testlite: save test dialog (mockup)</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="theme.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="components.css">
+<script src="theme.js"></script><script src="grid.js" defer></script><script src="dialog.js" defer></script>
+<style>
+.top{min-width:0;white-space:nowrap}
+@media(max-width:1199px){.top .lo{display:none}}
+.banner{flex-wrap:wrap}.banner span{min-width:0}
+td.m{overflow-wrap:anywhere}
+
+.inline-row{flex-wrap:wrap}
+.scrim[hidden]{display:none}
+.scrim{padding:var(--space-4)}
+</style></head><body class="app">
+<header class="top" inert aria-hidden="true"><div class="dots lo"><i></i><i></i><i></i></div><span class="brand">Testlite</span><span class="c-meta lo">/ shop-regression</span><span class="sp"></span><button class="btn" type="button">Pause</button><button class="btn pri" type="button" id="open-save" aria-haspopup="dialog">Stop and name</button><span class="state is-rec" role="status">● recording</span><button class="btn" type="button">Help</button></header><nav aria-label="Workspace" inert aria-hidden="true"><h2>Tests <small>12</small></h2>
+<a class="on" href="#" aria-current="page">checkout.test.yml<small>●</small></a><a href="#">login.test.yml</a><a href="#">search.test.yml</a><a href="#">cart-grid.test.yml</a>
+<h2>Elements</h2><a href="#">login-button<small>4 uses</small></a><a href="#">cart-total</a>
+<h2>Suites</h2><a href="#">smoke</a><h2>Environments</h2><a href="#">staging</a><a href="#">local</a><h2>Data</h2><a href="#">users.csv</a><h2>History</h2><a href="#">Run #48 · failed</a><a href="#">Run #47 · passed</a></nav><main inert aria-hidden="true"><div class="banner is-rec" role="status"><span><b class="rec"><i></i>Recording.</b> Click through your site. Stop here when done.</span><button class="btn" type="button">Insert assertion</button></div><h1>New draft</h1><div class="sub">Saved to local draft as you go · 4 steps · browser window is separate</div><div aria-live="polite"><span class="sr-only">Step 5 waiting for next action</span><table role="grid" aria-label="Steps" aria-rowcount="6"><thead><tr aria-rowindex="1"><th role="columnheader">#</th><th role="columnheader">Action</th><th role="columnheader">Target</th><th role="columnheader">Value</th><th role="columnheader">Result</th><th role="columnheader" class="ta-r">Time</th></tr></thead><tbody><tr aria-rowindex="2"><td role="gridcell" tabindex="0" class="n">1</td><td role="gridcell" tabindex="-1" class="m">open</td><td role="gridcell" tabindex="-1" class="m">{{baseUrl}}/shop</td><td role="gridcell" tabindex="-1" class="m"></td><td role="gridcell" tabindex="-1"><span class="b pass">✓ Recorded</span></td><td role="gridcell" tabindex="-1" class="d">-</td></tr><tr aria-rowindex="3"><td role="gridcell" tabindex="-1" class="n">2</td><td role="gridcell" tabindex="-1" class="m">click</td><td role="gridcell" tabindex="-1" class="m">add-to-cart</td><td role="gridcell" tabindex="-1" class="m"></td><td role="gridcell" tabindex="-1"><span class="b pass">✓ Recorded</span></td><td role="gridcell" tabindex="-1" class="d">-</td></tr><tr aria-rowindex="4"><td role="gridcell" tabindex="-1" class="n">3</td><td role="gridcell" tabindex="-1" class="m">type</td><td role="gridcell" tabindex="-1" class="m">email</td><td role="gridcell" tabindex="-1" class="m">user@example.com</td><td role="gridcell" tabindex="-1"><span class="b pass">✓ Recorded</span></td><td role="gridcell" tabindex="-1" class="d">-</td></tr><tr aria-rowindex="5"><td role="gridcell" tabindex="-1" class="n">4</td><td role="gridcell" tabindex="-1" class="m">type</td><td role="gridcell" tabindex="-1" class="m">password</td><td role="gridcell" tabindex="-1" class="m">{{password}}</td><td role="gridcell" tabindex="-1"><span class="b heal">! Bind secret</span></td><td role="gridcell" tabindex="-1" class="d">-</td></tr><tr aria-rowindex="6"><td role="gridcell" tabindex="-1" class="n">5</td><td role="gridcell" tabindex="-1" colspan="5" class="c-meta">Waiting for next action…</td></tr></tbody></table></div><section class="detail"><h2>Secret field</h2><div class="inline-row"><span class="grow c-muted">Password not recorded. Placeholder {{password}} added. Bind it to a secret</span><button class="btn pri" type="button">Bind secret</button></div></section></main><aside aria-label="Side panel" inert aria-hidden="true"><div class="card"><h2>Browser</h2><pre>Chrome 131 · temp profile · headed
+staging.shop.test/shop</pre></div><div class="card"><h2>Last captured locators</h2><pre>1 testid [data-testid="email"]
+  1 match
+2 role   textbox "Email"
+  1 match
+3 css    #email
+  1 match</pre></div></aside><footer inert aria-hidden="true"><span>Draft: 4 steps</span><span>Chrome 131 · CDP · 127.0.0.1</span></footer><div class="scrim" id="save-scrim"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="save-t" aria-describedby="save-d">
+<div class="dialog-head"><h2 class="dialog-title" id="save-t">Save test</h2></div>
+<div class="dialog-body"><p id="save-d">The test file is written only when you save.</p><div class="field"><label for="save-n">Test name</label><input class="input" id="save-n" value="checkout" autocomplete="off"></div></div>
+<div class="dialog-foot"><button class="btn" type="button" data-close>Cancel</button><button class="btn pri" type="button" data-close>Save test</button></div></div></div>
+<div class="toast-region"><div class="toast is-info" role="status"><i aria-hidden="true">ⓘ</i><span class="msg">Draft saved locally.</span></div></div>
+</body></html>

@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Testlite: healing review (mockup)</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="theme.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="components.css">
+<script src="theme.js"></script><script src="grid.js" defer></script>
+<style>
+.top{min-width:0;white-space:nowrap}
+@media(max-width:1199px){.top .lo{display:none}}
+.group{margin-top:var(--space-6)}
+.group>h2{margin:0 0 var(--space-3);font-size:var(--text-base);font-weight:var(--weight-semibold)}
+.item h3{margin:0;font-size:var(--text-sm);font-weight:var(--weight-semibold)}
+.item-head{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-1) var(--space-3);margin-bottom:var(--space-2)}
+.item-head .c-meta{min-width:0}
+.acts{display:flex;flex-wrap:wrap;gap:var(--space-2);margin-top:var(--space-3)}
+ol.locators.cmp li{grid-template-columns:calc(var(--space-12) * 1.5) var(--space-12) minmax(0,1fr) auto}
+ol.locators.cand li{grid-template-columns:calc(var(--space-12) * 2) var(--space-8) minmax(0,1fr) minmax(0,1.2fr) auto}
+ol.locators li>span{min-width:0;overflow-wrap:anywhere}
+ol.locators li>span.why{display:grid}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-3);margin-top:var(--space-6);padding:var(--space-3) 0;background:var(--bg);border-top:1px solid var(--border)}
+.bar .grow{min-width:0}
+.diff{display:block}
+td.m,td.d{overflow-wrap:anywhere}
+footer kbd{margin-right:var(--space-1)}
+</style></head><body class="app">
+<header class="top"><div class="dots lo"><i></i><i></i><i></i></div><span class="brand">Testlite</span><span class="c-meta lo">/ shop-regression</span><span class="sp"></span><button class="btn" type="button">Help</button></header>
+
+<nav aria-label="Workspace"><h2>Tests <small>12</small></h2>
+<a href="#">checkout.test.yml</a><a href="#">login.test.yml</a><a href="#">search.test.yml</a><a href="#">cart-grid.test.yml</a>
+<h2>Elements</h2><a href="#">login-button<small>4 uses</small></a><a href="#">cart-total</a>
+<h2>Suites</h2><a href="#">smoke</a><h2>Environments</h2><a href="#">staging</a><a href="#">local</a><h2>Data</h2><a href="#">users.csv</a>
+<h2>History</h2><a class="on" href="#" aria-current="page">Healing review<small>4</small></a><a href="#">Run #48 · failed</a><a href="#">Run #47 · passed</a></nav>
+
+<main><h1>Healing review: run 2026-12-15 10:42</h1>
+<div class="sub inline-row"><span><i aria-hidden="true">◐</i> 3 healed</span><span><i aria-hidden="true">✕</i> 1 needs a locator</span></div>
+
+<section class="group" aria-labelledby="h-healed"><h2 id="h-healed">Healed (fallback passed)</h2>
+
+<article class="card item" aria-labelledby="e-save"><div class="item-head"><h3 id="e-save">Element "Save button"</h3><span class="b heal"><i aria-hidden="true">◐</i>Healed</span><span class="c-meta">in 4 steps</span><span class="c-meta">seen in 3 of last 5 runs</span></div>
+<ol class="locators cmp" aria-label="Locators for Save button">
+<li><span class="c-meta">primary</span><span>testid</span><span>[data-testid=save]</span><span class="fail"><i aria-hidden="true">✕</i> no match</span></li>
+<li><span class="c-meta">working</span><span>role</span><span>button "Save"</span><span class="pass"><i aria-hidden="true">✓</i> 1 match</span></li></ol>
+<div class="acts"><button class="btn pri" type="button" aria-describedby="e-save">Promote locator</button><button class="btn" type="button" aria-describedby="e-save">Keep as is</button><button class="btn" type="button" aria-describedby="e-save">Open step</button></div></article>
+
+<article class="card item" aria-labelledby="e-cart"><div class="item-head"><h3 id="e-cart">Element "Add to cart button"</h3><span class="b heal"><i aria-hidden="true">◐</i>Healed</span><span class="c-meta">in 1 step</span><span class="c-meta">seen in 2 of last 5 runs</span></div>
+<ol class="locators cmp" aria-label="Locators for Add to cart button">
+<li><span class="c-meta">primary</span><span>testid</span><span>[data-testid=add-to-cart]</span><span class="fail"><i aria-hidden="true">✕</i> no match</span></li>
+<li><span class="c-meta">working</span><span>role</span><span>button "Add to cart"</span><span class="pass"><i aria-hidden="true">✓</i> 1 match</span></li></ol>
+<div class="acts"><button class="btn pri" type="button" aria-describedby="e-cart">Promote locator</button><button class="btn" type="button" aria-describedby="e-cart">Keep as is</button><button class="btn" type="button" aria-describedby="e-cart">Open step</button></div></article>
+
+<article class="card item" aria-labelledby="e-mail"><div class="item-head"><h3 id="e-mail">Element "Email field"</h3><span class="b heal"><i aria-hidden="true">◐</i>Healed</span><span class="c-meta">in 1 step</span><span class="c-meta">seen in 1 of last 5 runs</span></div>
+<ol class="locators cmp" aria-label="Locators for Email field">
+<li><span class="c-meta">primary</span><span>testid</span><span>[data-testid=email]</span><span class="fail"><i aria-hidden="true">✕</i> no match</span></li>
+<li><span class="c-meta">working</span><span>role</span><span>textbox "Email"</span><span class="pass"><i aria-hidden="true">✓</i> 1 match</span></li></ol>
+<div class="acts"><button class="btn pri" type="button" aria-describedby="e-mail">Promote locator</button><button class="btn" type="button" aria-describedby="e-mail">Keep as is</button><button class="btn" type="button" aria-describedby="e-mail">Open step</button></div></article>
+</section>
+
+<section class="group" aria-labelledby="h-needs"><h2 id="h-needs">Needs a locator (all failed)</h2>
+<article class="card item" aria-labelledby="e-export"><div class="item-head"><h3 id="e-export">Element "Export link"</h3><span class="b fail"><i aria-hidden="true">✕</i>Failed</span></div>
+<ol class="locators cand" aria-label="Candidates for Export link">
+<li><span class="c-meta">Candidate 1</span><span>text</span><span>"Export"</span><span class="why"><span>confidence 0.82</span><span class="c-muted">same text, same role</span></span><button class="btn" type="button">Use candidate 1</button></li>
+<li><span class="c-meta">Candidate 2</span><span>css</span><span>a.export-btn</span><span class="why"><span>confidence 0.41</span><span class="c-muted">nearby test id</span></span><button class="btn" type="button">Use candidate 2</button></li></ol>
+<div class="acts"><button class="btn" type="button" aria-describedby="e-export">Open step</button></div></article>
+</section>
+
+<section class="group" aria-labelledby="h-unstable"><h2 id="h-unstable">Unstable elements</h2>
+<table role="grid" aria-label="Unstable elements" aria-rowcount="5"><thead><tr aria-rowindex="1"><th role="columnheader">Element</th><th role="columnheader" aria-sort="ascending">Success rate</th><th role="columnheader">Last failure</th><th role="columnheader" class="ta-r">Uses</th></tr></thead><tbody>
+<tr aria-rowindex="2"><td role="gridcell" tabindex="0" class="m">Export link</td><td role="gridcell" tabindex="-1" class="m">40% (2 of 5)</td><td role="gridcell" tabindex="-1" class="m">2026-12-15 10:42</td><td role="gridcell" tabindex="-1" class="d">3</td></tr>
+<tr aria-rowindex="3"><td role="gridcell" tabindex="-1" class="m">Save button</td><td role="gridcell" tabindex="-1" class="m">60% (3 of 5)</td><td role="gridcell" tabindex="-1" class="m">2026-12-15 10:42</td><td role="gridcell" tabindex="-1" class="d">4</td></tr>
+<tr aria-rowindex="4"><td role="gridcell" tabindex="-1" class="m">Add to cart button</td><td role="gridcell" tabindex="-1" class="m">80% (4 of 5)</td><td role="gridcell" tabindex="-1" class="m">2026-12-14 16:05</td><td role="gridcell" tabindex="-1" class="d">1</td></tr>
+<tr aria-rowindex="5"><td role="gridcell" tabindex="-1" class="m">Email field</td><td role="gridcell" tabindex="-1" class="m">80% (4 of 5)</td><td role="gridcell" tabindex="-1" class="m">2026-12-13 09:18</td><td role="gridcell" tabindex="-1" class="d">1</td></tr></tbody></table></section>
+
+<div class="bar" role="region" aria-label="Apply changes"><span class="grow c-muted">Files change only when you choose Promote or Use.</span><button class="btn pri" type="button">Promote all healed (3)</button></div></main>
+
+<aside aria-label="Side panel"><div class="card"><h2>Change to element file (not written yet)</h2><p class="c-meta">Preview: Promote locator, Save button</p>
+<pre class="diff" aria-label="Diff of elements/save-button.yml">  elements/save-button.yml
+    locators:
+-     - testid: save
++     - role: button
++       name: Save
++     - testid: save</pre></div>
+<div class="card"><h2>Legend</h2><pre>+ line added
+- line removed
+  line unchanged</pre></div></aside>
+<footer><span>Run 2026-12-15 10:42 · 3 healed · 1 needs a locator</span><span class="sp"></span><span><kbd>Enter</kbd>Promote locator</span><span><kbd>K</kbd>Keep as is</span></footer>
+</body></html>
