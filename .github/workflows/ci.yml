@@ -30,9 +30,11 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
-      - uses: EmbarkStudios/cargo-deny-action@v2
-        with:
-          command: check
+      - name: cargo deny
+        run: |
+          cargo install --locked cargo-deny
+          cargo deny check
+        shell: bash
       - name: Crate graph
         run: node scripts/check-crate-graph.mjs
       - name: UI gates
