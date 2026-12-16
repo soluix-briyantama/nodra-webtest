@@ -4,11 +4,14 @@
 pub mod edit;
 pub mod error;
 pub mod ids;
+pub mod options;
 pub mod ports;
+pub mod run;
 pub mod schema;
 pub mod testcase;
 pub mod time;
 pub mod validate;
+pub mod vars;
 pub mod workspace;
 
 pub use edit::{apply, next_step_id, Applied, EditCommand, EditError, StepField};
