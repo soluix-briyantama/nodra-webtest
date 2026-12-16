@@ -8,8 +8,7 @@ use tl_core::{format_utc_millis, Clock, FileSystem};
 
 use crate::atomic::atomic_write;
 use crate::error::StoreError;
-// Same name as manifest::MANIFEST_FILE; local copy avoids depending on a sibling module.
-const MANIFEST_FILE: &str = "testlite.workspace.yml";
+use crate::manifest::MANIFEST_FILE;
 const FILE_NAME: &str = "recent-workspaces.json";
 const SCHEMA: u32 = 1;
 // ponytail: cap 10 is a proposal, make it a setting if users ask
