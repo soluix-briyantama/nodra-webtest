@@ -1,0 +1,58 @@
+name: ci
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  fast:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - name: UI install
+        run: npm ci
+        working-directory: ui
+      - name: UI build (needed by tauri generate_context)
+        run: npm run build
+        working-directory: ui
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check
+      - name: Crate graph
+        run: node scripts/check-crate-graph.mjs
+      - name: UI gates
+        working-directory: ui
+        run: |
+          npm run lint
+          npm run check
+          npm test
+          npm audit --audit-level=high
+      - run: cargo build --workspace --release --locked
+      - name: SBOM
+        run: |
+          cargo install --locked cargo-cyclonedx
+          cargo cyclonedx --format json
+          npx --yes @cyclonedx/cyclonedx-npm --output-file ui-sbom.json
+        working-directory: ${{ github.workspace }}
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sbom
+          path: |
+            **/*.cdx.json
+            ui/ui-sbom.json
