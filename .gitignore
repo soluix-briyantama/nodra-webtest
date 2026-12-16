@@ -1,0 +1,8 @@
+target/
+node_modules/
+ui/dist/
+*.log
+.omp/
+src-tauri/gen/
+*.cdx.json
+ui-sbom.json

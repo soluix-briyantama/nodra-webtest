@@ -35,3 +35,4 @@ Testlite (placeholder name) is a light, offline desktop tool to record, edit, an
 | Design | [app-flow](design/app-flow.md) | Screen map and navigation flows |
 | Planning | [implementation-plan](planning/implementation-plan.md) | Working order and per-phase checklist |
 | Planning | [epic-breakdown](planning/epic-breakdown.md), [implementation-roadmap](planning/implementation-roadmap.md), [risk-register](planning/risk-register.md) | Epics, Fase gates, risks |
+| Planning | [e00-signoff](planning/e00-signoff.md), [e00-budget-results](planning/e00-budget-results.md), [e00-cdp-spike](planning/e00-cdp-spike.md), [e00-injection-spike](planning/e00-injection-spike.md) | Fase 0 sign-off, R12 measurements, spike write-ups |

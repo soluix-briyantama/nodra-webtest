@@ -201,7 +201,7 @@ Reference machine: 4 cores, 8 GB RAM, SSD, Windows 11 *(proposal)*.
 
 1. Installer size SHALL be <= 15 MB *(proposal)*.
 2. Cold start to an interactive window SHALL be < 2 s *(proposal)*.
-3. Idle memory of the app (excluding any browser) SHALL be <= 150 MB with a 500-test workspace open *(proposal)*.
+3. Idle memory of the app host process (the Rust process; the OS WebView is the browser engine and is excluded, as is any automated browser) SHALL be <= 150 MB with a 500-test workspace open *(proposal)*. Decision of 2026-12-16, [ADR-0009](../architecture/adr/0009-webview-idle-memory-budget.md).
 4. Engine overhead per step (excluding browser time and waits) SHALL be <= 20 ms p95 *(proposal)*.
 5. Opening a workspace with 500 tests SHALL take < 1 s; the step table SHALL stay responsive (keystroke p95 < 100 ms) with 1,000 steps *(proposal)*.
 6. Parallel workers SHALL never exceed what free memory allows (estimate per browser instance, default 400 MB *(proposal)*), and the UI SHALL tell the user when it lowers the count.
