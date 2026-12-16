@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-test-read"
+description = "Enables the test_read command without any pre-configured scope."
+commands.allow = ["test_read"]
+
+[[permission]]
+identifier = "deny-test-read"
+description = "Denies the test_read command without any pre-configured scope."
+commands.deny = ["test_read"]

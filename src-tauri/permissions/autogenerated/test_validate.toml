@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-test-validate"
+description = "Enables the test_validate command without any pre-configured scope."
+commands.allow = ["test_validate"]
+
+[[permission]]
+identifier = "deny-test-validate"
+description = "Denies the test_validate command without any pre-configured scope."
+commands.deny = ["test_validate"]

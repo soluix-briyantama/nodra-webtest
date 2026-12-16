@@ -4,10 +4,13 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use tauri::{AppHandle, Emitter, State};
 use tauri_plugin_dialog::DialogExt;
-use tl_core::ErrorCode;
+use tl_core::{EditCommand, ErrorCode};
 use tl_store::{new_workspace_id, ChangeSink, OpenWorkspace, WorkspaceChange};
 
-use crate::dto::{IpcError, RecentEntryDto, WorkspaceChangedDto, WorkspaceInfoDto};
+use crate::dto::{
+    EditResultDto, IpcError, RecentEntryDto, TestDocDto, TestSummaryDto, ValidationIssueDto,
+    WorkspaceChangedDto, WorkspaceInfoDto,
+};
 use crate::state::AppState;
 
 const CHANGED_EVENT: &str = "workspace-changed";
@@ -184,4 +187,78 @@ pub async fn file_reload(
 pub async fn file_keep_edits(state: State<'_, AppState>, path: String) -> Result<(), IpcError> {
     let current = Arc::clone(&state.current);
     blocking(move || with_current(&current, |ws| ws.keep_edits(&path))).await
+}
+
+#[tauri::command]
+pub async fn test_list(state: State<'_, AppState>) -> Result<Vec<TestSummaryDto>, IpcError> {
+    let current = Arc::clone(&state.current);
+    blocking(move || {
+        with_current(&current, |ws| ws.list_tests())
+            .map(|v| v.into_iter().map(Into::into).collect())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn test_create(state: State<'_, AppState>, name: String) -> Result<TestDocDto, IpcError> {
+    let current = Arc::clone(&state.current);
+    blocking(move || with_current(&current, |ws| ws.create_test(&name)).map(Into::into)).await
+}
+
+#[tauri::command]
+pub async fn test_read(state: State<'_, AppState>, path: String) -> Result<TestDocDto, IpcError> {
+    let current = Arc::clone(&state.current);
+    blocking(move || with_current(&current, |ws| ws.read_test(&path)).map(Into::into)).await
+}
+
+#[tauri::command]
+pub async fn test_apply_edit(
+    state: State<'_, AppState>,
+    path: String,
+    command: EditCommand,
+) -> Result<EditResultDto, IpcError> {
+    let current = Arc::clone(&state.current);
+    blocking(move || {
+        with_current(&current, |ws| ws.apply_edit(&path, command))
+            .map(|(view, applied)| EditResultDto::new(view, applied))
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn test_save(state: State<'_, AppState>, path: String) -> Result<TestDocDto, IpcError> {
+    let current = Arc::clone(&state.current);
+    blocking(move || with_current(&current, |ws| ws.save_test(&path)).map(Into::into)).await
+}
+
+#[tauri::command]
+pub async fn test_validate(
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<Vec<ValidationIssueDto>, IpcError> {
+    let current = Arc::clone(&state.current);
+    blocking(move || {
+        with_current(&current, |ws| ws.validate_test(&path))
+            .map(|v| v.into_iter().map(Into::into).collect())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn test_reload(
+    state: State<'_, AppState>,
+    path: String,
+    discard_edits: bool,
+) -> Result<TestDocDto, IpcError> {
+    let current = Arc::clone(&state.current);
+    blocking(move || {
+        with_current(&current, |ws| ws.reload_test(&path, discard_edits)).map(Into::into)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn test_keep_edits(state: State<'_, AppState>, path: String) -> Result<(), IpcError> {
+    let current = Arc::clone(&state.current);
+    blocking(move || with_current(&current, |ws| ws.keep_test_edits(&path))).await
 }

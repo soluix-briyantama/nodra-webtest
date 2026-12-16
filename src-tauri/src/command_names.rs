@@ -8,4 +8,12 @@ pub const COMMANDS: &[&str] = &[
     "workspace_close",
     "file_reload",
     "file_keep_edits",
+    "test_list",
+    "test_create",
+    "test_read",
+    "test_apply_edit",
+    "test_save",
+    "test_validate",
+    "test_reload",
+    "test_keep_edits",
 ];
