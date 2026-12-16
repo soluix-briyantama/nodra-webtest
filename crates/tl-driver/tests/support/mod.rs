@@ -35,10 +35,22 @@ pub fn browsers() -> Vec<BrowserExe> {
         return vec![BrowserExe { name, path }];
     }
     let candidates = [
-        ("chrome", "C:/Program Files/Google/Chrome/Application/chrome.exe"),
-        ("chrome", "C:/Program Files (x86)/Google/Chrome/Application/chrome.exe"),
-        ("edge", "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"),
-        ("edge", "C:/Program Files/Microsoft/Edge/Application/msedge.exe"),
+        (
+            "chrome",
+            "C:/Program Files/Google/Chrome/Application/chrome.exe",
+        ),
+        (
+            "chrome",
+            "C:/Program Files (x86)/Google/Chrome/Application/chrome.exe",
+        ),
+        (
+            "edge",
+            "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
+        ),
+        (
+            "edge",
+            "C:/Program Files/Microsoft/Edge/Application/msedge.exe",
+        ),
         ("chrome", "/usr/bin/google-chrome"),
         ("chrome", "/usr/bin/chromium"),
         ("edge", "/usr/bin/microsoft-edge"),
@@ -46,7 +58,10 @@ pub fn browsers() -> Vec<BrowserExe> {
     let mut out: Vec<BrowserExe> = Vec::new();
     for (name, p) in candidates {
         if Path::new(p).is_file() && !out.iter().any(|b| b.name == name) {
-            out.push(BrowserExe { name: name.into(), path: p.into() });
+            out.push(BrowserExe {
+                name: name.into(),
+                path: p.into(),
+            });
         }
     }
     out
@@ -106,7 +121,17 @@ impl Launched {
             std::thread::sleep(Duration::from_millis(5));
         };
         this.port = port;
-        this.endpoint = format!("http://127.0.0.1:{port}");
+        this.http_endpoint = format!("http://127.0.0.1:{port}");
+        // DEFECT WORKAROUND: CdpDriver::connect("http://..") fails against real Chrome (see report on
+        // cdp/endpoint.rs HTTP/1.0); the tests attach through the ws URL instead.
+        let v: serde_json::Value = serde_json::from_str(
+            &http_request("GET", &format!("127.0.0.1:{port}"), "/json/version").1,
+        )
+        .expect("json/version");
+        this.endpoint = v["webSocketDebuggerUrl"]
+            .as_str()
+            .expect("ws url")
+            .to_owned();
         this
     }
 
@@ -196,9 +221,15 @@ fn processes_with(dir: &Path) -> usize {
             .args(["-NoProfile", "-Command", &script])
             .output()
             .expect("powershell");
-        String::from_utf8_lossy(&out.stdout).trim().parse().unwrap_or(0)
+        String::from_utf8_lossy(&out.stdout)
+            .trim()
+            .parse()
+            .unwrap_or(0)
     } else {
-        let out = Command::new("pgrep").args(["-f", &needle]).output().expect("pgrep");
+        let out = Command::new("pgrep")
+            .args(["-f", &needle])
+            .output()
+            .expect("pgrep");
         String::from_utf8_lossy(&out.stdout).lines().count()
     }
 }
@@ -240,14 +271,37 @@ pub fn http_request(method: &str, host: &str, path: &str) -> (u16, String) {
     }
     // Chrome keeps the socket open after answering: read headers, then exactly Content-Length bytes.
     let mut raw = Vec::new();
-    let _ = s.read_to_end(&mut raw);
+    let mut buf = [0u8; 4096];
+    loop {
+        let text = String::from_utf8_lossy(&raw).into_owned();
+        if let Some((head, body)) = text.split_once("\r\n\r\n") {
+            let want = head
+                .lines()
+                .find_map(|l| {
+                    l.to_ascii_lowercase()
+                        .strip_prefix("content-length:")
+                        .map(|v| v.trim().parse::<usize>().unwrap_or(0))
+                })
+                .unwrap_or(0);
+            if body.len() >= want {
+                break;
+            }
+        }
+        match s.read(&mut buf) {
+            Ok(0) | Err(_) => break,
+            Ok(n) => raw.extend_from_slice(&buf[..n]),
+        }
+    }
     let text = String::from_utf8_lossy(&raw).into_owned();
     let status = text
         .split_whitespace()
         .nth(1)
         .and_then(|c| c.parse().ok())
         .unwrap_or(0);
-    let body = text.split_once("\r\n\r\n").map(|x| x.1.to_owned()).unwrap_or_default();
+    let body = text
+        .split_once("\r\n\r\n")
+        .map(|x| x.1.to_owned())
+        .unwrap_or_default();
     (status, body)
 }
 
@@ -270,9 +324,7 @@ impl Site {
         let b = format!("http://localhost:{}", lb.local_addr().unwrap().port());
         let map: HashMap<String, String> = pages
             .iter()
-            .map(|(p, body)| {
-                ((*p).to_owned(), body.replace("{A}", &a).replace("{B}", &b))
-            })
+            .map(|(p, body)| ((*p).to_owned(), body.replace("{A}", &a).replace("{B}", &b)))
             .collect();
         let map = Arc::new(map);
         let log = Arc::new(Mutex::new(Vec::new()));
@@ -318,7 +370,11 @@ fn serve(mut conn: TcpStream, tag: &str, map: &HashMap<String, String>, log: &Mu
         std::thread::sleep(Duration::from_millis(600));
         ("200 OK", "text/plain", "ok".to_owned())
     } else if let Some(b) = map.get(&path) {
-        let ct = if path.ends_with(".js") { "text/javascript" } else { "text/html; charset=utf-8" };
+        let ct = if path.ends_with(".js") {
+            "text/javascript"
+        } else {
+            "text/html; charset=utf-8"
+        };
         ("200 OK", ct, b.clone())
     } else {
         ("404 Not Found", "text/plain", "missing".to_owned())
@@ -368,6 +424,9 @@ where
         }
         panic!("no Chrome or Edge found (set TESTLITE_TEST_BROWSER or TESTLITE_SKIP_L3=1)");
     }
+    let _serial = SERIAL
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let rt = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
         .enable_all()
@@ -379,8 +438,12 @@ where
             eprintln!("[L3] browser: {}", exe.name);
         }
         let browser = Arc::new(Launched::launch(&exe));
-        let env = Env { browser: browser.clone(), site: Arc::new(Site::start(pages)) };
-        let res = rt.block_on(tokio::time::timeout(Duration::from_secs(120), f(env)));
+        let env = Env {
+            browser: browser.clone(),
+            site: Arc::new(Site::start(pages)),
+        };
+        let res =
+            rt.block_on(async { tokio::time::timeout(Duration::from_secs(120), f(env)).await });
         drop(browser);
         assert!(res.is_ok(), "{}: test timed out after 120 s", exe.name);
     }
@@ -389,7 +452,10 @@ where
 // ---------- helpers ----------
 
 pub fn cx(ms: u64) -> CallCtx {
-    CallCtx { deadline: Duration::from_millis(ms), cancel: CancellationToken::new() }
+    CallCtx {
+        deadline: Duration::from_millis(ms),
+        cancel: CancellationToken::new(),
+    }
 }
 
 pub fn loc(v: serde_json::Value) -> tl_core::testcase::Locator {
@@ -411,7 +477,10 @@ where
         if let Some(v) = f().await {
             return v;
         }
-        assert!(start.elapsed() < Duration::from_secs(15), "timed out waiting for {what}");
+        assert!(
+            start.elapsed() < Duration::from_secs(15),
+            "timed out waiting for {what}"
+        );
         tokio::time::sleep(Duration::from_millis(25)).await; // poll interval of the condition wait
     }
 }

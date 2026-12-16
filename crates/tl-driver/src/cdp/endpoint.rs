@@ -65,8 +65,10 @@ async fn get_version(host: &str, port: u16) -> Result<String, CdpError> {
     let io = |e: std::io::Error| CdpError::Io(e.to_string());
     let connect_host = host.trim_matches(['[', ']']);
     let mut s = TcpStream::connect((connect_host, port)).await.map_err(io)?;
-    // HTTP/1.0: the server must not use chunked encoding; it closes when done.
-    let req = format!("GET /json/version HTTP/1.0\r\nHost: {host}:{port}\r\n\r\n");
+    // Chrome answers HTTP/1.0 with an empty reply and keeps an HTTP/1.1 socket open after the
+    // body, so read the headers and then exactly Content-Length bytes (EOF when absent).
+    let req =
+        format!("GET /json/version HTTP/1.1\r\nHost: {host}:{port}\r\nConnection: close\r\n\r\n");
     s.write_all(req.as_bytes()).await.map_err(io)?;
     let mut buf = Vec::new();
     let mut chunk = [0u8; 4096];
