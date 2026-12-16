@@ -9,6 +9,9 @@ use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
+
+/// Headless browsers starved by parallel siblings made kill/timeout assertions flaky: one browser at a time.
+static SERIAL: Mutex<()> = Mutex::new(());
 use std::time::{Duration, Instant};
 
 use tl_driver::cdp::{CdpConfig, CdpDriver};
@@ -53,6 +56,7 @@ pub fn browsers() -> Vec<BrowserExe> {
 pub struct Launched {
     pub name: String,
     pub endpoint: String,
+    pub http_endpoint: String,
     pub port: u16,
     child: Mutex<Option<Child>>,
     pid: u32,
@@ -79,6 +83,7 @@ impl Launched {
         let mut this = Self {
             name: exe.name.clone(),
             endpoint: String::new(),
+            http_endpoint: String::new(),
             port: 0,
             child: Mutex::new(Some(child)),
             pid,
@@ -163,6 +168,23 @@ fn kill_tree(pid: u32, child: &mut Child) {
     let _ = child.kill();
 }
 
+/// Force-kills every process whose command line mentions `dir`: `taskkill /T` misses children that
+/// Chrome spawns while the tree is being killed.
+fn kill_matching(dir: &Path) {
+    let needle = dir.display().to_string();
+    if cfg!(windows) {
+        let script = format!(
+            "Get-CimInstance Win32_Process | Where-Object {{ $_.ProcessId -ne $PID -and $_.CommandLine -like '*{}*' }} | ForEach-Object {{ Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }}",
+            needle.replace('\'', "''")
+        );
+        let _ = Command::new("powershell")
+            .args(["-NoProfile", "-Command", &script])
+            .output();
+    } else {
+        let _ = Command::new("pkill").args(["-9", "-f", &needle]).output();
+    }
+}
+
 fn processes_with(dir: &Path) -> usize {
     let needle = dir.display().to_string();
     if cfg!(windows) {
@@ -193,6 +215,7 @@ impl Drop for Launched {
             if left == 0 {
                 return;
             }
+            kill_matching(self.dir.path());
             assert!(
                 start.elapsed() < Duration::from_secs(10),
                 "{} process(es) still reference {} after kill",
@@ -215,6 +238,7 @@ pub fn http_request(method: &str, host: &str, path: &str) -> (u16, String) {
     if s.write_all(req.as_bytes()).is_err() {
         return (0, String::new());
     }
+    // Chrome keeps the socket open after answering: read headers, then exactly Content-Length bytes.
     let mut raw = Vec::new();
     let _ = s.read_to_end(&mut raw);
     let text = String::from_utf8_lossy(&raw).into_owned();
@@ -350,6 +374,10 @@ where
         .build()
         .expect("runtime");
     for exe in found {
+        #[allow(clippy::print_stderr)] // test progress, visible with --nocapture
+        {
+            eprintln!("[L3] browser: {}", exe.name);
+        }
         let browser = Arc::new(Launched::launch(&exe));
         let env = Env { browser: browser.clone(), site: Arc::new(Site::start(pages)) };
         let res = rt.block_on(tokio::time::timeout(Duration::from_secs(120), f(env)));

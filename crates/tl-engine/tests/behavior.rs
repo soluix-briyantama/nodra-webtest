@@ -8,18 +8,16 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde_json::{json, Value};
+use tl_core::run::{DriverError, NetworkFailure};
 use tl_core::run::{
     PauseReason, RunControl, RunErrorCode as C, RunEvent, RunSelection, RunStatus, StepResult,
     StepStatus,
 };
 use tl_core::testcase::{ActionKind as A, Locator, Param, Step, Target, Test};
-use tl_core::{
-    Clock, DirEntryInfo, ElementSource, FileSystem, TestId, TestLoadError, TestSource,
-};
+use tl_core::{Clock, DirEntryInfo, ElementSource, FileSystem, TestId, TestLoadError, TestSource};
 use tl_driver::fake::{FakeDriver, FakeEffect, FakeElement};
 use tl_driver::port::Capabilities;
 use tl_engine::{start, EnginePorts, RunObserver, RunRequest, RunSummary};
-use tl_core::run::{DriverError, NetworkFailure};
 use tokio::time::Instant;
 
 // ---------- local port fakes ----------
@@ -84,7 +82,12 @@ impl RunObserver for Obs {
 }
 impl Obs {
     fn events(&self) -> Vec<RunEvent> {
-        self.0.lock().unwrap().iter().map(|(_, e)| e.clone()).collect()
+        self.0
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(_, e)| e.clone())
+            .collect()
     }
 }
 
@@ -138,7 +141,9 @@ impl StepExt for Step {
         self
     }
     fn opt(mut self, k: &str, v: Value) -> Self {
-        self.options.get_or_insert_with(Default::default).insert(k.into(), v);
+        self.options
+            .get_or_insert_with(Default::default)
+            .insert(k.into(), v);
         self
     }
     fn off(mut self) -> Self {
@@ -252,7 +257,11 @@ fn ms(n: u64) -> Duration {
 
 #[tokio::test(start_paused = true)]
 async fn steps_run_in_order_and_events_are_ordered() {
-    let d = Arc::new(FakeDriver::new().with_element(el("b", ".b")).with_element(el("i", ".i")));
+    let d = Arc::new(
+        FakeDriver::new()
+            .with_element(el("b", ".b"))
+            .with_element(el("i", ".i")),
+    );
     let t = test_of(vec![
         st("s1", A::Navigate).val("https://a.test/"),
         st("s2", A::Click).at(".b"),
@@ -269,7 +278,12 @@ async fn steps_run_in_order_and_events_are_ordered() {
     let mut kinds = Vec::new();
     for e in &ev[1..ev.len() - 1] {
         match e {
-            RunEvent::StepStarted { seq, step_id, parent_seq: None, .. } => kinds.push(format!("start {seq} {step_id}")),
+            RunEvent::StepStarted {
+                seq,
+                step_id,
+                parent_seq: None,
+                ..
+            } => kinds.push(format!("start {seq} {step_id}")),
             RunEvent::StepFinished { result } => {
                 assert_eq!(result.status, StepStatus::Passed);
                 kinds.push(format!("fin {} {}", result.seq, result.step_id));
@@ -279,11 +293,21 @@ async fn steps_run_in_order_and_events_are_ordered() {
     }
     assert_eq!(
         kinds,
-        ["start 1 s1", "fin 1 s1", "start 2 s2", "fin 2 s2", "start 3 s3", "fin 3 s3"]
+        [
+            "start 1 s1",
+            "fin 1 s1",
+            "start 2 s2",
+            "fin 2 s2",
+            "start 3 s3",
+            "fin 3 s3"
+        ]
     );
     assert_eq!(finished(&ev), (RunStatus::Passed, None, 1));
     let calls = d.calls();
-    assert_eq!(calls.iter().filter(|c| c.starts_with("navigate")).count(), 1);
+    assert_eq!(
+        calls.iter().filter(|c| c.starts_with("navigate")).count(),
+        1
+    );
     assert!(calls.contains(&"click b".to_string()));
     assert!(calls.contains(&"type_text i hi".to_string()));
 }
@@ -291,14 +315,20 @@ async fn steps_run_in_order_and_events_are_ordered() {
 #[tokio::test(start_paused = true)]
 async fn disabled_step_is_skipped_with_a_result() {
     let d = Arc::new(FakeDriver::new().with_element(el("b", ".b")));
-    let t = test_of(vec![st("s1", A::Click).at(".b").off(), st("s2", A::Navigate).val("about:blank")]);
+    let t = test_of(vec![
+        st("s1", A::Click).at(".b").off(),
+        st("s2", A::Navigate).val("about:blank"),
+    ]);
     let (s, ev) = run(t, &d, RunSelection::All).await;
     assert_eq!(s.status, RunStatus::Passed);
     let r = results(&ev);
     assert_eq!(r[0].status, StepStatus::Skipped);
     assert_eq!(r[0].error, None);
     assert_eq!(r[1].status, StepStatus::Passed);
-    assert!(!d.calls().iter().any(|c| c.starts_with("click") || c.starts_with("query")));
+    assert!(!d
+        .calls()
+        .iter()
+        .any(|c| c.starts_with("click") || c.starts_with("query")));
 }
 
 #[tokio::test(start_paused = true)]
@@ -307,7 +337,11 @@ async fn auto_wait_waits_for_visible_enabled_stable() {
     b.visible_at = ms(1500);
     b.enabled_at = ms(2500);
     b.stable_at = ms(2000);
-    let (s, r, d) = one(st("s1", A::Click).at(".b"), FakeDriver::new().with_element(b)).await;
+    let (s, r, d) = one(
+        st("s1", A::Click).at(".b"),
+        FakeDriver::new().with_element(b),
+    )
+    .await;
     assert_eq!(s.status, RunStatus::Passed);
     assert_eq!(r.status, StepStatus::Passed);
     assert!(r.duration_ms >= 2500, "duration {}", r.duration_ms);
@@ -350,7 +384,9 @@ async fn locator_fallback_records_rank_2() {
 
 #[tokio::test(start_paused = true)]
 async fn ambiguous_locators_fail_element_ambiguous() {
-    let d = FakeDriver::new().with_element(el("a", ".x")).with_element(el("b", ".x"));
+    let d = FakeDriver::new()
+        .with_element(el("a", ".x"))
+        .with_element(el("b", ".x"));
     let (_, r, d) = one(st("s1", A::Click).at(".x").opt("timeoutMs", json!(500)), d).await;
     assert_eq!(r.status, StepStatus::Failed);
     assert_eq!(code(&r), C::ElementAmbiguous);
@@ -380,10 +416,15 @@ async fn unresolved_variable_fails_before_acting() {
     let (s, r, d) = one(st("s1", A::Type).at(".i").val("{{nope}}"), d).await;
     assert_eq!(s.status, RunStatus::Failed);
     assert_eq!(code(&r), C::UnresolvedVariable);
-    assert_eq!(msg(&r), "Unknown variable {{nope}}. Define it in the environment");
+    assert_eq!(
+        msg(&r),
+        "Unknown variable {{nope}}. Define it in the environment"
+    );
     let calls = d.calls();
     assert!(
-        !calls.iter().any(|c| c.starts_with("click") || c.starts_with("type_text") || c.starts_with("query")),
+        !calls.iter().any(|c| c.starts_with("click")
+            || c.starts_with("type_text")
+            || c.starts_with("query")),
         "{calls:?}"
     );
 }
@@ -392,21 +433,33 @@ async fn unresolved_variable_fails_before_acting() {
 async fn stored_value_feeds_later_placeholder() {
     let mut src = el("src", ".src");
     src.text = "A-42".into();
-    let d = Arc::new(FakeDriver::new().with_element(src).with_element(el("inp", ".inp")));
+    let d = Arc::new(
+        FakeDriver::new()
+            .with_element(src)
+            .with_element(el("inp", ".inp")),
+    );
     let t = test_of(vec![
         st("s1", A::StoreValue).at(".src").val("order_id"),
         st("s2", A::Type).at(".inp").val("id={{order_id}}"),
     ]);
     let (s, _) = run(t, &d, RunSelection::All).await;
     assert_eq!(s.status, RunStatus::Passed);
-    assert!(d.calls().contains(&"type_text inp id=A-42".to_string()), "{:?}", d.calls());
+    assert!(
+        d.calls().contains(&"type_text inp id=A-42".to_string()),
+        "{:?}",
+        d.calls()
+    );
 }
 
 #[tokio::test(start_paused = true)]
 async fn assert_retries_until_it_passes() {
     let mut b = el("b", ".b");
     b.visible_at = Duration::from_secs(2);
-    let (s, r, d) = one(asrt("s1", "visible").at(".b"), FakeDriver::new().with_element(b)).await;
+    let (s, r, d) = one(
+        asrt("s1", "visible").at(".b"),
+        FakeDriver::new().with_element(b),
+    )
+    .await;
     assert_eq!(s.status, RunStatus::Passed);
     assert!(r.duration_ms >= 2000, "duration {}", r.duration_ms);
     assert!(d.calls().iter().filter(|c| *c == "describe b").count() >= 2);
@@ -417,7 +470,10 @@ async fn assert_failure_reports_expected_and_actual() {
     let mut b = el("b", ".b");
     b.text = "a".into();
     let (s, r, _) = one(
-        asrt("s1", "textEquals").at(".b").val("b").opt("timeoutMs", json!(500)),
+        asrt("s1", "textEquals")
+            .at(".b")
+            .val("b")
+            .opt("timeoutMs", json!(500)),
         FakeDriver::new().with_element(b),
     )
     .await;
@@ -460,26 +516,156 @@ async fn every_assert_check_pass_and_fail() {
         fail: Tweak,
     }
     let c = |check, sel, val, attr, pass, fail_val, fail_sel, fail| Case {
-        check, sel, val, attr, pass, fail_val, fail_sel, fail,
+        check,
+        sel,
+        val,
+        attr,
+        pass,
+        fail_val,
+        fail_sel,
+        fail,
     };
     let _ = hour;
     let cases = vec![
-        c("exists", Some(".e"), None, None, none, None, Some(".none"), none),
-        c("notExists", Some(".none"), None, None, none, None, Some(".e"), none),
-        c("visible", Some(".e"), None, None, none, None, None, |e| e.visible_at = Duration::from_secs(3600)),
-        c("hidden", Some(".none"), None, None, none, None, Some(".e"), none),
-        c("enabled", Some(".e"), None, None, none, None, None, |e| e.enabled_at = Duration::from_secs(3600)),
-        c("disabled", Some(".e"), None, None, |e| e.enabled_at = Duration::from_secs(3600), None, None, none),
-        c("textEquals", Some(".e"), Some("Hello"), None, none, Some("Nope"), None, none),
-        c("textContains", Some(".e"), Some("ell"), None, none, Some("zzz"), None, none),
-        c("valueEquals", Some(".e"), Some("v1"), None, none, Some("v2"), None, none),
-        c("attributeEquals", Some(".e"), Some("T"), Some("title"), none, Some("U"), None, none),
-        c("checked", Some(".e"), None, None, none, None, None, |e| e.checked = Some(false)),
-        c("count", Some(".e"), Some("1"), None, none, Some("2"), None, none),
-        c("urlEquals", None, Some("http://x.test/a/1"), None, none, Some("http://y.test/"), None, none),
-        c("urlMatches", None, Some(r"/a/\d+$"), None, none, Some("^nomatch$"), None, none),
-        c("titleEquals", None, Some("My Title"), None, none, Some("Other"), None, none),
-        c("titleContains", None, Some("Title"), None, none, Some("zzz"), None, none),
+        c(
+            "exists",
+            Some(".e"),
+            None,
+            None,
+            none,
+            None,
+            Some(".none"),
+            none,
+        ),
+        c(
+            "notExists",
+            Some(".none"),
+            None,
+            None,
+            none,
+            None,
+            Some(".e"),
+            none,
+        ),
+        c("visible", Some(".e"), None, None, none, None, None, |e| {
+            e.visible_at = Duration::from_secs(3600)
+        }),
+        c(
+            "hidden",
+            Some(".none"),
+            None,
+            None,
+            none,
+            None,
+            Some(".e"),
+            none,
+        ),
+        c("enabled", Some(".e"), None, None, none, None, None, |e| {
+            e.enabled_at = Duration::from_secs(3600)
+        }),
+        c(
+            "disabled",
+            Some(".e"),
+            None,
+            None,
+            |e| e.enabled_at = Duration::from_secs(3600),
+            None,
+            None,
+            none,
+        ),
+        c(
+            "textEquals",
+            Some(".e"),
+            Some("Hello"),
+            None,
+            none,
+            Some("Nope"),
+            None,
+            none,
+        ),
+        c(
+            "textContains",
+            Some(".e"),
+            Some("ell"),
+            None,
+            none,
+            Some("zzz"),
+            None,
+            none,
+        ),
+        c(
+            "valueEquals",
+            Some(".e"),
+            Some("v1"),
+            None,
+            none,
+            Some("v2"),
+            None,
+            none,
+        ),
+        c(
+            "attributeEquals",
+            Some(".e"),
+            Some("T"),
+            Some("title"),
+            none,
+            Some("U"),
+            None,
+            none,
+        ),
+        c("checked", Some(".e"), None, None, none, None, None, |e| {
+            e.checked = Some(false)
+        }),
+        c(
+            "count",
+            Some(".e"),
+            Some("1"),
+            None,
+            none,
+            Some("2"),
+            None,
+            none,
+        ),
+        c(
+            "urlEquals",
+            None,
+            Some("http://x.test/a/1"),
+            None,
+            none,
+            Some("http://y.test/"),
+            None,
+            none,
+        ),
+        c(
+            "urlMatches",
+            None,
+            Some(r"/a/\d+$"),
+            None,
+            none,
+            Some("^nomatch$"),
+            None,
+            none,
+        ),
+        c(
+            "titleEquals",
+            None,
+            Some("My Title"),
+            None,
+            none,
+            Some("Other"),
+            None,
+            none,
+        ),
+        c(
+            "titleContains",
+            None,
+            Some("Title"),
+            None,
+            none,
+            Some("zzz"),
+            None,
+            none,
+        ),
         c("noConsoleErrors", None, None, None, none, None, None, none),
     ];
     assert_eq!(cases.len(), 17);
@@ -501,7 +687,12 @@ async fn every_assert_check_pass_and_fail() {
             let mut e = base();
             (k.pass)(&mut e);
             let (s, r, _) = one(build(k.sel, k.val), driver(e)).await;
-            assert_eq!((s.status, r.status), (RunStatus::Passed, StepStatus::Passed), "pass {}", k.check);
+            assert_eq!(
+                (s.status, r.status),
+                (RunStatus::Passed, StepStatus::Passed),
+                "pass {}",
+                k.check
+            );
         } else {
             // No console error has happened yet when the attempt starts: passes on a quiet page.
             let (s, _, _) = one(build(None, None), FakeDriver::new()).await;
@@ -509,11 +700,27 @@ async fn every_assert_check_pass_and_fail() {
         }
         let mut e = base();
         (k.fail)(&mut e);
-        let (s, r, _) = one(build(k.fail_sel.or(k.sel), k.fail_val.or(k.val)), driver(e)).await;
+        let (s, r) = if k.check == "noConsoleErrors" {
+            // The scripted console error lands at 100 ms, after the attempt's mark; wait past it.
+            let d = Arc::new(driver(e));
+            let t = test_of(vec![
+                st("w", A::WaitFor).opt("kind", json!("time")).val("200"),
+                build(None, None),
+            ]);
+            let (s, ev) = run(t, &d, RunSelection::All).await;
+            (s, results(&ev).remove(1))
+        } else {
+            let (s, r, _) = one(build(k.fail_sel.or(k.sel), k.fail_val.or(k.val)), driver(e)).await;
+            (s, r)
+        };
         assert_eq!(s.status, RunStatus::Failed, "fail {}", k.check);
         assert_eq!(r.status, StepStatus::Failed, "fail {}", k.check);
         assert_eq!(code(&r), C::AssertionFailed, "fail {}", k.check);
-        assert!(r.error.as_ref().unwrap().actual.is_some(), "actual {}", k.check);
+        assert!(
+            r.error.as_ref().unwrap().actual.is_some(),
+            "actual {}",
+            k.check
+        );
     }
 }
 
@@ -523,7 +730,11 @@ async fn soft_assert_continues_and_test_fails() {
     b.text = "a".into();
     let d = Arc::new(FakeDriver::new().with_element(b));
     let t = test_of(vec![
-        asrt("s1", "textEquals").at(".b").val("zzz").opt("timeoutMs", json!(200)).opt("soft", json!(true)),
+        asrt("s1", "textEquals")
+            .at(".b")
+            .val("zzz")
+            .opt("timeoutMs", json!(200))
+            .opt("soft", json!(true)),
         st("s2", A::Click).at(".b"),
     ]);
     let (s, ev) = run(t, &d, RunSelection::All).await;
@@ -547,7 +758,10 @@ async fn wait_for_url_matches_regex() {
     };
     let d = || FakeDriver::new().with_url("http://x.test/items/42");
     let (s, r, _) = one(w("s1", r"/items/\d+$"), d()).await;
-    assert_eq!((s.status, r.status), (RunStatus::Passed, StepStatus::Passed));
+    assert_eq!(
+        (s.status, r.status),
+        (RunStatus::Passed, StepStatus::Passed)
+    );
     let (_, r, _) = one(w("s1", r"^/never$"), d()).await;
     assert_eq!((r.status, code(&r)), (StepStatus::Failed, C::Timeout));
     let (_, r, _) = one(w("s1", "("), d()).await;
@@ -572,7 +786,11 @@ async fn wait_for_element_states() {
     .await;
     assert_eq!(r.status, StepStatus::Passed);
     assert!(r.duration_ms >= 1000, "duration {}", r.duration_ms);
-    let (_, r, _) = one(w(".b", "attached"), FakeDriver::new().with_element(el("b", ".b"))).await;
+    let (_, r, _) = one(
+        w(".b", "attached"),
+        FakeDriver::new().with_element(el("b", ".b")),
+    )
+    .await;
     assert_eq!(r.status, StepStatus::Passed);
     let mut hidden = el("b", ".b");
     hidden.visible_at = Duration::from_secs(3600);
@@ -580,9 +798,16 @@ async fn wait_for_element_states() {
     assert_eq!(r.status, StepStatus::Passed);
     let (_, r, _) = one(w(".gone", "detached"), FakeDriver::new()).await;
     assert_eq!(r.status, StepStatus::Passed);
-    let (_, r, _) = one(w(".b", "hidden"), FakeDriver::new().with_element(el("b", ".b"))).await;
+    let (_, r, _) = one(
+        w(".b", "hidden"),
+        FakeDriver::new().with_element(el("b", ".b")),
+    )
+    .await;
     assert_eq!((r.status, code(&r)), (StepStatus::Failed, C::Timeout));
-    assert_eq!(msg(&r), "Timed out after 300 ms waiting for the element to be hidden");
+    assert_eq!(
+        msg(&r),
+        "Timed out after 300 ms waiting for the element to be hidden"
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -604,7 +829,9 @@ async fn fixed_wait_sleeps_virtual_time() {
 async fn network_idle_wait_delegates() {
     let t0 = Instant::now();
     let (s, _, d) = one(
-        st("s1", A::WaitFor).opt("kind", json!("networkIdle")).opt("quietMs", json!(700)),
+        st("s1", A::WaitFor)
+            .opt("kind", json!("networkIdle"))
+            .opt("quietMs", json!(700)),
         FakeDriver::new(),
     )
     .await;
@@ -617,7 +844,9 @@ async fn network_idle_wait_delegates() {
 async fn hung_call_errors_within_timeout_plus_grace() {
     let t0 = Instant::now();
     let (s, r, _) = one(
-        st("s1", A::Navigate).val("https://a.test/").opt("timeoutMs", json!(2000)),
+        st("s1", A::Navigate)
+            .val("https://a.test/")
+            .opt("timeoutMs", json!(2000)),
         FakeDriver::new().hang("navigate"),
     )
     .await;
@@ -632,7 +861,10 @@ async fn hung_call_errors_within_timeout_plus_grace() {
 
 #[tokio::test(start_paused = true)]
 async fn browser_gone_errors_the_run() {
-    let d = FakeDriver::new().with_element(el("b", ".b")).fail("click", DriverError::BrowserGone, 1);
+    let d =
+        FakeDriver::new()
+            .with_element(el("b", ".b"))
+            .fail("click", DriverError::BrowserGone, 1);
     let (s, r, _) = one(st("s1", A::Click).at(".b"), d).await;
     assert_eq!(s.status, RunStatus::Errored);
     assert_eq!(r.status, StepStatus::Errored);
@@ -643,14 +875,23 @@ async fn browser_gone_errors_the_run() {
 #[tokio::test(start_paused = true)]
 async fn stop_ends_the_run_within_two_seconds() {
     let d = Arc::new(FakeDriver::new().with_element(el("b", ".b")).hang("click"));
-    let rig = launch(Env::default(), test_of(vec![st("s1", A::Click).at(".b")]), &d, RunSelection::All);
+    let rig = launch(
+        Env::default(),
+        test_of(vec![st("s1", A::Click).at(".b")]),
+        &d,
+        RunSelection::All,
+    );
     // Let the run reach the hung click (virtual time, so this is free).
     tokio::time::sleep(ms(300)).await;
     assert!(d.calls().contains(&"click b".to_string()));
     let t0 = Instant::now();
     rig.handle.stop();
     let s = rig.join.await.unwrap();
-    assert!(t0.elapsed() < Duration::from_secs(2), "elapsed {:?}", t0.elapsed());
+    assert!(
+        t0.elapsed() < Duration::from_secs(2),
+        "elapsed {:?}",
+        t0.elapsed()
+    );
     assert_eq!(s.status, RunStatus::Cancelled);
     let ev = rig.obs.events();
     assert_eq!(finished(&ev).0, RunStatus::Cancelled);
@@ -660,13 +901,21 @@ async fn stop_ends_the_run_within_two_seconds() {
 #[tokio::test(start_paused = true)]
 async fn pause_resume_and_step_over_sequence() {
     let d = Arc::new(FakeDriver::new());
-    let steps = (1..=4).map(|i| st(&format!("s{i}"), A::Navigate).val("about:blank")).collect();
+    let steps = (1..=4)
+        .map(|i| st(&format!("s{i}"), A::Navigate).val("about:blank"))
+        .collect();
     let rig = launch(Env::default(), test_of(steps), &d, RunSelection::All);
     rig.handle.control(RunControl::Pause);
     // Virtual-time sleep: lets the run task reach its pause gate.
     tokio::time::sleep(ms(50)).await;
-    let paused = |n: u32, r: PauseReason| RunEvent::Paused { next_seq: n, reason: r };
-    assert_eq!(rig.obs.events().last(), Some(&paused(1, PauseReason::Requested)));
+    let paused = |n: u32, r: PauseReason| RunEvent::Paused {
+        next_seq: n,
+        reason: r,
+    };
+    assert_eq!(
+        rig.obs.events().last(),
+        Some(&paused(1, PauseReason::Requested))
+    );
     assert!(results(&rig.obs.events()).is_empty());
     rig.handle.control(RunControl::StepOver);
     tokio::time::sleep(ms(50)).await;
@@ -709,7 +958,14 @@ fn ids(ev: &[RunEvent]) -> Vec<String> {
 #[tokio::test(start_paused = true)]
 async fn run_from_here_skips_earlier_steps() {
     let d = Arc::new(FakeDriver::new());
-    let (s, ev) = run(three(), &d, RunSelection::From { step_id: "s2".into() }).await;
+    let (s, ev) = run(
+        three(),
+        &d,
+        RunSelection::From {
+            step_id: "s2".into(),
+        },
+    )
+    .await;
     assert_eq!(s.status, RunStatus::Passed);
     assert_eq!(ids(&ev), ["s2", "s3"]);
     assert!(matches!(&ev[0], RunEvent::Started { total_steps: 2, .. }));
@@ -719,17 +975,42 @@ async fn run_from_here_skips_earlier_steps() {
 #[tokio::test(start_paused = true)]
 async fn run_selected_step_only() {
     let d = Arc::new(FakeDriver::new());
-    let (_, ev) = run(three(), &d, RunSelection::Steps { step_ids: vec!["s2".into()] }).await;
+    let (_, ev) = run(
+        three(),
+        &d,
+        RunSelection::Steps {
+            step_ids: vec!["s2".into()],
+        },
+    )
+    .await;
     assert_eq!(ids(&ev), ["s2"]);
     let d = Arc::new(FakeDriver::new());
-    let (_, ev) = run(three(), &d, RunSelection::Steps { step_ids: vec!["s3".into(), "s1".into()] }).await;
-    assert_eq!(ids(&ev), ["s1", "s3"], "listed root steps run in test order");
+    let (_, ev) = run(
+        three(),
+        &d,
+        RunSelection::Steps {
+            step_ids: vec!["s3".into(), "s1".into()],
+        },
+    )
+    .await;
+    assert_eq!(
+        ids(&ev),
+        ["s1", "s3"],
+        "listed root steps run in test order"
+    );
 }
 
 #[tokio::test(start_paused = true)]
 async fn unknown_selected_step_errors_before_launch() {
     let d = Arc::new(FakeDriver::new());
-    let (s, ev) = run(three(), &d, RunSelection::Steps { step_ids: vec!["nope".into()] }).await;
+    let (s, ev) = run(
+        three(),
+        &d,
+        RunSelection::Steps {
+            step_ids: vec!["nope".into()],
+        },
+    )
+    .await;
     assert_eq!(s.status, RunStatus::Errored);
     assert_eq!(ev.len(), 2);
     assert!(matches!(&ev[0], RunEvent::Started { .. }));
@@ -747,7 +1028,9 @@ async fn retry_reruns_the_whole_test_and_passes_on_attempt_2() {
     let mut b = el("b", ".b");
     b.appears_at = ms(1500);
     let d = Arc::new(FakeDriver::new().with_element(b));
-    let mut t = test_of(vec![st("s1", A::Click).at(".b").opt("timeoutMs", json!(1000))]);
+    let mut t = test_of(vec![st("s1", A::Click)
+        .at(".b")
+        .opt("timeoutMs", json!(1000))]);
     t.retries = Some(1);
     let (s, ev) = run(t, &d, RunSelection::All).await;
     assert_eq!(s.status, RunStatus::Passed);
@@ -767,7 +1050,11 @@ async fn retry_reruns_the_whole_test_and_passes_on_attempt_2() {
 
 #[tokio::test(start_paused = true)]
 async fn errored_run_is_not_retried() {
-    let d = Arc::new(FakeDriver::new().with_element(el("b", ".b")).fail("click", DriverError::BrowserGone, 9));
+    let d = Arc::new(FakeDriver::new().with_element(el("b", ".b")).fail(
+        "click",
+        DriverError::BrowserGone,
+        9,
+    ));
     let mut t = test_of(vec![st("s1", A::Click).at(".b")]);
     t.retries = Some(2);
     let (s, ev) = run(t, &d, RunSelection::All).await;
@@ -787,10 +1074,17 @@ async fn failure_evidence_is_attached() {
         .console_error_at(ms(100), "boom")
         .network_failure_at(
             ms(150),
-            NetworkFailure { url: "http://x.test/api".into(), status: Some(404), reason: "Not Found".into() },
+            NetworkFailure {
+                url: "http://x.test/api".into(),
+                status: Some(404),
+                reason: "Not Found".into(),
+            },
         );
     let (_, r, _) = one(
-        asrt("s1", "textEquals").at(".b").val("y").opt("timeoutMs", json!(500)),
+        asrt("s1", "textEquals")
+            .at(".b")
+            .val("y")
+            .opt("timeoutMs", json!(500)),
         d,
     )
     .await;
@@ -798,27 +1092,44 @@ async fn failure_evidence_is_attached() {
     let ev = r.evidence.expect("evidence");
     assert_eq!(ev.screenshot_png_base64.as_deref(), Some("ZmFrZQ=="));
     assert_eq!(ev.url.as_deref(), Some("http://x.test/page"));
-    assert!(ev.dom_snippet.unwrap().contains("id=\"b\""));
     assert_eq!(ev.console_errors.len(), 1);
     assert_eq!(ev.console_errors[0].text, "boom");
     assert_eq!(ev.network_failures.len(), 1);
     assert_eq!(ev.network_failures[0].status, Some(404));
     assert!(ev.omitted.is_empty(), "{:?}", ev.omitted);
+    assert!(ev
+        .dom_snippet
+        .expect("dom snippet of the resolved element")
+        .contains("id=\"b\""));
 }
 
 #[tokio::test(start_paused = true)]
 async fn evidence_omitted_when_capability_absent() {
     let d = FakeDriver::new()
         .with_element(el("b", ".b"))
-        .with_capabilities(Capabilities { console_capture: false, network_capture: false });
+        .with_capabilities(Capabilities {
+            console_capture: false,
+            network_capture: false,
+        });
     let (_, r, _) = one(
-        asrt("s1", "textEquals").at(".b").val("y").opt("timeoutMs", json!(200)),
+        asrt("s1", "textEquals")
+            .at(".b")
+            .val("y")
+            .opt("timeoutMs", json!(200)),
         d,
     )
     .await;
     let ev = r.evidence.expect("evidence");
-    assert!(ev.omitted.contains(&"consoleErrors".to_string()), "{:?}", ev.omitted);
-    assert!(ev.omitted.contains(&"networkFailures".to_string()), "{:?}", ev.omitted);
+    assert!(
+        ev.omitted.contains(&"consoleErrors".to_string()),
+        "{:?}",
+        ev.omitted
+    );
+    assert!(
+        ev.omitted.contains(&"networkFailures".to_string()),
+        "{:?}",
+        ev.omitted
+    );
     assert!(ev.console_errors.is_empty() && ev.network_failures.is_empty());
     assert!(ev.screenshot_png_base64.is_some());
 }
@@ -826,36 +1137,72 @@ async fn evidence_omitted_when_capability_absent() {
 #[tokio::test(start_paused = true)]
 async fn run_test_calls_callee_with_args_and_parent_seq() {
     let mut sub = test_of(vec![st("c1", A::Type).at(".inp").val("{{who}}")]);
-    sub.params = vec![Param { name: "who".into(), default_value: Some("nobody".into()), extra: Default::default() }];
+    sub.params = vec![Param {
+        name: "who".into(),
+        default_value: Some("nobody".into()),
+        extra: Default::default(),
+    }];
     let mut env = Env::default();
     env.tests.insert("sub".into(), sub);
     let d = Arc::new(FakeDriver::new().with_element(el("inp", ".inp")));
     let t = test_of(vec![
-        st("s1", A::RunTest).val("sub").opt("args", json!({"who": "Ann"})),
+        st("s1", A::RunTest)
+            .val("sub")
+            .opt("args", json!({"who": "Ann"})),
         st("s2", A::RunTest).val("sub"),
     ]);
     let (s, ev) = run_env(env, t, &d, RunSelection::All).await;
     assert_eq!(s.status, RunStatus::Passed);
     let r = results(&ev);
     let by = |seq| r.iter().find(|x| x.seq == seq).unwrap();
-    assert_eq!((by(1).step_id.as_str(), by(1).parent_seq, by(1).test_path.as_str()), ("s1", None, "main"));
-    assert_eq!((by(2).step_id.as_str(), by(2).parent_seq, by(2).test_path.as_str()), ("c1", Some(1), "sub"));
+    assert_eq!(
+        (
+            by(1).step_id.as_str(),
+            by(1).parent_seq,
+            by(1).test_path.as_str()
+        ),
+        ("s1", None, "main")
+    );
+    assert_eq!(
+        (
+            by(2).step_id.as_str(),
+            by(2).parent_seq,
+            by(2).test_path.as_str()
+        ),
+        ("c1", Some(1), "sub")
+    );
     assert_eq!((by(3).step_id.as_str(), by(3).parent_seq), ("s2", None));
     assert_eq!((by(4).step_id.as_str(), by(4).parent_seq), ("c1", Some(3)));
     // The callee's StepFinished arrives before its caller's.
-    let pos = |seq| ev.iter().position(|e| matches!(e, RunEvent::StepFinished { result } if result.seq == seq)).unwrap();
+    let pos = |seq| {
+        ev.iter()
+            .position(|e| matches!(e, RunEvent::StepFinished { result } if result.seq == seq))
+            .unwrap()
+    };
     assert!(pos(2) < pos(1));
-    let typed: Vec<_> = d.calls().into_iter().filter(|c| c.starts_with("type_text")).collect();
+    let typed: Vec<_> = d
+        .calls()
+        .into_iter()
+        .filter(|c| c.starts_with("type_text"))
+        .collect();
     assert_eq!(typed, ["type_text inp Ann", "type_text inp nobody"]);
 }
 
 #[tokio::test(start_paused = true)]
 async fn circular_call_at_runtime_fails() {
     let mut env = Env::default();
-    env.tests.insert("a".into(), test_of(vec![st("a1", A::RunTest).val("b")]));
-    env.tests.insert("b".into(), test_of(vec![st("b1", A::RunTest).val("a")]));
+    env.tests
+        .insert("a".into(), test_of(vec![st("a1", A::RunTest).val("b")]));
+    env.tests
+        .insert("b".into(), test_of(vec![st("b1", A::RunTest).val("a")]));
     let d = Arc::new(FakeDriver::new());
-    let (s, ev) = run_env(env, test_of(vec![st("s1", A::RunTest).val("a")]), &d, RunSelection::All).await;
+    let (s, ev) = run_env(
+        env,
+        test_of(vec![st("s1", A::RunTest).val("a")]),
+        &d,
+        RunSelection::All,
+    )
+    .await;
     assert_eq!(s.status, RunStatus::Failed);
     let r = results(&ev);
     let inner = r.iter().find(|x| x.step_id == "b1").unwrap();
@@ -870,15 +1217,34 @@ async fn circular_call_at_runtime_fails() {
 async fn call_depth_exceeded() {
     let mut env = Env::default();
     for i in 1..=20 {
-        env.tests.insert(format!("t{i}"), test_of(vec![st("c", A::RunTest).val(&format!("t{}", i + 1))]));
+        env.tests.insert(
+            format!("t{i}"),
+            test_of(vec![st("c", A::RunTest).val(&format!("t{}", i + 1))]),
+        );
     }
     let d = Arc::new(FakeDriver::new());
-    let (s, ev) = run_env(env, test_of(vec![st("s1", A::RunTest).val("t1")]), &d, RunSelection::All).await;
+    let (s, ev) = run_env(
+        env,
+        test_of(vec![st("s1", A::RunTest).val("t1")]),
+        &d,
+        RunSelection::All,
+    )
+    .await;
     assert_eq!(s.status, RunStatus::Failed);
     let r = results(&ev);
-    let deep = r.iter().find(|x| x.error.as_ref().is_some_and(|e| e.code == C::CallDepthExceeded));
-    assert!(deep.is_some(), "no CALL_DEPTH_EXCEEDED in {:?}", r.iter().map(|x| x.error.clone()).collect::<Vec<_>>());
-    assert!(r.iter().all(|x| x.error.as_ref().is_none_or(|e| e.code != C::TestNotFound)));
+    let deep = r.iter().find(|x| {
+        x.error
+            .as_ref()
+            .is_some_and(|e| e.code == C::CallDepthExceeded)
+    });
+    assert!(
+        deep.is_some(),
+        "no CALL_DEPTH_EXCEEDED in {:?}",
+        r.iter().map(|x| x.error.clone()).collect::<Vec<_>>()
+    );
+    assert!(r
+        .iter()
+        .all(|x| x.error.as_ref().is_none_or(|e| e.code != C::TestNotFound)));
 }
 
 #[tokio::test(start_paused = true)]
@@ -894,7 +1260,11 @@ async fn upload_relative_path_inside_workspace_and_missing_file() {
     };
     let (r, d) = go("files/a.txt").await;
     assert_eq!(r.status, StepStatus::Passed);
-    let up = d.calls().into_iter().find(|c| c.starts_with("upload f ")).expect("upload call");
+    let up = d
+        .calls()
+        .into_iter()
+        .find(|c| c.starts_with("upload f "))
+        .expect("upload call");
     assert!(up.contains("a.txt") && up.contains("ws"), "{up}");
     let (r, d) = go("files/missing.txt").await;
     assert_eq!((r.status, code(&r)), (StepStatus::Failed, C::FileNotFound));
@@ -913,22 +1283,47 @@ async fn press_key_parsing_and_invalid_key() {
     assert!(d.calls().contains(&"press_key Enter".to_string()));
     for bad in ["Bogus", "Hyper+A", "control+a", ""] {
         let (_, r, d) = one(st("s1", A::PressKey).val(bad), FakeDriver::new()).await;
-        assert_eq!((r.status, code(&r)), (StepStatus::Failed, C::InvalidStep), "{bad:?}");
-        assert!(!d.calls().iter().any(|c| c.starts_with("press_key")), "{bad:?}");
+        assert_eq!(
+            (r.status, code(&r)),
+            (StepStatus::Failed, C::InvalidStep),
+            "{bad:?}"
+        );
+        assert!(
+            !d.calls().iter().any(|c| c.starts_with("press_key")),
+            "{bad:?}"
+        );
     }
 }
 
 #[tokio::test(start_paused = true)]
 async fn navigate_scheme_check() {
-    for ok in ["https://a.test/", "http://a.test", "file:///tmp/x.html", "about:blank"] {
+    for ok in [
+        "https://a.test/",
+        "http://a.test",
+        "file:///tmp/x.html",
+        "about:blank",
+    ] {
         let (s, _, d) = one(st("s1", A::Navigate).val(ok), FakeDriver::new()).await;
         assert_eq!(s.status, RunStatus::Passed, "{ok}");
         assert!(d.calls().contains(&format!("navigate {ok}")));
     }
-    for bad in ["ftp://a.test/", "example.com", "/relative", "javascript:alert(1)", ""] {
+    for bad in [
+        "ftp://a.test/",
+        "example.com",
+        "/relative",
+        "javascript:alert(1)",
+        "",
+    ] {
         let (_, r, d) = one(st("s1", A::Navigate).val(bad), FakeDriver::new()).await;
-        assert_eq!((r.status, code(&r)), (StepStatus::Failed, C::InvalidStep), "{bad}");
-        assert_eq!(msg(&r), "navigate needs an absolute http, https, file or about URL");
+        assert_eq!(
+            (r.status, code(&r)),
+            (StepStatus::Failed, C::InvalidStep),
+            "{bad}"
+        );
+        assert_eq!(
+            msg(&r),
+            "navigate needs an absolute http, https, file or about URL"
+        );
         assert!(!d.calls().iter().any(|c| c.starts_with("navigate")));
     }
     let _ = FakeEffect::SetUrl(String::new());
@@ -948,7 +1343,9 @@ async fn widget_and_script_are_unsupported() {
 #[ignore = "timing budget R12.4; run with --release"]
 async fn overhead_per_step_p95_under_20ms() {
     let d = Arc::new(FakeDriver::new().with_element(el("b", ".b")));
-    let steps = (0..1000).map(|i| st(&format!("s{i}"), A::Click).at(".b")).collect();
+    let steps = (0..1000)
+        .map(|i| st(&format!("s{i}"), A::Click).at(".b"))
+        .collect();
     let rig = launch(Env::default(), test_of(steps), &d, RunSelection::All);
     let s = rig.join.await.unwrap();
     assert_eq!(s.status, RunStatus::Passed);
@@ -967,6 +1364,9 @@ async fn overhead_per_step_p95_under_20ms() {
     assert_eq!(spans.len(), 1000);
     spans.sort();
     let p95 = spans[949];
-    eprintln!("overhead p95 per step: {p95:?}");
+    #[allow(clippy::print_stderr)] // measured value is the point of the ignored benchmark
+    {
+        eprintln!("overhead p95 per step: {p95:?}");
+    }
     assert!(p95 < Duration::from_millis(20), "p95 {p95:?}");
 }

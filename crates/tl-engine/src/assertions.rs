@@ -40,6 +40,9 @@ pub(crate) async fn first_match(cx: &StepCx<'_>, locators: &[Locator]) -> Result
         let c = cx.call_ctx();
         let m = cx.guard(&c, cx.driver.query(&c, l)).await?;
         if m.count > 0 {
+            if let Some(e) = &m.element {
+                cx.remember(e);
+            }
             let rank = u32::try_from(i + 1).unwrap_or(u32::MAX);
             let resolved = m.element.map(|e| {
                 (
@@ -352,6 +355,7 @@ mod tests {
             deadline: Instant::now() + ms(timeout),
             elements: &NoEl,
             attempt_console_mark: 0,
+            seen: Default::default(),
         };
         assert_check(&cx, check, &[loc("css")], expected, attr).await
     }
@@ -493,6 +497,7 @@ mod tests {
             deadline: Instant::now() + ms(5000),
             elements: &NoEl,
             attempt_console_mark: 0,
+            seen: Default::default(),
         };
         t.cancel();
         assert_eq!(

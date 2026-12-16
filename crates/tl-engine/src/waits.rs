@@ -147,6 +147,7 @@ mod tests {
             deadline: Instant::now() + ms(timeout),
             elements: &NoEl,
             attempt_console_mark: 0,
+            seen: Default::default(),
         };
         wait_for(&cx, kind, &[loc()], value, state, mode, ms(500)).await
     }

@@ -66,11 +66,23 @@ pub(crate) struct StepCx<'a> {
     pub deadline: Instant,
     pub elements: &'a dyn ElementSource,
     pub attempt_console_mark: u64,
+    /// Last element a query resolved in this step (evidence for failed assert/wait).
+    pub seen: std::sync::Mutex<Option<ElementRef>>,
 }
 
 impl StepCx<'_> {
     pub(crate) fn remaining(&self) -> Duration {
         self.deadline.saturating_duration_since(Instant::now())
+    }
+
+    pub(crate) fn remember(&self, el: &ElementRef) {
+        if let Ok(mut g) = self.seen.lock() {
+            *g = Some(el.clone());
+        }
+    }
+
+    pub(crate) fn take_seen(&self) -> Option<ElementRef> {
+        self.seen.lock().ok().and_then(|mut g| g.take())
     }
 
     pub(crate) fn call_ctx(&self) -> CallCtx {
@@ -123,6 +135,7 @@ pub(crate) async fn locate_once(
         let c = cx.call_ctx();
         let m = cx.guard(&c, cx.driver.query(&c, l)).await?;
         if let (1, Some(element)) = (m.count, m.element) {
+            cx.remember(&element);
             return Ok(Located::Found {
                 rank: u32::try_from(i + 1).unwrap_or(u32::MAX),
                 locator: l.clone(),
@@ -160,6 +173,7 @@ mod tests {
             deadline: Instant::now() + Duration::from_millis(ms),
             elements: &NoEl,
             attempt_console_mark: 0,
+            seen: Default::default(),
         }
     }
 

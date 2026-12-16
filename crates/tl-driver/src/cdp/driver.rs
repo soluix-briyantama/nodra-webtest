@@ -454,11 +454,12 @@ impl Inner {
             json!({"autoAttach": true, "waitForDebuggerOnStart": true, "flatten": true}),
         )
         .await?;
-        self.ensure_world(b, session, frame).await?;
+        // A target paused by waitForDebuggerOnStart never answers createIsolatedWorld: resume first.
         if resume {
             self.raw(b, s, "Runtime.runIfWaitingForDebugger", json!({}))
                 .await?;
         }
+        self.ensure_world(b, session, frame).await?;
         Ok(())
     }
 

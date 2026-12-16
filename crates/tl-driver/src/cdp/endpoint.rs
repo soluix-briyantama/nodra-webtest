@@ -69,13 +69,37 @@ async fn get_version(host: &str, port: u16) -> Result<String, CdpError> {
     let req = format!("GET /json/version HTTP/1.0\r\nHost: {host}:{port}\r\n\r\n");
     s.write_all(req.as_bytes()).await.map_err(io)?;
     let mut buf = Vec::new();
-    (&mut s)
-        .take(MAX_RESPONSE + 1)
-        .read_to_end(&mut buf)
-        .await
-        .map_err(io)?;
-    if buf.len() as u64 > MAX_RESPONSE {
+    let mut chunk = [0u8; 4096];
+    let (head_end, content_length) = loop {
+        if let Some(i) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+            let head = String::from_utf8_lossy(&buf[..i]).to_ascii_lowercase();
+            let cl = head
+                .lines()
+                .find_map(|l| l.strip_prefix("content-length:"))
+                .and_then(|v| v.trim().parse::<usize>().ok());
+            break (i + 4, cl);
+        }
+        if buf.len() as u64 > MAX_RESPONSE {
+            return Err(CdpError::Protocol("response too large".into()));
+        }
+        let n = s.read(&mut chunk).await.map_err(io)?;
+        if n == 0 {
+            return Err(CdpError::Protocol("malformed http response".into()));
+        }
+        buf.extend_from_slice(&chunk[..n]);
+    };
+    if content_length.is_some_and(|cl| cl as u64 > MAX_RESPONSE) {
         return Err(CdpError::Protocol("response too large".into()));
+    }
+    while content_length.is_none_or(|cl| buf.len() - head_end < cl) {
+        if buf.len() as u64 > MAX_RESPONSE {
+            return Err(CdpError::Protocol("response too large".into()));
+        }
+        let n = s.read(&mut chunk).await.map_err(io)?;
+        if n == 0 {
+            break;
+        }
+        buf.extend_from_slice(&chunk[..n]);
     }
     let text = String::from_utf8(buf).map_err(|e| CdpError::Protocol(e.to_string()))?;
     let (head, body) = text

@@ -390,8 +390,13 @@ impl Engine {
             deadline: Instant::now() + Duration::from_millis(u64::from(ms)),
             elements: &*self.ports.elements,
             attempt_console_mark: self.console_mark,
+            seen: Default::default(),
         };
-        execute(&cx, &rs, &mut self.state).await
+        let out = execute(&cx, &rs, &mut self.state).await;
+        if self.state.element.is_none() {
+            self.state.element = cx.take_seen();
+        }
+        out
     }
 
     async fn call_test(
