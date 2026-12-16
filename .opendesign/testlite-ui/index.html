@@ -1,67 +1,45 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>Testlite: workspace (mockup)</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="theme.css"><script src="theme.js"></script>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="theme.css"><link rel="stylesheet" href="shell.css">
+<script src="theme.js"></script><script src="grid.js" defer></script>
 <style>
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:var(--text-sm)/1.5 var(--font-body);height:100vh;display:grid;grid-template-columns:232px 1fr 320px;grid-template-rows:44px 1fr 28px;font-feature-settings:"cv01","ss03"}
-.top{grid-column:1/-1;display:flex;align-items:center;gap:var(--space-3);padding:0 var(--space-4);border-bottom:1px solid var(--border);background:var(--bg)}
-.brand{font-weight:590;letter-spacing:var(--tracking-display)}.dots{display:flex;gap:6px}.dots i{width:10px;height:10px;border-radius:50%;background:var(--meta)}
-.sp{flex:1}select,.btn{background:var(--hover);color:var(--fg-2);border:1px solid var(--border);border-radius:var(--radius-sm);padding:4px 10px;font:inherit;cursor:pointer}
-.btn:hover{background:var(--hover2)}.btn:focus-visible,select:focus-visible,tr:focus-visible{outline:2px solid var(--accent-hover);outline-offset:1px}
-.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--accent-on)}.btn.pri:hover{background:var(--accent-hover)}.btn.stop{color:var(--danger)}
-.state{font-family:var(--font-mono);font-size:12px;color:var(--success)}
-nav{background:var(--panel);border-right:1px solid var(--border);padding:var(--space-3);overflow:auto}
-nav h4{margin:var(--space-4) 0 var(--space-1);font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--meta);font-weight:510}
-nav a{display:flex;justify-content:space-between;padding:4px 8px;border-radius:var(--radius-sm);color:var(--fg-2);text-decoration:none}
-nav a.on{background:var(--sel);color:var(--fg)}nav a small{color:var(--meta)}nav .t{padding-left:20px}
-main{overflow:auto;padding:var(--space-4) var(--space-6)}
-.banner{border:1px solid var(--border);border-left:3px solid var(--warn);background:var(--surface);border-radius:var(--radius-md);padding:8px 12px;margin-bottom:var(--space-4);display:flex;gap:12px;align-items:center}.banner span{flex:1}
-h1{font-size:var(--text-xl);letter-spacing:var(--tracking-display);margin:0 0 2px;font-weight:590}.sub{color:var(--muted);margin-bottom:var(--space-4)}
-table{width:100%;border-collapse:collapse;background:var(--panel);border:1px solid var(--border);border-radius:var(--radius-md);overflow:hidden}
-th{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--meta);text-align:left;padding:8px 10px;border-bottom:1px solid var(--border);font-weight:510}
-td{padding:7px 10px;border-bottom:1px solid var(--border-soft)}td.n{color:var(--meta);width:36px;font-family:var(--font-mono)}td.m,td.d{font-family:var(--font-mono);font-size:12px}td.d{text-align:right;color:var(--muted);font-variant-numeric:tabular-nums}
-tr.sel td{background:var(--sel)}tr.off td{text-decoration:line-through;color:var(--meta)}
-.b{display:inline-flex;gap:5px;align-items:center;font-size:12px;padding:1px 8px;border-radius:var(--radius-pill);border:1px solid var(--border)}
-.pass{color:var(--success)}.fail{color:var(--danger)}.heal{color:var(--warn)}.run{color:var(--accent-hover)}
-.detail{margin-top:var(--space-4);background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);padding:var(--space-4)}
-.detail h3{margin:0 0 8px;font-size:var(--text-sm);font-weight:590}ol{margin:0;padding:0;list-style:none}
-ol li{display:grid;grid-template-columns:24px 90px 1fr 70px 90px;gap:8px;padding:5px 0;border-bottom:1px solid var(--border-soft);font-family:var(--font-mono);font-size:12px;align-items:center}
-.amb{color:var(--warn)}aside{background:var(--panel);border-left:1px solid var(--border);padding:var(--space-4);overflow:auto}
-aside h3{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--meta);margin:0 0 8px;font-weight:510}
-.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);padding:10px 12px;margin-bottom:var(--space-4)}
-.shot{height:110px;border-radius:var(--radius-sm);border:1px dashed var(--border);display:grid;place-items:center;color:var(--meta);margin:8px 0}
-pre{margin:0;font:12px/1.6 var(--font-mono);color:var(--fg-2);white-space:pre-wrap}
-footer{grid-column:1/-1;border-top:1px solid var(--border);display:flex;gap:var(--space-6);align-items:center;padding:0 var(--space-4);color:var(--muted);font-size:12px}
-@media(prefers-reduced-motion:no-preference){.run i{animation:p 1.2s infinite}}@keyframes p{50%{opacity:.3}}
-</style></head><body>
-<header class="top"><div class="dots"><i></i><i></i><i></i></div><span class="brand">Testlite</span><span style="color:var(--meta)">/ shop-regression</span><span class="sp"></span>
-<label>Env <select aria-label="Environment"><option>staging</option><option>local</option></select></label>
-<label>Profile <select aria-label="Profile"><option>Chrome 131 · temp · headed</option></select></label>
-<button class="btn">Record</button><button class="btn pri">Run</button><button class="btn stop">Stop</button><span class="state">● idle</span></header>
+.top{min-width:0;white-space:nowrap}
+.top select{max-width:18ch;min-width:0}
+@media(max-width:1199px){.top .lo{display:none}}
+.banner{flex-wrap:wrap}.banner span{min-width:0}
+td.m{overflow-wrap:anywhere}
+ol li>span{min-width:0;overflow-wrap:anywhere}
+ol li{grid-template-columns:24px 56px minmax(0,1fr) minmax(0,1fr)}
+</style></head><body class="app">
+<header class="top"><div class="dots lo"><i></i><i></i><i></i></div><span class="brand">Testlite</span><span class="c-meta lo">/ shop-regression</span><span class="sp"></span>
+<label><span class="lo">Env</span> <select aria-label="Environment"><option>staging</option><option>local</option></select></label>
+<label><span class="lo">Profile</span> <select aria-label="Profile"><option>Chrome 131 · temp · headed</option></select></label>
+<button class="btn" type="button">Record</button><button class="btn pri" type="button">Run</button><button class="btn stop" type="button">Stop</button><span class="state" role="status">● idle</span><button class="btn" type="button">Help</button></header>
 
-<nav aria-label="Workspace"><h4>Tests <small>12</small></h4>
-<a class="on" href="#">checkout.test.yml<small>●</small></a><a href="#">login.test.yml</a><a href="#">search.test.yml</a><a href="#">cart-grid.test.yml</a>
-<h4>Elements</h4><a href="#">login-button<small>4 uses</small></a><a href="#">cart-total</a>
-<h4>Suites</h4><a href="#">smoke</a><h4>Environments</h4><a href="#">staging</a><a href="#">local</a><h4>Data</h4><a href="#">users.csv</a><h4>History</h4><a href="#">Run #48 · failed</a><a href="#">Run #47 · passed</a></nav>
+<nav aria-label="Workspace"><h2>Tests <small>12</small></h2>
+<a class="on" href="#" aria-current="page">checkout.test.yml<small>●</small></a><a href="#">login.test.yml</a><a href="#">search.test.yml</a><a href="#">cart-grid.test.yml</a>
+<h2>Elements</h2><a href="#">login-button<small>4 uses</small></a><a href="#">cart-total</a>
+<h2>Suites</h2><a href="#">smoke</a><h2>Environments</h2><a href="#">staging</a><a href="#">local</a><h2>Data</h2><a href="#">users.csv</a><h2>History</h2><a href="#">Run #48 · failed</a><a href="#">Run #47 · passed</a></nav>
 
-<main><div class="banner" role="status"><span><b>External change.</b> checkout.test.yml was modified on disk.</span><button class="btn">Reload</button><button class="btn">Keep my edits</button></div>
+<main><div class="banner" role="region" aria-label="File changed on disk"><span>File changed on disk. Reload or keep your edits</span><button class="btn" type="button">Reload</button><button class="btn" type="button">Keep my edits</button></div>
 <h1>checkout</h1><div class="sub">Test · 6 steps · last run #48 failed at step 4</div>
-<table role="grid" aria-label="Steps" aria-rowcount="6"><thead><tr><th>#</th><th>Action</th><th>Target</th><th>Value</th><th>Result</th><th style="text-align:right">Time</th></tr></thead><tbody>
-<tr tabindex="0"><td class="n">1</td><td class="m">open</td><td class="m">{{baseUrl}}/shop</td><td class="m"></td><td><span class="b pass">✓ Passed</span></td><td class="d">412 ms</td></tr>
-<tr tabindex="0"><td class="n">2</td><td class="m">click</td><td class="m">add-to-cart</td><td class="m"></td><td><span class="b heal">◐ Healed</span></td><td class="d">96 ms</td></tr>
-<tr tabindex="0"><td class="n">3</td><td class="m">type</td><td class="m">email</td><td class="m">{{user}}</td><td><span class="b pass">✓ Passed</span></td><td class="d">58 ms</td></tr>
-<tr tabindex="0" class="sel"><td class="n">4</td><td class="m">click</td><td class="m">pay-now</td><td class="m"></td><td><span class="b fail">✕ Failed</span></td><td class="d">10 002 ms</td></tr>
-<tr tabindex="0" class="off"><td class="n">5</td><td class="m">assert text</td><td class="m">order-id</td><td class="m">Thank you</td><td><span class="b">Disabled</span></td><td class="d">-</td></tr>
-<tr tabindex="0"><td class="n">6</td><td class="m">widget grid</td><td class="m">orders-grid</td><td class="m">row "A-100"</td><td><span class="b">○ Skipped</span></td><td class="d">-</td></tr></tbody></table>
-<section class="detail"><h3>Step 4 · target locators</h3><ol>
-<li><span>1</span><span>testid</span><span>[data-testid="pay-now"]</span><span class="fail">0 match</span><span class="amb">stale</span></li>
-<li><span>2</span><span>role</span><span>button "Pay now"</span><span class="amb">2 match</span><span class="amb">ambiguous</span></li>
-<li><span>3</span><span>css</span><span>form.checkout &gt; button.primary</span><span class="fail">0 match</span><span></span></li></ol></section></main>
+<table role="grid" aria-label="Steps" aria-rowcount="7"><thead><tr aria-rowindex="1"><th role="columnheader">#</th><th role="columnheader">Action</th><th role="columnheader">Target</th><th role="columnheader">Value</th><th role="columnheader">Result</th><th role="columnheader" class="ta-r">Time</th></tr></thead><tbody>
+<tr aria-rowindex="2"><td role="gridcell" tabindex="-1" class="n">1</td><td role="gridcell" tabindex="-1" class="m">open</td><td role="gridcell" tabindex="-1" class="m">{{baseUrl}}/shop</td><td role="gridcell" tabindex="-1" class="m"></td><td role="gridcell" tabindex="-1"><span class="b pass">✓ Passed</span></td><td role="gridcell" tabindex="-1" class="d">412 ms</td></tr>
+<tr aria-rowindex="3"><td role="gridcell" tabindex="-1" class="n">2</td><td role="gridcell" tabindex="-1" class="m">click</td><td role="gridcell" tabindex="-1" class="m">add-to-cart</td><td role="gridcell" tabindex="-1" class="m"></td><td role="gridcell" tabindex="-1"><span class="b heal">◐ Healed</span></td><td role="gridcell" tabindex="-1" class="d">96 ms</td></tr>
+<tr aria-rowindex="4"><td role="gridcell" tabindex="-1" class="n">3</td><td role="gridcell" tabindex="-1" class="m">type</td><td role="gridcell" tabindex="-1" class="m">email</td><td role="gridcell" tabindex="-1" class="m">{{user}}</td><td role="gridcell" tabindex="-1"><span class="b pass">✓ Passed</span></td><td role="gridcell" tabindex="-1" class="d">58 ms</td></tr>
+<tr aria-rowindex="5" class="sel" aria-selected="true"><td role="gridcell" tabindex="0" class="n">4</td><td role="gridcell" tabindex="-1" class="m">click</td><td role="gridcell" tabindex="-1" class="m">pay-now</td><td role="gridcell" tabindex="-1" class="m"></td><td role="gridcell" tabindex="-1"><span class="b fail">✕ Failed</span></td><td role="gridcell" tabindex="-1" class="d">10 002 ms</td></tr>
+<tr aria-rowindex="6" class="off"><td role="gridcell" tabindex="-1" class="n">5</td><td role="gridcell" tabindex="-1" class="m">assert text</td><td role="gridcell" tabindex="-1" class="m">order-id</td><td role="gridcell" tabindex="-1" class="m">Thank you</td><td role="gridcell" tabindex="-1"><span class="b">⊘ Disabled</span></td><td role="gridcell" tabindex="-1" class="d">-</td></tr>
+<tr aria-rowindex="7"><td role="gridcell" tabindex="-1" class="n">6</td><td role="gridcell" tabindex="-1" class="m">widget grid</td><td role="gridcell" tabindex="-1" class="m">orders-grid</td><td role="gridcell" tabindex="-1" class="m">row "A-100"</td><td role="gridcell" tabindex="-1"><span class="b">○ Skipped</span></td><td role="gridcell" tabindex="-1" class="d">-</td></tr></tbody></table>
+<section class="detail"><h2>Step 4 · target locators</h2><ol>
+<li><span>1</span><span>testid</span><span>[data-testid="pay-now"]</span><span><span class="fail">✕ 0 match</span> <span class="amb">· stale</span></span></li>
+<li><span>2</span><span>role</span><span>button "Pay now"</span><span class="amb">⚠ Ambiguous: matches 2 elements</span></li>
+<li><span>3</span><span>css</span><span>form.checkout &gt; button.primary</span><span><span class="fail">✕ 0 match</span> <span class="amb">· ⚠ Fragile locator</span></span></li></ol></section></main>
 
-<aside aria-label="Side panel"><div class="card"><h3>Failure · step 4</h3><pre>Timeout 10 s: element not actionable
+<aside aria-label="Side panel"><div class="card" role="alert" tabindex="-1"><h2>Failure · step 4</h2><pre>Timeout 10 s: element not actionable
 expected: 1 match, visible, enabled
-actual:   0 match (testid)</pre><div class="shot">screenshot.png</div><button class="btn">Test locator</button> <button class="btn">Promote locator</button></div>
-<div class="card"><h3>Console</h3><pre>[err] POST /api/pay 500
-[warn] deprecated: cart.v1</pre></div><div class="card"><h3>URL</h3><pre>staging.shop.test/checkout</pre></div></aside>
+actual:   0 match (testid)</pre><div class="shot">screenshot.png</div><button class="btn" type="button">Test locator</button> <button class="btn" type="button">Promote locator</button></div>
+<div class="card"><h2>Console</h2><pre>[err] POST /api/pay 500
+[warn] deprecated: cart.v1</pre></div><div class="card"><h2>URL</h2><pre>staging.shop.test/checkout</pre></div></aside>
 <footer><span>Run #48 · 5 steps · 1 failed</span><span>Chrome 131 · CDP · 127.0.0.1</span><span class="sp"></span><span>Ctrl+K command palette</span></footer>
 </body></html>

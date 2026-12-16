@@ -1,85 +1,87 @@
-/* ─────────────────────────────────────────────────────────────────────────
- * design-systems/linear-app/tokens.css
+/* Testlite design tokens. Three layers: primitive -> semantic -> component.
  *
- * Structured token bindings for the "Linear" brand — the dark-mode-native
- * project management tool's precision engineering voice.
+ * Themes: dark is the default (:root); light is [data-theme="light"].
+ * Only the semantic and component layers are used by pages; never use a
+ * primitive (--gray-*, --indigo-* ...) outside this file.
  *
- * Brand identity in three sentences:
- *   1. Darkness as the native medium — near-black canvas (#08090a) where
- *      information density is managed through luminance steps rather than
- *      color variation; semi-transparent white borders throughout.
- *   2. Inter Variable with OpenType "cv01","ss03" at all sizes, signature
- *      weight 510 (between regular and medium), aggressive negative
- *      letter-spacing at display sizes (-1.584px at 72px).
- *   3. Almost entirely achromatic — the single chromatic color is Linear's
- *      indigo-violet (#5e6ad2 bg / #7170ff interactive), used only for
- *      CTAs and active states; everything else is grayscale.
- *
- * Schema decisions:
- *   - --bg: #08090a (marketing black); --surface: #191a1b (elevated).
- *   - --surface-warm aliases --surface (dark system, no warm tier).
- *   - --fg: #f7f8f8 (near-white — not pure white, prevents eye strain).
- *   - --fg-2: #d0d6e0 (silver-gray body text).
- *   - --border: rgba(255,255,255,0.08); --border-soft: rgba(255,255,255,0.05).
- *   - --accent: #5e6ad2 (brand indigo bg); --accent-hover: #828fff.
- *   - --tracking-display: -0.022em (-1.584px / 72px normalized).
- *   - --radius-sm: 6px (buttons/inputs); --radius-md: 8px (cards).
- *   - --elev-raised: luminance stepping — no opaque shadow on dark.
- * ─────────────────────────────────────────────────────────────────── */
+ * Contrast (WCAG 2.2 AA, computed from sRGB luminance, worst case over
+ * --bg, --panel, --surface plus hover and selected-row tints):
+ *   text tokens >= 4.5:1   (muted, meta, success, warn, danger, accent-fg)
+ *   --border-control >= 3:1 against --bg, --panel, --surface
+ *   --focus          >= 3:1 against --bg, --panel, --surface
+ *   white on --btn-pri-bg (rest, hover, active) >= 4.5:1
+ * Re-check these numbers when any primitive changes.
+ */
+
+/* ─── Fonts (bundled, SIL OFL; licenses in fonts/). No network. ───── */
+@font-face {
+  font-family: "Inter Variable";
+  src: url("fonts/inter-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("fonts/jetbrains-mono-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 800;
+  font-style: normal;
+  font-display: block;
+}
 
 :root {
-  /* ─── Surface ──────────────────────────────────────────────────── */
-  --bg:           #08090a;              /* marketing black — hero canvas */
-  --surface:      #191a1b;              /* elevated surface — cards, dropdowns */
-  --surface-warm: var(--surface);       /* no warm tier in dark achromatic system */
+  /* ═══ Layer 1: primitives (raw values, theme independent) ════════ */
+  --gray-0:   #ffffff;
+  --gray-50:  #f7f8f8;
+  --gray-75:  #f6f7f9;
+  --gray-100: #f3f4f6;
+  --gray-200: #d0d6e0;
+  --gray-300: #a3a8b1;
+  --gray-400: #8a8f98;
+  --gray-450: #767b84;
+  --gray-500: #71767e;
+  --gray-550: #5f636a;
+  --gray-600: #53575e;
+  --gray-700: #34363b;
+  --gray-800: #191a1b;
+  --gray-850: #0f1011;
+  --gray-900: #08090a;
 
-  /* ─── Foreground ───────────────────────────────────────────────── */
-  --fg:   #f7f8f8;                      /* near-white primary text */
-  --fg-2: #d0d6e0;                      /* silver-gray body / secondary text */
-  --muted: #8a8f98;                     /* tertiary — placeholders, metadata */
-  --meta:  #62666d;                     /* quaternary — timestamps, disabled */
+  --indigo-300: #828fff;
+  --indigo-400: #7170ff;
+  --indigo-500: #5e6ad2;
+  --indigo-550: #4f5bc8;
+  --indigo-600: #4752c4;
+  --indigo-650: #3f49b5;
 
-  /* ─── Border ───────────────────────────────────────────────────── */
-  --border:      rgba(255, 255, 255, 0.08);   /* standard semi-transparent white */
-  --border-soft: rgba(255, 255, 255, 0.05);   /* ultra-subtle divider */
+  --green-400: #3dbb5a;
+  --green-700: #146a2a;
+  --amber-400: #eab308;
+  --amber-700: #7d5200;
+  --red-400:   #f87171;
+  --red-700:   #b01a25;
 
-  /* ─── Accent ───────────────────────────────────────────────────── */
-  --accent:        #5e6ad2;             /* brand indigo — CTA backgrounds */
-  --accent-on:     #ffffff;
-  --accent-hover:  #828fff;             /* lighter saturated hover */
-  --accent-active: #4752c4;             /* darker pressed state */
+  /* Type, space, radius, motion: same in both themes. */
+  --font-body: "Inter Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, Consolas, "SF Mono", Menlo, monospace;
 
-  /* ─── Semantic ─────────────────────────────────────────────────── */
-  --success: #27a644;                   /* Linear green */
-  --warn:    #eab308;
-  --danger:  #dc2626;
+  --text-2xs:  11px;   /* uppercase labels */
+  --text-xs:   12px;   /* code, meta, badges */
+  --text-sm:   14px;   /* UI body */
+  --text-base: 16px;
+  --text-lg:   18px;
+  --text-xl:   24px;
+  --text-2xl:  32px;
 
-  /* ─── Typography ───────────────────────────────────────────────── */
-  --font-display: "Inter Variable", "Inter", "SF Pro Display", -apple-system, system-ui, "Segoe UI", Roboto, sans-serif;
-  --font-body:    "Inter Variable", "Inter", "SF Pro Display", -apple-system, system-ui, "Segoe UI", Roboto, sans-serif;
-  --font-mono:    "Berkeley Mono", ui-monospace, "SF Mono", Menlo, Monaco, Consolas, monospace;
+  --weight-regular:  400;
+  --weight-medium:   510;   /* needs the bundled variable font */
+  --weight-semibold: 590;
 
-  /* Type scale — DESIGN.md §Typography Hierarchy.
-   * Linear's display range 72px→10px; the 8 schema slots map the
-   * key stops. 64px secondary-hero lives inline in components.html. */
-  --text-xs:   12px;                    /* label / micro */
-  --text-sm:   14px;                    /* caption large / link small */
-  --text-base: 16px;                    /* body — standard reading */
-  --text-lg:   18px;                    /* body large — feature descriptions */
-  --text-xl:   24px;                    /* heading 2 */
-  --text-2xl:  32px;                    /* heading 1 */
-  --text-3xl:  48px;                    /* display — section headlines */
-  --text-4xl:  72px;                    /* display XL — hero */
-
-  /* Leading + tracking.
-   * --leading-tight=1.00: Linear's signature "engineered" compression.
-   * h2 (32px) → 1.13; h3 (24px) → 1.33 per DESIGN.md spec.
-   * --tracking-display: -0.022em = -1.584px / 72px normalized. */
   --leading-body:     1.5;
-  --leading-tight:    1.00;
+  --leading-code:     1.6;
   --tracking-display: -0.022em;
+  --tracking-label:   0.06em;
 
-  /* ─── Spacing ──────────────────────────────────────────────────── */
   --space-1:  4px;
   --space-2:  8px;
   --space-3:  12px;
@@ -89,42 +91,122 @@
   --space-8:  32px;
   --space-12: 48px;
 
-  /* Section rhythm — DESIGN.md §Whitespace Philosophy. */
-  --section-y-desktop: 80px;
-  --section-y-tablet:  48px;
-  --section-y-phone:   32px;
-
-  /* ─── Radius ───────────────────────────────────────────────────── */
-  /* 6px for buttons/inputs (comfortable), 8px cards, 12px panels. */
-  --radius-sm:   6px;
-  --radius-md:   8px;
-  --radius-lg:   12px;
+  --radius-sm:   6px;   /* buttons, inputs */
+  --radius-md:   8px;   /* cards, tables */
+  --radius-lg:   12px;  /* panels */
   --radius-pill: 9999px;
 
-  /* ─── Elevation ────────────────────────────────────────────────── */
-  /* On dark surfaces: luminance stepping, not opaque drop shadows.
-     --elev-raised uses semi-transparent border-as-shadow technique. */
-  --elev-flat:   none;
-  --elev-ring:   0 0 0 1px var(--border);
-  --elev-raised:
-    rgba(0, 0, 0, 0.4) 0px 2px 4px,
-    0 0 0 1px rgba(255, 255, 255, 0.05);
+  /* Layout. Minimum window 960x600 CSS px (logical; Windows display scaling
+   * does not change it). Reflow breakpoint is 1200px; media queries cannot
+   * read custom properties, so shell.css repeats the literal. */
+  --win-min-w:     960px;
+  --win-min-h:     600px;
+  --topbar-h:      44px;
+  --statusbar-h:   28px;
+  --sidebar-w:     232px;
+  --inspector-w:   320px;
+  --row-h:         36px;   /* step table row; target size >= 24px (SC 2.5.8) */
+  --control-h:     28px;
 
-  /* ─── Focus ────────────────────────────────────────────────────── */
-  /* Multi-layer stack per DESIGN.md §6 + §7: accent ring makes the
-     indicator visible on the near-black #08090a canvas. */
-  --focus-ring:
-    0 0 0 2px color-mix(in oklab, var(--accent), transparent 30%),
-    0 4px 12px rgba(0, 0, 0, 0.1);
+  /* Overlay. */
+  --z-sticky:   10;
+  --z-overlay:  100;
+  --z-toast:    200;
+  --scrim:      rgba(0, 0, 0, 0.55);
+  --dialog-w:   480px;
+  --toast-w:    360px;
+  --palette-w:  560px;
+  --elev-overlay: 0 8px 24px rgba(0, 0, 0, 0.35), 0 0 0 1px var(--border);
 
-  /* ─── Motion ───────────────────────────────────────────────────── */
   --motion-fast:   150ms;
   --motion-base:   200ms;
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
 
-  /* ─── Layout ───────────────────────────────────────────────────── */
-  --container-max:            1200px;
-  --container-gutter-desktop: 24px;
-  --container-gutter-tablet:  16px;
-  --container-gutter-phone:   12px;
+  /* ═══ Layer 2: semantic, dark (default) ══════════════════════════ */
+  color-scheme: dark;
+
+  --bg:      var(--gray-900);
+  --panel:   var(--gray-850);
+  --surface: var(--gray-800);
+
+  --fg:    var(--gray-50);
+  --fg-2:  var(--gray-200);
+  --muted: var(--gray-300);   /* secondary text */
+  --meta:  var(--gray-400);   /* tertiary text: labels, timestamps */
+
+  --border:         rgba(255, 255, 255, 0.08);  /* dividers, card edges */
+  --border-soft:    rgba(255, 255, 255, 0.05);
+  --border-control: var(--gray-500);            /* buttons, inputs: >= 3:1 */
+
+  --hover:  rgba(255, 255, 255, 0.03);
+  --hover2: rgba(255, 255, 255, 0.06);
+  --sel:    color-mix(in srgb, var(--indigo-400) 14%, transparent);
+
+  --accent:        var(--indigo-500);   /* fills; white text on it */
+  --accent-hover:  var(--indigo-550);
+  --accent-active: var(--indigo-600);
+  --accent-on:     var(--gray-0);
+  --accent-fg:     var(--indigo-300);   /* accent as text or icon */
+  --focus:         var(--indigo-300);
+
+  --success: var(--green-400);
+  --warn:    var(--amber-400);
+  --danger:  var(--red-400);
+
+  /* Status = one fg and one tint per run state. Meaning is always also
+   * carried by icon and text (WCAG 1.4.1); color alone is never enough. */
+  --status-passed-fg:  var(--success);
+  --status-failed-fg:  var(--danger);
+  --status-healed-fg:  var(--warn);
+  --status-skipped-fg: var(--muted);
+  --status-errored-fg: var(--danger);
+  --status-running-fg: var(--accent-fg);
+  --status-paused-fg:  var(--warn);
+
+  --status-passed-bg:  color-mix(in srgb, var(--status-passed-fg) 8%, transparent);
+  --status-failed-bg:  color-mix(in srgb, var(--status-failed-fg) 8%, transparent);
+  --status-healed-bg:  color-mix(in srgb, var(--status-healed-fg) 8%, transparent);
+  --status-skipped-bg: color-mix(in srgb, var(--status-skipped-fg) 8%, transparent);
+  --status-errored-bg: color-mix(in srgb, var(--status-errored-fg) 8%, transparent);
+  --status-running-bg: color-mix(in srgb, var(--status-running-fg) 8%, transparent);
+  --status-paused-bg:  color-mix(in srgb, var(--status-paused-fg) 8%, transparent);
+
+  /* ═══ Layer 3: component ═════════════════════════════════════════ */
+  --btn-bg:        var(--hover);
+  --btn-bg-hover:  var(--hover2);
+  --btn-fg:        var(--fg-2);
+  --btn-border:    var(--border-control);
+  --btn-pri-bg:        var(--accent);
+  --btn-pri-bg-hover:  var(--accent-hover);
+  --btn-pri-bg-active: var(--accent-active);
+  --btn-pri-fg:        var(--accent-on);
+}
+
+/* ═══ Layer 2: semantic, light (overrides only what differs) ═══════ */
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --bg:      var(--gray-0);
+  --panel:   var(--gray-100);
+  --surface: var(--gray-75);
+
+  --fg:    var(--gray-850);
+  --fg-2:  var(--gray-700);
+  --muted: var(--gray-600);
+  --meta:  var(--gray-550);
+
+  --border:         rgba(0, 0, 0, 0.10);
+  --border-soft:    rgba(0, 0, 0, 0.06);
+  --border-control: var(--gray-450);
+
+  --hover:  rgba(0, 0, 0, 0.03);
+  --hover2: rgba(0, 0, 0, 0.07);
+  --sel:    color-mix(in srgb, var(--indigo-500) 12%, transparent);
+
+  --accent-fg: var(--indigo-650);
+  --focus:     var(--indigo-600);
+
+  --success: var(--green-700);
+  --warn:    var(--amber-700);
+  --danger:  var(--red-700);
 }

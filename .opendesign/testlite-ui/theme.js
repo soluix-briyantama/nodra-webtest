@@ -1,6 +1,7 @@
-(()=>{const r=document.documentElement,k="testlite-theme",q=new URLSearchParams(location.search).get("theme");
-const set=t=>{r.dataset.theme=t;localStorage.setItem(k,t);b&&(b.textContent=t==="dark"?"☀ Light":"☾ Dark",b.setAttribute("aria-label","Switch to "+(t==="dark"?"light":"dark")+" theme"))};
-let b;r.dataset.theme=q||localStorage.getItem(k)||"dark";
-addEventListener("DOMContentLoaded",()=>{b=document.createElement("button");b.className="btn theme-toggle";
-b.style.cssText="position:fixed;right:12px;bottom:40px;z-index:9;background:var(--surface)";
-b.onclick=()=>set(r.dataset.theme==="dark"?"light":"dark");document.body.append(b);set(r.dataset.theme)});})();
+(()=>{const r=document.documentElement,k="testlite-theme",q=new URLSearchParams(location.search).get("theme"),
+os=matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";
+let b;const label=()=>{const t=r.dataset.theme;b.textContent=t==="dark"?"☀ Light":"☾ Dark";b.setAttribute("aria-label","Switch to "+(t==="dark"?"light":"dark")+" theme")};
+r.dataset.theme=q||localStorage.getItem(k)||os; /* saved choice wins; otherwise follow the OS; ?theme= is for previews and is not saved */
+addEventListener("DOMContentLoaded",()=>{b=document.createElement("button");b.className="btn theme-toggle";b.type="button";
+b.onclick=()=>{r.dataset.theme=r.dataset.theme==="dark"?"light":"dark";localStorage.setItem(k,r.dataset.theme);label()};
+(document.querySelector("header.top")||document.body).append(b);label()});})();

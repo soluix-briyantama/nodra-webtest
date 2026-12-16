@@ -1,0 +1,86 @@
+/* App shell: grid, topbar, sidebar, main, inspector, footer, table, locator list.
+ * Minimum window is 960x600 CSS px (--win-min-w / --win-min-h in tokens.css;
+ * the Tauri window enforces it). Media queries cannot read custom properties,
+ * so the 1200px reflow breakpoint is a literal here and in docs/design/design-system.md.
+ *
+ *   >= 1200px   sidebar | main | inspector       (three columns)
+ *   960-1199px  sidebar | main over inspector    (inspector drops under main,
+ *                                                  scrolls on its own, no horizontal scroll)
+ * Body is class="app". Welcome uses class="welcome" (centered card, own rules).
+ */
+*{box-sizing:border-box}
+html{min-width:960px}
+body{margin:0;background:var(--bg);color:var(--fg);font:var(--text-sm)/var(--leading-body) var(--font-body);font-feature-settings:"cv01","ss03"}
+
+body.app{height:100vh;min-height:600px;display:grid;
+  grid-template-columns:var(--sidebar-w) minmax(0,1fr) var(--inspector-w);
+  grid-template-rows:var(--topbar-h) minmax(0,1fr) var(--statusbar-h);
+  grid-template-areas:"top top top" "nav main aside" "foot foot foot"}
+body.app>nav{grid-area:nav}body.app>main{grid-area:main}body.app>aside{grid-area:aside}
+body.app>.top{grid-area:top}body.app>footer{grid-area:foot}
+@media (max-width:1199px){
+  body.app{grid-template-columns:var(--sidebar-w) minmax(0,1fr);
+    grid-template-rows:var(--topbar-h) minmax(0,1fr) minmax(120px,34%) var(--statusbar-h);
+    grid-template-areas:"top top" "nav main" "nav aside" "foot foot"}
+  body.app>aside{border-left:0;border-top:1px solid var(--border)}
+}
+
+.top{display:flex;align-items:center;gap:var(--space-3);padding:0 var(--space-4);border-bottom:1px solid var(--border);background:var(--bg);position:relative;z-index:var(--z-sticky)}
+.brand{font-weight:var(--weight-semibold);letter-spacing:var(--tracking-display)}
+.dots{display:flex;gap:6px}.dots i{width:10px;height:10px;border-radius:50%;background:var(--meta)}
+.sp{flex:1}
+.state{font-family:var(--font-mono);font-size:var(--text-xs);color:var(--success)}
+
+nav{background:var(--panel);border-right:1px solid var(--border);padding:var(--space-3);overflow:auto}
+nav h2{margin:var(--space-4) 0 var(--space-1);font-size:var(--text-2xs);text-transform:uppercase;letter-spacing:var(--tracking-label);color:var(--meta);font-weight:var(--weight-medium)}
+nav a{display:flex;justify-content:space-between;gap:var(--space-2);padding:var(--space-1) var(--space-2);border-radius:var(--radius-sm);color:var(--fg-2);text-decoration:none}
+nav a.on{background:var(--sel);color:var(--fg)}nav a small{color:var(--meta)}
+
+main{overflow:auto;min-width:0;padding:var(--space-4) var(--space-6)}
+aside{background:var(--panel);border-left:1px solid var(--border);padding:var(--space-4);overflow:auto;min-width:0}
+aside h2{font-size:var(--text-2xs);text-transform:uppercase;letter-spacing:var(--tracking-label);color:var(--meta);margin:0 0 var(--space-2);font-weight:var(--weight-medium)}
+footer{display:flex;gap:var(--space-6);align-items:center;padding:0 var(--space-4);border-top:1px solid var(--border);color:var(--muted);font-size:var(--text-xs)}
+
+h1{font-size:var(--text-xl);letter-spacing:var(--tracking-display);margin:0 0 2px;font-weight:var(--weight-semibold)}
+.sub{color:var(--muted);margin-bottom:var(--space-4)}
+
+.banner{border:1px solid var(--border);border-left:3px solid var(--warn);background:var(--surface);border-radius:var(--radius-md);padding:var(--space-2) var(--space-3);margin-bottom:var(--space-4);display:flex;gap:var(--space-3);align-items:center}
+.banner span{flex:1}
+
+/* Step table. role=grid; one roving tab stop (grid.js); rows carry aria-rowindex. */
+table{width:100%;border-collapse:collapse;background:var(--panel);border:1px solid var(--border);border-radius:var(--radius-md)}
+th{font-size:var(--text-2xs);text-transform:uppercase;letter-spacing:var(--tracking-label);color:var(--meta);text-align:left;padding:var(--space-2) 10px;border-bottom:1px solid var(--border);font-weight:var(--weight-medium)}
+td{padding:7px 10px;border-bottom:1px solid var(--border-soft)}
+td.n{color:var(--meta);width:36px;font-family:var(--font-mono)}
+td.m,td.d{font-family:var(--font-mono);font-size:var(--text-xs)}
+td.d{text-align:right;color:var(--muted);font-variant-numeric:tabular-nums}
+tbody tr:hover td{background:var(--hover)}
+tr.sel td,tr.sel:hover td{background:var(--sel)}
+tr.off td{text-decoration:line-through;color:var(--meta)}
+td:focus-visible,th:focus-visible{outline-offset:-2px}   /* never clipped by the table edge */
+
+.b{display:inline-flex;gap:5px;align-items:center;font-size:var(--text-xs);padding:1px var(--space-2);border-radius:var(--radius-pill);border:1px solid var(--border)}
+.pass{color:var(--status-passed-fg)}.fail{color:var(--status-failed-fg)}.heal{color:var(--status-healed-fg)}.run{color:var(--status-running-fg)}
+.amb{color:var(--warn)}
+
+.detail{margin-top:var(--space-4);background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);padding:var(--space-4)}
+.detail h2{margin:0 0 var(--space-2);font-size:var(--text-sm);font-weight:var(--weight-semibold)}
+ol{margin:0;padding:0;list-style:none}
+ol li{display:grid;grid-template-columns:24px 90px minmax(0,1fr) 70px 90px;gap:var(--space-2);padding:5px 0;border-bottom:1px solid var(--border-soft);font-family:var(--font-mono);font-size:var(--text-xs);align-items:center}
+
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);padding:10px var(--space-3);margin-bottom:var(--space-4)}
+.shot{height:110px;border-radius:var(--radius-sm);border:1px dashed var(--border);display:grid;place-items:center;color:var(--meta);margin:var(--space-2) 0}
+.sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+pre{margin:0;font:var(--text-xs)/var(--leading-code) var(--font-mono);color:var(--fg-2);white-space:pre-wrap;overflow-wrap:anywhere}
+
+/* Result page */
+.hero{display:flex;gap:var(--space-3);align-items:center;background:var(--surface);border:1px solid var(--border);border-left:3px solid var(--success);border-radius:var(--radius-md);padding:14px var(--space-4);margin-bottom:var(--space-4)}
+.hero b{font-size:var(--text-lg)}.hero span{flex:1;color:var(--muted)}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--space-3);margin-bottom:var(--space-4)}
+.stats div{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);padding:10px 14px}
+.stats small{display:block;color:var(--meta);font-size:var(--text-2xs);text-transform:uppercase;letter-spacing:var(--tracking-label)}
+.stats b{font:var(--weight-semibold) var(--text-xl) var(--font-body);font-variant-numeric:tabular-nums}
+
+@media(prefers-reduced-motion:no-preference){.run i{animation:p 1.2s infinite}}
+@keyframes p{50%{opacity:.3}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}

@@ -1,5 +1,36 @@
-:root{--panel:#0f1011;--hover:rgba(255,255,255,.03);--hover2:rgba(255,255,255,.06);--sel:rgba(113,112,255,.14);color-scheme:dark}
-:root[data-theme=light]{color-scheme:light;--bg:#ffffff;--surface:#f6f7f9;--panel:#f3f4f6;--fg:#0f1011;--fg-2:#34363b;--muted:#62666d;--meta:#7b8089;
---border:rgba(0,0,0,.10);--border-soft:rgba(0,0,0,.06);--hover:rgba(0,0,0,.03);--hover2:rgba(0,0,0,.07);--sel:rgba(94,106,210,.12);
---accent-hover:#4752c4;--success:#1a7f37;--warn:#9a6700;--danger:#cf222e}
-.btn,select{background:var(--hover);color:var(--fg-2);border:1px solid var(--border);border-radius:6px;padding:4px 10px;font:inherit;cursor:pointer}
+/* Shared component rules. Colors come from tokens.css only. */
+
+/* One focus recipe for every focusable element (>= 3:1 in both themes). */
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+.btn, select {
+  background: var(--btn-bg); color: var(--btn-fg);
+  border: 1px solid var(--btn-border); border-radius: var(--radius-sm);
+  padding: var(--space-1) 10px; font: inherit; cursor: pointer;
+}
+.btn:hover { background: var(--btn-bg-hover); }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+.btn.pri { background: var(--btn-pri-bg); border-color: var(--btn-pri-bg); color: var(--btn-pri-fg); }
+.btn.pri:hover { background: var(--btn-pri-bg-hover); border-color: var(--btn-pri-bg-hover); }
+.btn.pri:active { background: var(--btn-pri-bg-active); border-color: var(--btn-pri-bg-active); }
+.btn.stop { color: var(--danger); }
+
+/* Status badge: icon + text always; color is the third cue. */
+.b.pass  { color: var(--status-passed-fg);  background: var(--status-passed-bg); }
+.b.fail  { color: var(--status-failed-fg);  background: var(--status-failed-bg); }
+.b.heal  { color: var(--status-healed-fg);  background: var(--status-healed-bg); }
+.b.run   { color: var(--status-running-fg); background: var(--status-running-bg); }
+.b.skip  { color: var(--status-skipped-fg); background: var(--status-skipped-bg); }
+
+/* Recording indicator. */
+.rec { color: var(--danger); }
+.rec i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); margin-right: 6px; }
+.state.is-rec { color: var(--danger); }
+.banner.is-rec { border-left-color: var(--danger); }
+
+/* Text utilities (replace inline style= attributes). */
+.c-meta { color: var(--meta); } .c-muted { color: var(--muted); }
+.ta-r { text-align: right; } .grow { flex: 1; }
+.inline-row { display: flex; gap: var(--space-3); align-items: center; }
+.ml { margin-left: var(--space-2); }
+
