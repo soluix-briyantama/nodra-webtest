@@ -34,5 +34,13 @@ mod tests {
             serde_json::to_string(&ErrorCode::UnsupportedSchemaVersion).unwrap(),
             "\"UNSUPPORTED_SCHEMA_VERSION\""
         );
+        assert_eq!(
+            serde_json::to_string(&ErrorCode::CircularCall).unwrap(),
+            "\"CIRCULAR_CALL\""
+        );
+        assert_eq!(
+            serde_json::to_string(&ErrorCode::TestNotFound).unwrap(),
+            "\"TEST_NOT_FOUND\""
+        );
     }
 }

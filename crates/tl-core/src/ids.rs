@@ -116,4 +116,38 @@ mod tests {
         assert!(WorkspaceId::parse("01JF3Q8Y2K7M5N9R4T6V8W0XZU").is_err());
         assert!(WorkspaceId::parse("81JF3Q8Y2K7M5N9R4T6V8W0XZB").is_err());
     }
+
+    #[test]
+    fn test_id_accepts_valid() {
+        assert!(TestId::parse("01JF3QA1B2C3D4E5F6G7H8J9KM").is_ok());
+    }
+
+    #[test]
+    fn test_id_rejects_invalid() {
+        assert_eq!(
+            TestId::parse("01jf3qa1b2c3d4e5f6g7h8j9km"),
+            Err(IdError::Char('j'))
+        );
+        assert_eq!(
+            TestId::parse("01JF3QA1B2C3D4E5F6G7H8J9K"),
+            Err(IdError::Length(25))
+        );
+        assert_eq!(
+            TestId::parse("01JF3QA1B2C3D4E5F6G7H8J9KU"),
+            Err(IdError::Char('U'))
+        );
+        assert_eq!(
+            TestId::parse("81JF3QA1B2C3D4E5F6G7H8J9KM"),
+            Err(IdError::Overflow)
+        );
+    }
+
+    #[test]
+    fn test_id_serde_round_trip() {
+        let id = TestId::parse("01JF3QA1B2C3D4E5F6G7H8J9KM").unwrap();
+        let j = serde_json::to_string(&id).unwrap();
+        assert_eq!(j, "\"01JF3QA1B2C3D4E5F6G7H8J9KM\"");
+        assert_eq!(serde_json::from_str::<TestId>(&j).unwrap(), id);
+        assert!(serde_json::from_str::<TestId>("\"nope\"").is_err());
+    }
 }
