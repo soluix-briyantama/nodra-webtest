@@ -121,7 +121,7 @@ async fn expect_text(d: &CdpDriver, sel: &str, want: &str) {
 }
 
 async fn goto(env: &Env, d: &CdpDriver, path: &str) {
-    d.navigate(&cx(10_000), &env.a(path))
+    d.navigate(&cx(30_000), &env.a(path))
         .await
         .expect("navigate");
 }

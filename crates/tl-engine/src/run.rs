@@ -245,6 +245,7 @@ impl Engine {
                 });
             }
             self.console_mark = self.ports.driver.diagnostics_mark();
+            // ponytail: retry reuses the browser session, E04 gives a fresh profile per attempt
             let r = self
                 .run_steps(&test, &params, None, indices.to_vec(), &mut stack)
                 .await;

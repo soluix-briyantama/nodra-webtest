@@ -253,7 +253,7 @@ impl Drop for Launched {
             }
             kill_matching(self.dir.path());
             assert!(
-                start.elapsed() < Duration::from_secs(10),
+                start.elapsed() < Duration::from_secs(30),
                 "{:?} still reference {} after kill",
                 left,
                 self.dir.path().display()

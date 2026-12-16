@@ -467,27 +467,45 @@ impl Inner {
         if lock(&self.worlds).contains_key(&key) {
             return Ok(());
         }
-        let r = self
-            .raw(
-                b,
-                Some(session),
-                "Page.createIsolatedWorld",
-                json!({"frameId": frame, "worldName": WORLD}),
-            )
-            .await?;
-        let id = r
-            .get("executionContextId")
-            .and_then(Value::as_i64)
-            .ok_or_else(|| CdpError::Protocol("no executionContextId".into()))?;
-        self.raw(
-            b,
-            Some(session),
-            "Runtime.evaluate",
-            json!({"expression": self.source, "contextId": id, "returnByValue": true}),
-        )
-        .await?;
-        lock(&self.worlds).insert(key, id);
-        Ok(())
+        // The frame may commit its first real document between createIsolatedWorld and the inject
+        // (an auto-attached iframe is resumed straight into a navigation): the world then dies with
+        // "Cannot find context", so create it again on the new document.
+        let mut last = CdpError::Timeout;
+        for _ in 0..3 {
+            let r = self
+                .raw(
+                    b,
+                    Some(session),
+                    "Page.createIsolatedWorld",
+                    json!({"frameId": frame, "worldName": WORLD}),
+                )
+                .await?;
+            let id = r
+                .get("executionContextId")
+                .and_then(Value::as_i64)
+                .ok_or_else(|| CdpError::Protocol("no executionContextId".into()))?;
+            match self
+                .raw(
+                    b,
+                    Some(session),
+                    "Runtime.evaluate",
+                    json!({"expression": self.source, "contextId": id, "returnByValue": true}),
+                )
+                .await
+            {
+                Ok(_) => {
+                    lock(&self.worlds).insert(key, id);
+                    return Ok(());
+                }
+                Err(CdpError::Remote { message, code })
+                    if message.contains("Cannot find context") =>
+                {
+                    last = CdpError::Remote { message, code };
+                }
+                Err(e) => return Err(e),
+            }
+        }
+        Err(last)
     }
 
     /// Enables the domains, installs the agent and (for auto-attached targets) resumes.
@@ -533,22 +551,36 @@ impl Inner {
     /// Calls `globalThis.__tl.<func>(...args)` in the agent world of the current frame.
     async fn agent(&self, b: &Budget, func: &str, args: Vec<Value>) -> Result<Value, DriverError> {
         let (session, frame) = self.current_frame()?;
-        let ctx = self.world(b, &session, &frame).await?;
         let arguments: Vec<Value> = args.into_iter().map(|v| json!({"value": v})).collect();
-        let r = self
-            .send(
-                b,
-                Some(&session),
-                "Runtime.callFunctionOn",
-                json!({
-                    "functionDeclaration": format!("function(...a){{return globalThis.__tl.{func}(...a);}}"),
-                    "executionContextId": ctx,
-                    "arguments": arguments,
-                    "awaitPromise": true,
-                    "returnByValue": true,
-                }),
-            )
-            .await?;
+        let mut stale_retry = true;
+        let r = loop {
+            let ctx = self.world(b, &session, &frame).await?;
+            let r = self
+                .raw(
+                    b,
+                    Some(&session),
+                    "Runtime.callFunctionOn",
+                    json!({
+                        "functionDeclaration": format!("function(...a){{return globalThis.__tl.{func}(...a);}}"),
+                        "executionContextId": ctx,
+                        "arguments": arguments,
+                        "awaitPromise": true,
+                        "returnByValue": true,
+                    }),
+                )
+                .await;
+            match r {
+                // A navigation replaced the document but the destroyed-context event has not been
+                // processed yet: drop the cached world and wait for the new one (once).
+                Err(CdpError::Remote { ref message, .. })
+                    if stale_retry && message.contains("Cannot find context") =>
+                {
+                    stale_retry = false;
+                    lock(&self.worlds).retain(|_, v| *v != ctx);
+                }
+                other => break other.map_err(map_cdp)?,
+            }
+        };
         if r.get("exceptionDetails").is_some() {
             return Err(DriverError::Protocol(exception_text(&r)));
         }
