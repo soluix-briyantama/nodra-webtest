@@ -16,4 +16,6 @@ pub const COMMANDS: &[&str] = &[
     "test_validate",
     "test_reload",
     "test_keep_edits",
+    "run_start",
+    "run_control",
 ];

@@ -1,0 +1,396 @@
+//! L3 support: real headless Chrome/Edge, two-origin fixture server, process-tree guard.
+//! ponytail: duplicates what E04 will own; delete when E04-S02 lands.
+#![allow(dead_code)]
+
+use std::collections::HashMap;
+use std::future::Future;
+use std::io::{Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use tl_driver::cdp::{CdpConfig, CdpDriver};
+use tl_driver::port::{CallCtx, ElementRef};
+use tokio_util::sync::CancellationToken;
+
+// ---------- browsers ----------
+
+#[derive(Debug, Clone)]
+pub struct BrowserExe {
+    pub name: String,
+    pub path: PathBuf,
+}
+
+pub fn browsers() -> Vec<BrowserExe> {
+    if let Ok(p) = std::env::var("TESTLITE_TEST_BROWSER") {
+        let path = PathBuf::from(p);
+        let name = path
+            .file_stem()
+            .map_or_else(|| "custom".into(), |s| s.to_string_lossy().into_owned());
+        return vec![BrowserExe { name, path }];
+    }
+    let candidates = [
+        ("chrome", "C:/Program Files/Google/Chrome/Application/chrome.exe"),
+        ("chrome", "C:/Program Files (x86)/Google/Chrome/Application/chrome.exe"),
+        ("edge", "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"),
+        ("edge", "C:/Program Files/Microsoft/Edge/Application/msedge.exe"),
+        ("chrome", "/usr/bin/google-chrome"),
+        ("chrome", "/usr/bin/chromium"),
+        ("edge", "/usr/bin/microsoft-edge"),
+    ];
+    let mut out: Vec<BrowserExe> = Vec::new();
+    for (name, p) in candidates {
+        if Path::new(p).is_file() && !out.iter().any(|b| b.name == name) {
+            out.push(BrowserExe { name: name.into(), path: p.into() });
+        }
+    }
+    out
+}
+
+/// A launched headless browser; dropping it kills the whole process tree.
+pub struct Launched {
+    pub name: String,
+    pub endpoint: String,
+    pub port: u16,
+    child: Mutex<Option<Child>>,
+    pid: u32,
+    dir: tempfile::TempDir,
+}
+
+impl Launched {
+    pub fn launch(exe: &BrowserExe) -> Self {
+        let dir = tempfile::tempdir().expect("temp profile dir");
+        let child = Command::new(&exe.path)
+            .args([
+                "--remote-debugging-port=0",
+                "--headless=new",
+                "--no-first-run",
+                "--no-default-browser-check",
+            ])
+            .arg(format!("--user-data-dir={}", dir.path().display()))
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap_or_else(|e| panic!("cannot start {}: {e}", exe.path.display()));
+        let pid = child.id();
+        let mut this = Self {
+            name: exe.name.clone(),
+            endpoint: String::new(),
+            port: 0,
+            child: Mutex::new(Some(child)),
+            pid,
+            dir,
+        };
+        let file = this.dir.path().join("DevToolsActivePort");
+        let start = Instant::now();
+        let port = loop {
+            if let Ok(s) = std::fs::read_to_string(&file) {
+                if let Some(p) = s.lines().next().and_then(|l| l.trim().parse::<u16>().ok()) {
+                    break p;
+                }
+            }
+            assert!(
+                start.elapsed() < Duration::from_secs(30),
+                "{}: DevToolsActivePort did not appear within 30 s",
+                exe.name
+            );
+            // Polling the file the browser writes once it listens; no event to wait on.
+            std::thread::sleep(Duration::from_millis(5));
+        };
+        this.port = port;
+        this.endpoint = format!("http://127.0.0.1:{port}");
+        this
+    }
+
+    pub fn profile_dir(&self) -> &Path {
+        self.dir.path()
+    }
+
+    /// Kills the whole tree now (idempotent).
+    pub fn kill(&self) {
+        let taken = self.child.lock().unwrap().take();
+        if let Some(mut child) = taken {
+            kill_tree(self.pid, &mut child);
+            let _ = child.wait();
+        }
+    }
+
+    /// `/json/list` page targets as `(id, url)`.
+    pub fn page_targets(&self) -> Vec<(String, String)> {
+        let body = http_request("PUT", &format!("127.0.0.1:{}", self.port), "/json/list").1;
+        let v: serde_json::Value = serde_json::from_str(&body).unwrap_or_default();
+        v.as_array()
+            .map(|a| {
+                a.iter()
+                    .filter(|t| t["type"] == "page")
+                    .map(|t| {
+                        (
+                            t["id"].as_str().unwrap_or_default().to_owned(),
+                            t["url"].as_str().unwrap_or_default().to_owned(),
+                        )
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    /// Opens a tab the driver does not own.
+    pub fn open_foreign_tab(&self) {
+        let (status, body) = http_request(
+            "PUT",
+            &format!("127.0.0.1:{}", self.port),
+            "/json/new?about:blank",
+        );
+        assert!(status == 200, "json/new failed: {status} {body}");
+    }
+
+    pub fn alive(&self) -> bool {
+        http_request("GET", &format!("127.0.0.1:{}", self.port), "/json/version").0 == 200
+    }
+}
+
+fn kill_tree(pid: u32, child: &mut Child) {
+    if cfg!(windows) {
+        let _ = Command::new("taskkill")
+            .args(["/T", "/F", "/PID", &pid.to_string()])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    }
+    let _ = child.kill();
+}
+
+fn processes_with(dir: &Path) -> usize {
+    let needle = dir.display().to_string();
+    if cfg!(windows) {
+        let script = format!(
+            "(Get-CimInstance Win32_Process | Where-Object {{ $_.ProcessId -ne $PID -and $_.CommandLine -like '*{}*' }} | Measure-Object).Count",
+            needle.replace('\'', "''")
+        );
+        let out = Command::new("powershell")
+            .args(["-NoProfile", "-Command", &script])
+            .output()
+            .expect("powershell");
+        String::from_utf8_lossy(&out.stdout).trim().parse().unwrap_or(0)
+    } else {
+        let out = Command::new("pgrep").args(["-f", &needle]).output().expect("pgrep");
+        String::from_utf8_lossy(&out.stdout).lines().count()
+    }
+}
+
+impl Drop for Launched {
+    fn drop(&mut self) {
+        self.kill();
+        if std::thread::panicking() {
+            return;
+        }
+        let start = Instant::now();
+        loop {
+            let left = processes_with(self.dir.path());
+            if left == 0 {
+                return;
+            }
+            assert!(
+                start.elapsed() < Duration::from_secs(10),
+                "{} process(es) still reference {} after kill",
+                left,
+                self.dir.path().display()
+            );
+        }
+    }
+}
+
+// ---------- tiny HTTP client ----------
+
+/// Blocking raw HTTP/1.1 request; returns `(status, body)` (`(0, "")` on failure).
+pub fn http_request(method: &str, host: &str, path: &str) -> (u16, String) {
+    let Ok(mut s) = TcpStream::connect(host) else {
+        return (0, String::new());
+    };
+    let _ = s.set_read_timeout(Some(Duration::from_secs(10)));
+    let req = format!("{method} {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n");
+    if s.write_all(req.as_bytes()).is_err() {
+        return (0, String::new());
+    }
+    let mut raw = Vec::new();
+    let _ = s.read_to_end(&mut raw);
+    let text = String::from_utf8_lossy(&raw).into_owned();
+    let status = text
+        .split_whitespace()
+        .nth(1)
+        .and_then(|c| c.parse().ok())
+        .unwrap_or(0);
+    let body = text.split_once("\r\n\r\n").map(|x| x.1.to_owned()).unwrap_or_default();
+    (status, body)
+}
+
+// ---------- two-origin fixture site ----------
+
+/// Serves `pages` (path -> html) on `127.0.0.1:<a>` and `localhost:<b>` (two origins).
+/// `{A}` and `{B}` in a page are replaced by the origin base URLs. `/slow` answers after 600 ms
+/// with `ok`; any other unknown path is a 404. Every request is logged as `"<a|b> <path>"`.
+pub struct Site {
+    pub a: String,
+    pub b: String,
+    pub log: Arc<Mutex<Vec<String>>>,
+}
+
+impl Site {
+    pub fn start(pages: &[(&str, &str)]) -> Self {
+        let la = TcpListener::bind("127.0.0.1:0").expect("bind a");
+        let lb = TcpListener::bind("127.0.0.1:0").expect("bind b");
+        let a = format!("http://127.0.0.1:{}", la.local_addr().unwrap().port());
+        let b = format!("http://localhost:{}", lb.local_addr().unwrap().port());
+        let map: HashMap<String, String> = pages
+            .iter()
+            .map(|(p, body)| {
+                ((*p).to_owned(), body.replace("{A}", &a).replace("{B}", &b))
+            })
+            .collect();
+        let map = Arc::new(map);
+        let log = Arc::new(Mutex::new(Vec::new()));
+        for (tag, l) in [("a", la), ("b", lb)] {
+            let (map, log) = (map.clone(), log.clone());
+            std::thread::spawn(move || {
+                for conn in l.incoming().flatten() {
+                    let (map, log) = (map.clone(), log.clone());
+                    std::thread::spawn(move || serve(conn, tag, &map, &log));
+                }
+            });
+        }
+        Self { a, b, log }
+    }
+
+    pub fn requests(&self) -> Vec<String> {
+        self.log.lock().unwrap().clone()
+    }
+}
+
+fn serve(mut conn: TcpStream, tag: &str, map: &HashMap<String, String>, log: &Mutex<Vec<String>>) {
+    let mut buf = [0u8; 8192];
+    let mut head = Vec::new();
+    while !head.windows(4).any(|w| w == b"\r\n\r\n") {
+        match conn.read(&mut buf) {
+            Ok(0) | Err(_) => return,
+            Ok(n) => head.extend_from_slice(&buf[..n]),
+        }
+    }
+    let head = String::from_utf8_lossy(&head);
+    let path = head
+        .lines()
+        .next()
+        .and_then(|l| l.split_whitespace().nth(1))
+        .unwrap_or("/")
+        .split('?')
+        .next()
+        .unwrap_or("/")
+        .to_owned();
+    log.lock().unwrap().push(format!("{tag} {path}"));
+    let (status, ctype, body) = if path == "/slow" {
+        // Deliberately slow endpoint: the network-idle test needs a request in flight for a while.
+        std::thread::sleep(Duration::from_millis(600));
+        ("200 OK", "text/plain", "ok".to_owned())
+    } else if let Some(b) = map.get(&path) {
+        let ct = if path.ends_with(".js") { "text/javascript" } else { "text/html; charset=utf-8" };
+        ("200 OK", ct, b.clone())
+    } else {
+        ("404 Not Found", "text/plain", "missing".to_owned())
+    };
+    let resp = format!(
+        "HTTP/1.1 {status}\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    );
+    let _ = conn.write_all(resp.as_bytes());
+}
+
+// ---------- harness ----------
+
+#[derive(Clone)]
+pub struct Env {
+    pub browser: Arc<Launched>,
+    pub site: Arc<Site>,
+}
+
+impl Env {
+    pub fn a(&self, path: &str) -> String {
+        format!("{}{path}", self.site.a)
+    }
+    pub fn b(&self, path: &str) -> String {
+        format!("{}{path}", self.site.b)
+    }
+    pub async fn driver(&self) -> CdpDriver {
+        CdpDriver::connect(CdpConfig {
+            endpoint: self.browser.endpoint.clone(),
+            test_id_attribute: "data-testid".into(),
+        })
+        .await
+        .unwrap_or_else(|e| panic!("{}: connect failed: {e}", self.browser.name))
+    }
+}
+
+/// Runs `f` once per browser found. No browser: fails, unless `TESTLITE_SKIP_L3=1`.
+pub fn each_browser<F, Fut>(pages: &[(&str, &str)], f: F)
+where
+    F: Fn(Env) -> Fut,
+    Fut: Future<Output = ()>,
+{
+    let found = browsers();
+    if found.is_empty() {
+        if std::env::var("TESTLITE_SKIP_L3").as_deref() == Ok("1") {
+            return;
+        }
+        panic!("no Chrome or Edge found (set TESTLITE_TEST_BROWSER or TESTLITE_SKIP_L3=1)");
+    }
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()
+        .expect("runtime");
+    for exe in found {
+        let browser = Arc::new(Launched::launch(&exe));
+        let env = Env { browser: browser.clone(), site: Arc::new(Site::start(pages)) };
+        let res = rt.block_on(tokio::time::timeout(Duration::from_secs(120), f(env)));
+        drop(browser);
+        assert!(res.is_ok(), "{}: test timed out after 120 s", exe.name);
+    }
+}
+
+// ---------- helpers ----------
+
+pub fn cx(ms: u64) -> CallCtx {
+    CallCtx { deadline: Duration::from_millis(ms), cancel: CancellationToken::new() }
+}
+
+pub fn loc(v: serde_json::Value) -> tl_core::testcase::Locator {
+    serde_json::from_value(v).expect("locator json")
+}
+
+pub fn css(sel: &str) -> tl_core::testcase::Locator {
+    loc(serde_json::json!({"kind": "css", "value": sel}))
+}
+
+/// Polls `f` every 25 ms until it returns `Some` or 15 s pass.
+pub async fn eventually<T, F, Fut>(what: &str, mut f: F) -> T
+where
+    F: FnMut() -> Fut,
+    Fut: Future<Output = Option<T>>,
+{
+    let start = Instant::now();
+    loop {
+        if let Some(v) = f().await {
+            return v;
+        }
+        assert!(start.elapsed() < Duration::from_secs(15), "timed out waiting for {what}");
+        tokio::time::sleep(Duration::from_millis(25)).await; // poll interval of the condition wait
+    }
+}
+
+pub async fn one(d: &CdpDriver, l: &tl_core::testcase::Locator) -> ElementRef {
+    use tl_driver::port::BrowserDriver;
+    let m = d.query(&cx(5000), l).await.expect("query");
+    assert_eq!(m.count, 1, "locator {l:?} matched {} elements", m.count);
+    m.element.expect("element ref")
+}

@@ -19,6 +19,8 @@
     "allow-test-save",
     "allow-test-validate",
     "allow-test-reload",
-    "allow-test-keep-edits"
+    "allow-test-keep-edits",
+    "allow-run-start",
+    "allow-run-control"
   ]
 }

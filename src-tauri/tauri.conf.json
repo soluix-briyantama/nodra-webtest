@@ -11,7 +11,7 @@
     "windows": [
       { "label": "main", "title": "Testlite", "width": 1280, "height": 800, "minWidth": 960, "minHeight": 600 }
     ],
-    "security": { "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'" }
+    "security": { "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:" }
   },
   "bundle": {
     "active": true,

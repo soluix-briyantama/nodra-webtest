@@ -4,9 +4,11 @@ import { afterEach, expect, test, vi } from 'vitest';
 vi.mock('../ipc', async () => {
   const h = await import('../state/ui-test-helpers');
   const m = h.ipcMock();
-  return Object.fromEntries(Object.entries(m).map(([k, v]) => [k, typeof v === 'function' && k !== 'normalize' ? vi.fn(v) : v]));
+  const all = { ...m, runStart: () => Promise.resolve({ runId: 'r1' }), runControl: () => Promise.resolve() };
+  return Object.fromEntries(Object.entries(all).map(([k, v]) => [k, typeof v === 'function' && k !== 'normalize' ? vi.fn(v) : v]));
 });
 import * as ipc from '../ipc';
+import { run } from '../state/run.svelte';
 import { tests } from '../state/tests.svelte';
 import { mockDoc } from '../state/ui-test-helpers';
 import TestEditor from './TestEditor.svelte';
@@ -17,6 +19,7 @@ let app: ReturnType<typeof mount>;
 afterEach(() => {
   void unmount(app);
   tests.reset();
+  run.reset();
   vi.clearAllMocks();
 });
 const show = (over = {}) => {
@@ -107,4 +110,72 @@ test('Ctrl+S inside a cell editor does not save', async () => {
   input.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true, cancelable: true }));
   await tick();
   expect(ipc.saveTest).not.toHaveBeenCalled();
+});
+
+const two = [
+  { id: 's1', action: 'click', target: 'x', value: '', options: '', enabled: true },
+  { id: 's2', action: 'click', target: 'y', value: '', options: '', enabled: true },
+];
+const key = (k: string, o: KeyboardEventInit = {}) => window.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...o }));
+
+test('Run, Run from here, Run selected step send selections', async () => {
+  show({ steps: two });
+  expect(document.querySelector('[role=toolbar][aria-label=Run]')?.textContent).toContain('Run: Idle');
+  expect(btn('Run from here')?.disabled).toBe(true);
+  btn('Run')?.click();
+  await tick();
+  expect(ipc.runStart).toHaveBeenLastCalledWith('a', { kind: 'all' }, expect.any(Function));
+  run.reset();
+  tests.selectedId = 's2';
+  flushSync();
+  btn('Run from here')?.click();
+  await tick();
+  expect(ipc.runStart).toHaveBeenLastCalledWith('a', { kind: 'from', stepId: 's2' }, expect.any(Function));
+  run.reset();
+  btn('Run selected step')?.click();
+  await tick();
+  expect(ipc.runStart).toHaveBeenLastCalledWith('a', { kind: 'steps', stepIds: ['s2'] }, expect.any(Function));
+});
+
+test('F5, Shift+F5, F10 map to run controls; edit buttons locked while running', async () => {
+  show({ steps: two });
+  key('F5');
+  await tick();
+  expect(ipc.runStart).toHaveBeenCalledTimes(1);
+  run.phase = 'running';
+  flushSync();
+  expect(btn('Add step')?.disabled).toBe(true);
+  expect(btn('Run')?.disabled).toBe(true);
+  run.runId = 'r1';
+  key('F5', { ctrlKey: true, shiftKey: true });
+  await tick();
+  expect(ipc.runControl).toHaveBeenCalledWith('r1', 'pause');
+  run.phase = 'paused';
+  flushSync();
+  key('F10');
+  key('F5');
+  key('F5', { shiftKey: true });
+  await tick();
+  expect(vi.mocked(ipc.runControl).mock.calls.map((c) => c[1])).toEqual(['pause', 'stepOver', 'resume', 'stop']);
+});
+
+test('keys ignored inside a cell editor', async () => {
+  show({ steps: two });
+  const td = document.querySelector<HTMLElement>('td[data-row="0"][data-col="3"]')!;
+  td.focus();
+  td.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  flushSync();
+  document.querySelector('input.cell-edit')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'F5', bubbles: true, cancelable: true }));
+  await tick();
+  expect(ipc.runStart).not.toHaveBeenCalled();
+});
+
+test('BROWSER_UNAVAILABLE alert text', async () => {
+  vi.mocked(ipc.runStart).mockRejectedValue({ code: 'BROWSER_UNAVAILABLE', message: 'x', details: null });
+  show({ steps: two });
+  btn('Run')?.click();
+  await tick();
+  expect(document.querySelector('[role=alert]')?.textContent).toBe(
+    'Run failed: no browser endpoint is configured (BROWSER_UNAVAILABLE). Start Chrome or Edge with --remote-debugging-port=9222, set TESTLITE_CDP_ENDPOINT to http://127.0.0.1:9222, then run again.',
+  );
 });

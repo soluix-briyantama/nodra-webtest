@@ -14,6 +14,7 @@ import type { RunControl } from './generated/RunControl';
 import type { RunError } from './generated/RunError';
 import type { RunEvent } from './generated/RunEvent';
 import type { RunSelection } from './generated/RunSelection';
+import type { RunStartedDto } from './generated/RunStartedDto';
 import type { RunStatus } from './generated/RunStatus';
 import type { StepResult } from './generated/StepResult';
 import type { StepStatus } from './generated/StepStatus';
@@ -40,6 +41,7 @@ export type {
   RunError,
   RunEvent,
   RunSelection,
+  RunStartedDto,
   RunStatus,
   StepResult,
   StepStatus,
@@ -85,8 +87,6 @@ export const keepTestEdits = (path: string) => call<void>('test_keep_edits', { p
 export const onWorkspaceChanged = (cb: (c: WorkspaceChangedDto) => void): Promise<() => void> =>
   listen<WorkspaceChangedDto>('workspace-changed', (e) => cb(e.payload));
 
-// TODO(orchestrator): swap for the generated RunStartedDto once the backend DTO is exported.
-export type RunStartedDto = { runId: string };
 export const runStart = (path: string, selection: RunSelection, onEvent: (e: RunEvent) => void) => {
   const channel = new Channel<RunEvent>();
   channel.onmessage = onEvent;
