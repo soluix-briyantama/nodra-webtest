@@ -1,6 +1,8 @@
 //! Live validation of a test (missing targets, unknown variables, `runTest` callees)
 //! and call-cycle detection. Pure: the store fills the context.
+use crate::options::{AssertCheck, WaitKind};
 use crate::testcase::{ActionKind, Step, Test};
+use crate::vars::placeholders;
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -12,6 +14,8 @@ pub enum IssueCode {
     UnknownVariable,
     UnknownTest,
     UnknownArgument,
+    FixedWait,
+    InvalidOption,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -51,21 +55,6 @@ fn leaves<'a>(v: &'a serde_json::Value, out: &mut Vec<&'a str>) {
     }
 }
 
-/// Placeholder names in `s`, in order. An unclosed `{{` is literal.
-fn placeholders<'a>(s: &'a str, out: &mut Vec<&'a str>) {
-    let mut rest = s;
-    while let Some(i) = rest.find("{{") {
-        let after = &rest[i + 2..];
-        match after.find("}}") {
-            Some(j) => {
-                out.push(after[..j].trim());
-                rest = &after[j + 2..];
-            }
-            None => return,
-        }
-    }
-}
-
 fn step_names(step: &Step) -> Vec<String> {
     let mut texts: Vec<String> = Vec::new();
     if let Some(v) = &step.value {
@@ -92,9 +81,7 @@ fn step_names(step: &Step) -> Vec<String> {
     }
     let mut names: Vec<String> = Vec::new();
     for t in &texts {
-        let mut p = Vec::new();
-        placeholders(t, &mut p);
-        for n in p {
+        for n in placeholders(t) {
             if !names.iter().any(|x| x == n) {
                 names.push(n.to_owned());
             }
@@ -111,11 +98,46 @@ fn issue(step: &Step, code: IssueCode, message: String) -> ValidationIssue {
     }
 }
 
+fn option_issues(step: &Step, issues: &mut Vec<ValidationIssue>) {
+    match step.action {
+        ActionKind::Assert
+            if step
+                .option_str("check")
+                .and_then(AssertCheck::from_name)
+                .is_none() =>
+        {
+            let names: Vec<_> = AssertCheck::ALL.iter().map(|c| c.name()).collect();
+            issues.push(issue(
+                step,
+                IssueCode::InvalidOption,
+                format!("Assert needs options.check, one of: {}", names.join(", ")),
+            ));
+        }
+        ActionKind::WaitFor => match step.option_str("kind").and_then(WaitKind::from_name) {
+            None => {
+                let names: Vec<_> = WaitKind::ALL.iter().map(|c| c.name()).collect();
+                issues.push(issue(
+                    step,
+                    IssueCode::InvalidOption,
+                    format!("Wait for needs options.kind, one of: {}", names.join(", ")),
+                ));
+            }
+            Some(WaitKind::Time) => issues.push(issue(
+                step,
+                IssueCode::FixedWait,
+                "Fixed wait. Prefer waiting for an element or URL".into(),
+            )),
+            Some(_) => {}
+        },
+        _ => {}
+    }
+}
+
 pub fn validate_test(test: &Test, ctx: &ValidationContext) -> Vec<ValidationIssue> {
     let mut known: BTreeSet<String> = test.params.iter().map(|p| p.name.clone()).collect();
     let mut issues = Vec::new();
     for step in test.steps.iter().filter(|s| s.enabled) {
-        if step.action.requires_target() {
+        if step.needs_target() {
             let ok = step.target.as_ref().is_some_and(|t| {
                 t.element.is_some() || t.locators.as_ref().is_some_and(|l| !l.is_empty())
             });
@@ -138,6 +160,7 @@ pub fn validate_test(test: &Test, ctx: &ValidationContext) -> Vec<ValidationIssu
                 }
             }
         }
+        option_issues(step, &mut issues);
         if step.action == ActionKind::RunTest {
             let v = step.value.as_deref().unwrap_or("").trim();
             if v.is_empty() {
@@ -309,7 +332,15 @@ mod tests {
                 ActionKind::Navigate,
                 Some("{{$uuid}} {{ p }} {{later}}"),
             ),
-            step("s2", ActionKind::StoreValue, Some("later")),
+            {
+                let mut s = step("s2", ActionKind::StoreValue, Some("later"));
+                s.target = Some(Target {
+                    element: Some("e".into()),
+                    locators: None,
+                    extra: Extra::new(),
+                });
+                s
+            },
             step("s3", ActionKind::Navigate, Some("{{later}} {{ws}}")),
             step("s4", ActionKind::Navigate, Some("{{unclosed")),
         ]);
@@ -471,5 +502,45 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn option_rules_and_order() {
+        let mut a = step("s1", ActionKind::Assert, None);
+        let i = validate_test(&test(vec![a.clone()]), &vars(&[]));
+        assert_eq!(codes(&i), [IssueCode::InvalidOption]);
+        assert_eq!(i[0].message, "Assert needs options.check, one of: exists, notExists, visible, hidden, enabled, disabled, textEquals, textContains, valueEquals, attributeEquals, checked, count, urlEquals, urlMatches, titleEquals, titleContains, noConsoleErrors");
+        a.options = opts(r#"{"check":"urlEquals"}"#);
+        assert!(validate_test(&test(vec![a.clone()]), &vars(&[])).is_empty());
+        a.options = opts(r#"{"check":"textEquals"}"#);
+        assert_eq!(
+            codes(&validate_test(&test(vec![a]), &vars(&[]))),
+            [IssueCode::MissingTarget]
+        );
+
+        let mut w = step("s2", ActionKind::WaitFor, Some("{{x}}"));
+        let i = validate_test(&test(vec![w.clone()]), &vars(&[]));
+        assert_eq!(
+            codes(&i),
+            [IssueCode::UnknownVariable, IssueCode::InvalidOption]
+        );
+        assert_eq!(
+            i[1].message,
+            "Wait for needs options.kind, one of: element, url, networkIdle, time"
+        );
+        w.options = opts(r#"{"kind":"time"}"#);
+        w.value = Some("500".into());
+        let i = validate_test(&test(vec![w.clone()]), &vars(&[]));
+        assert_eq!(codes(&i), [IssueCode::FixedWait]);
+        assert_eq!(
+            i[0].message,
+            "Fixed wait. Prefer waiting for an element or URL"
+        );
+        w.options = opts(r#"{"kind":"element"}"#);
+        w.value = None;
+        assert_eq!(
+            codes(&validate_test(&test(vec![w]), &vars(&[]))),
+            [IssueCode::MissingTarget]
+        );
     }
 }
