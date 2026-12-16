@@ -1,2 +1,163 @@
 //! The `BrowserDriver` port (CA-§3.1). One action per call, no polling, every call returns at
 //! `cx.deadline` or on `cx.cancel`.
+
+use std::time::Duration;
+
+use async_trait::async_trait;
+use tl_core::run::{ConsoleEntry, NetworkFailure};
+use tl_core::testcase::Locator;
+use tokio_util::sync::CancellationToken;
+
+pub use tl_core::run::DriverError;
+
+/// Deadline and cancellation of one driver call.
+#[derive(Debug, Clone)]
+pub struct CallCtx {
+    pub deadline: Duration,
+    pub cancel: CancellationToken,
+}
+
+/// Opaque id kept by the page agent; invalid after navigation (`Detached`).
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct ElementRef(pub String);
+
+/// Result of a locator query; `element` is the first match.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Match {
+    pub count: usize,
+    pub element: Option<ElementRef>,
+}
+
+/// Attached and stable are always required.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Actionability {
+    pub visible: bool,
+    pub enabled: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClickKind {
+    Single,
+    Double,
+    Right,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ElementInfo {
+    pub visible: bool,
+    pub enabled: bool,
+    pub checked: Option<bool>,
+    pub text: String,
+    pub value: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FrameTarget {
+    Top,
+    Parent,
+    Element(ElementRef),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TabTarget {
+    Latest,
+    Index(usize),
+    UrlContains(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct KeyPress {
+    pub key: String,
+    pub control: bool,
+    pub shift: bool,
+    pub alt: bool,
+    pub meta: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Capabilities {
+    pub console_capture: bool,
+    pub network_capture: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Diagnostics {
+    pub console_errors: Vec<ConsoleEntry>,
+    pub network_failures: Vec<NetworkFailure>,
+}
+
+#[async_trait]
+pub trait BrowserDriver: Send + Sync {
+    fn capabilities(&self) -> Capabilities;
+    /// Sync, cheap: current length of the adapter's event buffer.
+    fn diagnostics_mark(&self) -> u64;
+    async fn diagnostics_since(&self, cx: &CallCtx, mark: u64) -> Result<Diagnostics, DriverError>;
+    /// Returns after the load event.
+    async fn navigate(&self, cx: &CallCtx, url: &str) -> Result<(), DriverError>;
+    async fn current_url(&self, cx: &CallCtx) -> Result<String, DriverError>;
+    async fn title(&self, cx: &CallCtx) -> Result<String, DriverError>;
+    async fn query(&self, cx: &CallCtx, locator: &Locator) -> Result<Match, DriverError>;
+    /// One in-page awaited call; `Err(NotActionable(reason))` at `cx.deadline`.
+    async fn wait_actionable(
+        &self,
+        cx: &CallCtx,
+        el: &ElementRef,
+        need: Actionability,
+    ) -> Result<(), DriverError>;
+    /// Scroll into view, content-quad centre, hit-test (`Err(Obscured)`), dispatch.
+    async fn click(
+        &self,
+        cx: &CallCtx,
+        el: &ElementRef,
+        kind: ClickKind,
+    ) -> Result<(), DriverError>;
+    async fn hover(&self, cx: &CallCtx, el: &ElementRef) -> Result<(), DriverError>;
+    /// Focus, insert text; never clears.
+    async fn type_text(&self, cx: &CallCtx, el: &ElementRef, text: &str)
+        -> Result<(), DriverError>;
+    async fn clear(&self, cx: &CallCtx, el: &ElementRef) -> Result<(), DriverError>;
+    /// To the focused element.
+    async fn press_key(&self, cx: &CallCtx, key: &KeyPress) -> Result<(), DriverError>;
+    async fn select_option(
+        &self,
+        cx: &CallCtx,
+        el: &ElementRef,
+        value_or_label: &str,
+    ) -> Result<(), DriverError>;
+    /// `Err(Unsupported("not checkable"))` for other elements.
+    async fn set_checked(
+        &self,
+        cx: &CallCtx,
+        el: &ElementRef,
+        checked: bool,
+    ) -> Result<(), DriverError>;
+    async fn upload(
+        &self,
+        cx: &CallCtx,
+        el: &ElementRef,
+        paths: &[String],
+    ) -> Result<(), DriverError>;
+    async fn scroll_into_view(&self, cx: &CallCtx, el: &ElementRef) -> Result<(), DriverError>;
+    async fn describe(&self, cx: &CallCtx, el: &ElementRef) -> Result<ElementInfo, DriverError>;
+    async fn attribute(
+        &self,
+        cx: &CallCtx,
+        el: &ElementRef,
+        name: &str,
+    ) -> Result<Option<String>, DriverError>;
+    /// outerHTML, at most 2000 chars.
+    async fn dom_snippet(&self, cx: &CallCtx, el: &ElementRef) -> Result<String, DriverError>;
+    async fn switch_frame(&self, cx: &CallCtx, to: FrameTarget) -> Result<(), DriverError>;
+    async fn switch_tab(&self, cx: &CallCtx, to: TabTarget) -> Result<(), DriverError>;
+    /// Handles the next dialog that opens.
+    async fn arm_dialog(
+        &self,
+        cx: &CallCtx,
+        accept: bool,
+        prompt_text: Option<String>,
+    ) -> Result<(), DriverError>;
+    async fn wait_network_idle(&self, cx: &CallCtx, quiet: Duration) -> Result<(), DriverError>;
+    async fn screenshot_png_base64(&self, cx: &CallCtx) -> Result<String, DriverError>;
+    /// Closes what this driver created; attach mode never closes the browser.
+    async fn close(&self, cx: &CallCtx) -> Result<(), DriverError>;
+}
