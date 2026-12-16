@@ -1,0 +1,38 @@
+schemaVersion: 1
+id: 01JF3Q8Y2K7M5N9R4T6V8W0XZB
+name: Demo
+settings:
+  testIdAttribute: data-qa
+  locatorOrder:
+  - testId
+  - role
+  - text
+  timeoutMs: 15000
+  retention:
+    keepRuns: 20
+  defaultEnvironment: staging
+  defaultProfile: desktop
+variables:
+  apiBase: https://example.test
+  user: demo
+profiles:
+  desktop:
+    browser: chrome
+    headless: false
+    viewport:
+      width: 1280
+      height: 800
+    locale: en-US
+    timezone: UTC
+    permissions:
+      clipboard-read: granted
+      geolocation: denied
+    flags:
+    - --disable-gpu
+    - --lang=en-US
+  mobile:
+    browser: edge
+    headless: true
+    viewport:
+      width: 390
+      height: 844

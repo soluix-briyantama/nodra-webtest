@@ -1,0 +1,22 @@
+schemaVersion: 1
+id: 01JF3Q8Y2K7M5N9R4T6V8W0XZB
+name: Demo
+settings:
+  timeoutMs: 5000
+  futureSetting:
+    nested:
+      "on": true
+      ratio: 1.0
+    code: "007"
+profiles:
+  desktop:
+    browser: chrome
+    geolocation:
+      latitude: 1.5
+      longitude: -2.25
+zzz: 1
+aaa:
+  flag: false
+  items:
+  - 1
+  - two
