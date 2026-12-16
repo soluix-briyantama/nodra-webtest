@@ -40,9 +40,11 @@ fn strip_verbatim(s: &str) -> &str {
 
 fn is_reserved(component: &str) -> bool {
     let stem = component
+        .trim_end_matches(['.', ' '])
         .split('.')
         .next()
         .unwrap_or("")
+        .trim_end_matches(['.', ' '])
         .to_ascii_uppercase();
     matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
         || (stem.len() == 4
@@ -94,6 +96,12 @@ impl WorkspaceRoot {
                 "" | "." => continue,
                 ".." => return Err(bad(rel, "parent traversal")),
                 _ if c.contains(':') => return Err(bad(rel, "colon in component")),
+                _ if c.contains(['<', '>', '"', '|', '?', '*']) => {
+                    return Err(bad(rel, "illegal character in component"))
+                }
+                _ if c.ends_with(['.', ' ']) => {
+                    return Err(bad(rel, "trailing dot or space in component"))
+                }
                 _ if is_reserved(c) => return Err(bad(rel, "reserved device name")),
                 _ => parts.push(c),
             }
@@ -168,6 +176,11 @@ mod tests {
             ("a/b.txt:stream", "colon in component"),
             ("tests/con.yml", "reserved device name"),
             (r"tests\LPT1", "reserved device name"),
+            ("tests/con .yml", "reserved device name"),
+            ("tests/nul.", "trailing dot or space in component"),
+            ("tests/a.yml ", "trailing dot or space in component"),
+            ("tests/a?.yml", "illegal character in component"),
+            ("tests/a*b", "illegal character in component"),
         ];
         for (p, why) in cases {
             assert_eq!(reason(&r, p), why, "{p:?}");
@@ -178,6 +191,7 @@ mod tests {
     fn missing_file_ok_and_backslash_normalized() {
         let (_d, r) = root();
         assert_eq!(r.resolve("tests/a.yml").unwrap().rel(), "tests/a.yml");
+        assert_eq!(r.resolve("tests/ok.yml").unwrap().rel(), "tests/ok.yml");
         assert_eq!(r.resolve(r"tests\a.yml").unwrap().rel(), "tests/a.yml");
     }
 

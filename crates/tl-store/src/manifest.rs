@@ -25,8 +25,8 @@ pub enum ManifestLoad {
     },
 }
 
-fn manifest_path(root: &WorkspaceRoot) -> PathBuf {
-    root.canonical().join(MANIFEST_FILE)
+pub(crate) fn manifest_path(root: &WorkspaceRoot) -> Result<PathBuf, StoreError> {
+    Ok(root.resolve(MANIFEST_FILE)?.abs().to_path_buf())
 }
 
 /// Returns the load result and the hash of the raw file bytes.
@@ -34,7 +34,7 @@ pub fn read_manifest(
     fs: &dyn FileSystem,
     root: &WorkspaceRoot,
 ) -> Result<(ManifestLoad, u64), StoreError> {
-    let path = manifest_path(root);
+    let path = manifest_path(root)?;
     let bytes = match fs.read(&path) {
         Ok(b) => b,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
@@ -75,14 +75,15 @@ pub fn create_layout(
     root: &WorkspaceRoot,
     ws: &Workspace,
 ) -> Result<u64, StoreError> {
-    let path = manifest_path(root);
+    let path = manifest_path(root)?;
+    // ponytail: is_file check then atomic rename can overwrite a manifest created in the window; use a no-replace link/rename (needs a FileSystem port method) if concurrent creates matter
     if fs.is_file(&path) {
         return Err(StoreError::WorkspaceExists {
             path: root.canonical().to_path_buf(),
         });
     }
     for d in LAYOUT_DIRS {
-        let p = root.canonical().join(d);
+        let p = root.resolve(d)?.abs().to_path_buf();
         fs.create_dir_all(&p).map_err(|e| StoreError::io(p, e))?;
     }
     ensure_state_dir(fs, root)?;

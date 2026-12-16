@@ -61,6 +61,7 @@ impl RecentWorkspaces {
             Err(e) => return Err(StoreError::io(&self.file, e)),
         };
         Ok(match serde_json::from_slice::<RecentFile>(&bytes) {
+            // ponytail: a recents file written by a newer build is treated as empty and overwritten on the next record; keep a .bak if downgrades matter
             Ok(f) if f.schema_version == SCHEMA => f.entries,
             _ => Vec::new(),
         })
@@ -101,7 +102,8 @@ impl RecentWorkspaces {
         let before = entries.len();
         entries.retain(|e| self.fs.is_file(&Path::new(&e.path).join(MANIFEST_FILE)));
         if entries.len() != before {
-            self.save(entries.clone())?;
+            // Recents are disposable: a failed prune is retried on the next list.
+            let _ = self.save(entries.clone());
         }
         Ok(entries)
     }
@@ -177,6 +179,48 @@ mod tests {
         std::fs::remove_file(Path::new(&a).join(MANIFEST_FILE)).unwrap();
         assert_eq!(r.list().unwrap().len(), 1);
         assert_eq!(r.load().unwrap().len(), 1);
+    }
+
+    struct NoRename;
+    impl FileSystem for NoRename {
+        fn read(&self, p: &Path) -> std::io::Result<Vec<u8>> {
+            StdFileSystem.read(p)
+        }
+        fn create_new_synced(&self, p: &Path, b: &[u8]) -> std::io::Result<()> {
+            StdFileSystem.create_new_synced(p, b)
+        }
+        fn rename(&self, _: &Path, _: &Path) -> std::io::Result<()> {
+            Err(std::io::Error::other("no rename"))
+        }
+        fn remove_file(&self, p: &Path) -> std::io::Result<()> {
+            StdFileSystem.remove_file(p)
+        }
+        fn create_dir_all(&self, p: &Path) -> std::io::Result<()> {
+            StdFileSystem.create_dir_all(p)
+        }
+        fn read_dir(&self, p: &Path) -> std::io::Result<Vec<tl_core::DirEntryInfo>> {
+            StdFileSystem.read_dir(p)
+        }
+        fn is_file(&self, p: &Path) -> bool {
+            StdFileSystem.is_file(p)
+        }
+        fn is_dir(&self, p: &Path) -> bool {
+            StdFileSystem.is_dir(p)
+        }
+    }
+
+    #[test]
+    fn list_survives_failed_prune() {
+        let t = tempfile::tempdir().unwrap();
+        let (r, clock) = setup(t.path());
+        let (a, b) = (ws(t.path(), 0), ws(t.path(), 1));
+        r.record(&a, "a").unwrap();
+        r.record(&b, "b").unwrap();
+        std::fs::remove_file(Path::new(&a).join(MANIFEST_FILE)).unwrap();
+        let bad = RecentWorkspaces::new(Arc::new(NoRename), clock, &t.path().join("app"));
+        let l = bad.list().unwrap();
+        assert_eq!(l.len(), 1);
+        assert_eq!(l[0].path, b);
     }
 
     #[test]

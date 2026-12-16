@@ -2,6 +2,7 @@ import { beforeEach, expect, test, vi } from 'vitest';
 import type { WorkspaceInfoDto } from '../ipc';
 
 vi.mock('../ipc', () => ({
+  normalize: (e: unknown) => (typeof e === 'object' && e !== null && 'code' in e ? e : { code: 'INTERNAL', message: String(e), details: null }),
   openWorkspace: vi.fn(),
   reloadFile: vi.fn(),
   listRecent: vi.fn().mockResolvedValue([]),
@@ -35,4 +36,11 @@ test('only manifest changes are kept; reload(true) clears', async () => {
   await workspace.reload(true);
   expect(ipc.reloadFile).toHaveBeenCalledWith('testlite.workspace.yml', true);
   expect(workspace.externalChange).toBeNull();
+});
+
+test('non-IPC throw is normalized to INTERNAL', async () => {
+  vi.mocked(ipc.openWorkspace).mockRejectedValue(new Error('boom'));
+  expect(await workspace.open('x')).toBe(false);
+  expect(workspace.error?.code).toBe('INTERNAL');
+  expect(workspace.errorOp).toBe('Open');
 });

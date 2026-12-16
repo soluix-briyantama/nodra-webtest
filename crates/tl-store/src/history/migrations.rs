@@ -1,7 +1,7 @@
 //! Numbered SQL migrations; version lives in `PRAGMA user_version` (database-standards §3).
 use crate::StoreError;
 use rusqlite::{Connection, ErrorCode};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 pub const MIGRATIONS: &[(u32, &str)] = &[(
     1,
@@ -20,6 +20,24 @@ pub(super) fn map_sqlite(e: rusqlite::Error) -> StoreError {
         _ => StoreError::HistoryUnavailable {
             reason: e.to_string(),
         },
+    }
+}
+
+/// Replaces the placeholder path in path-carrying errors with the real database file.
+pub(super) fn with_db_path(e: StoreError, db: &Path) -> StoreError {
+    match e {
+        StoreError::Corrupt { message, .. } => StoreError::Corrupt {
+            path: db.to_path_buf(),
+            message,
+        },
+        StoreError::UnsupportedSchemaVersion {
+            found, supported, ..
+        } => StoreError::UnsupportedSchemaVersion {
+            path: db.to_string_lossy().into_owned(),
+            found,
+            supported,
+        },
+        other => other,
     }
 }
 

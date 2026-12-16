@@ -6,6 +6,7 @@ pub struct SystemClock;
 
 impl Clock for SystemClock {
     fn now_utc_millis(&self) -> i64 {
+        // A pre-epoch system clock reports 0 (timestamps become 1970): acceptable for disposable timestamps.
         SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))

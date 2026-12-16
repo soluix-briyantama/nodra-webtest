@@ -23,6 +23,7 @@ fn main() {
                 current: Arc::new(Mutex::new(None)),
                 recent: Arc::new(RecentWorkspaces::new(fs.clone(), clock.clone(), &dir)),
                 deps: Deps { fs, clock },
+                op_lock: Arc::new(Mutex::new(())),
             });
             Ok(())
         })

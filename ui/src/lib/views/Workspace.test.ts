@@ -3,6 +3,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import type { WorkspaceInfoDto } from '../ipc';
 
 vi.mock('../ipc', () => ({
+  normalize: (e: unknown) => (typeof e === 'object' && e !== null && 'code' in e ? e : { code: 'INTERNAL', message: String(e), details: null }),
   reloadFile: vi.fn().mockResolvedValue(null),
   closeWorkspace: vi.fn(),
   listRecent: vi.fn().mockResolvedValue([]),
@@ -55,4 +56,23 @@ test('conflict reload asks first; Esc cancels; Discard reloads', async () => {
   btn('Discard edits')?.click();
   await tick();
   expect(ipc.reloadFile).toHaveBeenCalledWith('testlite.workspace.yml', true);
+});
+
+test('focus leaves body after discard; busy disables buttons', async () => {
+  show(base);
+  workspace.externalChange = { path: 'testlite.workspace.yml', kind: 'modified', conflict: true };
+  flushSync();
+  btn('Reload')?.click();
+  flushSync();
+  vi.mocked(ipc.reloadFile).mockResolvedValue(base);
+  btn('Discard edits')?.click();
+  await tick();
+  expect(document.activeElement).not.toBe(document.body);
+  workspace.externalChange = { path: 'testlite.workspace.yml', kind: 'modified', conflict: false };
+  workspace.busy = true;
+  flushSync();
+  const bs = [...document.querySelectorAll('button')];
+  expect(bs.length).toBe(3);
+  expect(bs.every((b) => b.disabled)).toBe(true);
+  workspace.busy = false;
 });

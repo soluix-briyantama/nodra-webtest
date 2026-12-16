@@ -12,7 +12,7 @@ export type { ErrorCode, IpcError, RecentEntryDto, WorkspaceChangedDto, Workspac
 const isIpcError = (e: unknown): e is IpcError =>
   typeof e === 'object' && e !== null && 'code' in e && 'message' in e && typeof e.code === 'string' && typeof e.message === 'string';
 
-const normalize = (e: unknown): IpcError =>
+export const normalize = (e: unknown): IpcError =>
   isIpcError(e) ? e : { code: 'INTERNAL', message: e instanceof Error ? e.message : String(e), details: null };
 
 async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {

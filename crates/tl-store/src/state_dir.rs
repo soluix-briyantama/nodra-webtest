@@ -8,10 +8,14 @@ const GITIGNORE: &str = ".gitignore";
 
 /// Creates `.testlite/` and, only if absent, `.testlite/.gitignore` (`*\n`).
 pub fn ensure_state_dir(fs: &dyn FileSystem, root: &WorkspaceRoot) -> Result<PathBuf, StoreError> {
-    let dir = root.canonical().join(STATE_DIR);
+    // `resolve` rejects a `.testlite` link/junction that escapes the root (SEC-59/60).
+    let dir = root.resolve(STATE_DIR)?.abs().to_path_buf();
     fs.create_dir_all(&dir)
         .map_err(|e| StoreError::io(&dir, e))?;
-    let ignore = dir.join(GITIGNORE);
+    let ignore = root
+        .resolve(&format!("{STATE_DIR}/{GITIGNORE}"))?
+        .abs()
+        .to_path_buf();
     if !fs.is_file(&ignore) {
         atomic_write(fs, &ignore, b"*\n")?;
     }

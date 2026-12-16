@@ -12,8 +12,8 @@
     else void workspace.reload(false);
   }
   async function discard() {
-    confirming = false;
     await workspace.reload(true);
+    confirming = false;
   }
 </script>
 
@@ -21,10 +21,10 @@
   <main>
     <header class="row">
       <div>
-        <h1>{info.name}</h1>
+        <h1 tabindex="-1" data-focus-fallback>{info.name}</h1>
         <span class="muted">{info.root}</span>
       </div>
-      <button type="button" class="btn" style="margin-left:auto" onclick={() => workspace.close()}>Close workspace</button>
+      <button type="button" class="btn" style="margin-left:auto" onclick={() => workspace.close()} disabled={workspace.busy}>Close workspace</button>
     </header>
     {#if info.history.kind === 'unavailable'}
       <Banner tone="warning" message={`History unavailable: ${info.history.message} (${info.history.code})`} />
@@ -36,13 +36,14 @@
       <Banner
         tone="warning"
         message="File changed on disk. Reload or keep your edits"
+        disabled={workspace.busy}
         actions={[
           { label: 'Reload', onclick: reload },
           { label: 'Keep my edits', onclick: () => void workspace.keepMine() },
         ]}
       />
     {/if}
-    {#if workspace.error}<p class="error" role="alert">{describeError(workspace.error, 'Workspace')}</p>{/if}
+    {#if workspace.error}<p class="error" role="alert">{describeError(workspace.error, workspace.errorOp)}</p>{/if}
   </main>
   {#if confirming}
     <ConfirmDialog message={`Discard your unsaved edits to ${MANIFEST}?`} confirmLabel="Discard edits" onconfirm={discard} oncancel={() => (confirming = false)} />

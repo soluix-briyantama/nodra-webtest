@@ -35,8 +35,7 @@ pub fn clean_stale_temps(fs: &dyn FileSystem, root: &Path) -> Result<usize, Stor
             if !SKIP_DIRS.contains(&e.name.as_str()) {
                 count += clean_stale_temps(fs, &p)?;
             }
-        } else if e.name.ends_with(TEMP_SUFFIX) {
-            fs.remove_file(&p).map_err(|e| StoreError::io(&p, e))?;
+        } else if is_our_temp(&e.name) && fs.remove_file(&p).is_ok() {
             count += 1;
         }
     }
@@ -55,6 +54,7 @@ mod tests {
     struct FaultFs {
         fail_create_after_write: bool,
         fail_rename: bool,
+        fail_remove: bool,
     }
 
     impl FileSystem for FaultFs {
@@ -75,6 +75,9 @@ mod tests {
             StdFileSystem.rename(a, b)
         }
         fn remove_file(&self, p: &Path) -> io::Result<()> {
+            if self.fail_remove {
+                return Err(io::Error::other("injected remove"));
+            }
             StdFileSystem.remove_file(p)
         }
         fn create_dir_all(&self, p: &Path) -> io::Result<()> {

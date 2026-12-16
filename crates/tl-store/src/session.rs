@@ -7,7 +7,7 @@ use tl_core::{Clock, ErrorCode, FileSystem, Workspace, WorkspaceId, WORKSPACE_SC
 use crate::atomic::{atomic_write, clean_stale_temps};
 use crate::error::StoreError;
 use crate::history::SqliteHistoryStore;
-use crate::manifest::{create_layout, read_manifest, ManifestLoad, MANIFEST_FILE};
+use crate::manifest::{create_layout, manifest_path, read_manifest, ManifestLoad, MANIFEST_FILE};
 use crate::path::WorkspaceRoot;
 use crate::registry::{hash_bytes, FileRegistry};
 use crate::state_dir::ensure_state_dir;
@@ -65,6 +65,7 @@ fn newer_status(found: u32) -> (ReadOnly, HistoryStatus) {
 }
 
 /// Writes happen here (temp cleanup, `.testlite/`, db); never call for a read-only workspace.
+/// Infallible by design: any failure degrades to `HistoryStatus::Unavailable`.
 fn bootstrap_history(
     deps: &Deps,
     root: &WorkspaceRoot,
@@ -134,34 +135,45 @@ impl OpenWorkspace {
             history: None,
             watcher: None,
         };
-        me.apply_load(load)?;
+        me.apply_load(load);
         Ok(me)
     }
 
     /// Sets in-memory state from a manifest load; bootstraps history when the workspace is writable.
-    fn apply_load(&mut self, load: ManifestLoad) -> Result<(), StoreError> {
+    /// New state is computed first and assigned together so `ws`, `read_only` and `history` stay consistent.
+    fn apply_load(&mut self, load: ManifestLoad) {
         match load {
             ManifestLoad::Newer { found, header } => {
                 let (ro, hist) = newer_status(found);
-                self.info.name = header.name.unwrap_or_else(|| self.folder_name());
-                self.info.id = header.id;
+                self.info.name = header
+                    .name
+                    .as_ref()
+                    .and_then(|v| v.as_str())
+                    .map(str::to_owned)
+                    .unwrap_or_else(|| self.folder_name());
+                self.info.id = header
+                    .id
+                    .as_ref()
+                    .and_then(|v| v.as_str())
+                    .and_then(|s| WorkspaceId::parse(s).ok());
                 self.info.read_only = Some(ro);
                 self.info.history = hist;
                 self.ws = None;
+                self.history = None; // drops the writer thread
             }
             ManifestLoad::Current(ws) => {
-                let was_read_only = self.info.read_only.take().is_some();
-                if self.history.is_none() || was_read_only {
-                    let (h, status) = bootstrap_history(&self.deps, &self.root)?;
+                if self.history.is_none() || self.info.read_only.is_some() {
+                    self.history = None; // release the db before reopening
+                    let (h, status) = bootstrap_history(&self.deps, &self.root);
                     self.history = h;
                     self.info.history = status;
                 }
+                self.info.read_only = None;
                 self.info.name = ws.name.clone();
                 self.info.id = Some(ws.id.clone());
                 self.ws = Some(*ws);
             }
         }
-        Ok(())
     }
 
     fn folder_name(&self) -> String {
@@ -194,14 +206,17 @@ impl OpenWorkspace {
     }
 
     pub fn save_workspace(&mut self, ws: &Workspace) -> Result<(), StoreError> {
-        if let Some(ro) = &self.info.read_only {
-            return Err(StoreError::UnsupportedSchemaVersion {
-                path: MANIFEST_FILE.into(),
-                found: ro.found_version,
-                supported: ro.supported_version,
+        if self.ws.is_none() {
+            return Err(match &self.info.read_only {
+                Some(ro) => StoreError::UnsupportedSchemaVersion {
+                    path: MANIFEST_FILE.into(),
+                    found: ro.found_version,
+                    supported: ro.supported_version,
+                },
+                None => StoreError::InvalidArgument("workspace manifest not loaded".into()),
             });
         }
-        let path = self.root.canonical().join(MANIFEST_FILE);
+        let path = manifest_path(&self.root)?;
         let current = self
             .deps
             .fs
@@ -217,17 +232,23 @@ impl OpenWorkspace {
         // New baseline first: the watcher event of our own write must hash-match and be ignored.
         self.reg()?.set_baseline(MANIFEST_FILE, hash_bytes(&bytes));
         if let Err(e) = atomic_write(&*self.deps.fs, &path, &bytes) {
-            let mut reg = self.reg()?;
-            match old {
-                Some(h) => reg.set_baseline(MANIFEST_FILE, h),
-                None => reg.clear_baseline(MANIFEST_FILE),
+            // Best effort: the write error is the one to report.
+            if let Ok(mut reg) = self.reg() {
+                match old {
+                    Some(h) => reg.set_baseline(MANIFEST_FILE, h),
+                    None => reg.clear_baseline(MANIFEST_FILE),
+                }
             }
             return Err(e);
         }
-        self.reg()?.set_dirty(MANIFEST_FILE, false);
+        // The file is written: commit memory first, registry bookkeeping is best effort
+        // (a poisoned lock must not turn a durable save into an error).
         self.info.name = ws.name.clone();
         self.info.id = Some(ws.id.clone());
         self.ws = Some(ws.clone());
+        if let Ok(mut reg) = self.reg() {
+            reg.set_dirty(MANIFEST_FILE, false);
+        }
         Ok(())
     }
 
@@ -259,13 +280,13 @@ impl OpenWorkspace {
             reg.set_baseline(MANIFEST_FILE, hash);
             reg.set_dirty(MANIFEST_FILE, false);
         }
-        self.apply_load(load)?;
+        self.apply_load(load);
         Ok(self.info())
     }
 
     pub fn keep_edits(&mut self, rel: &str) -> Result<(), StoreError> {
         check_rel(&self.root, rel)?;
-        let path = self.root.canonical().join(MANIFEST_FILE);
+        let path = manifest_path(&self.root)?;
         match self.deps.fs.read(&path) {
             Ok(b) => self.reg()?.set_baseline(MANIFEST_FILE, hash_bytes(&b)),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {

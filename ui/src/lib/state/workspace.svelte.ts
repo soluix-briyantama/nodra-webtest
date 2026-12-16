@@ -10,6 +10,13 @@ class WorkspaceState {
   externalChange = $state.raw<WorkspaceChangedDto | null>(null);
   error = $state.raw<IpcError | null>(null);
   busy = $state.raw(false);
+  /** Operation name for `describeError` of the current `error`. */
+  errorOp = $state.raw('Request');
+
+  fail(e: unknown, op: string): void {
+    this.error = ipc.normalize(e);
+    this.errorOp = op;
+  }
 
   /** Loads recents and subscribes to change events; returns an unsubscribe. */
   async init(): Promise<() => void> {
@@ -23,24 +30,24 @@ class WorkspaceState {
     try {
       this.recent = await ipc.listRecent();
     } catch (e) {
-      this.error = e as IpcError;
+      this.fail(e, 'Load recent workspaces');
     }
   }
 
   create(path: string, name: string): Promise<boolean> {
-    return this.#run(async () => {
+    return this.#run('Create', async () => {
       this.info = await ipc.createWorkspace(path, name);
     });
   }
 
   open(path: string): Promise<boolean> {
-    return this.#run(async () => {
+    return this.#run('Open', async () => {
       this.info = await ipc.openWorkspace(path);
     });
   }
 
   async close(): Promise<void> {
-    await this.#run(async () => {
+    await this.#run('Close', async () => {
       await ipc.closeWorkspace();
       this.info = null;
       this.externalChange = null;
@@ -49,27 +56,27 @@ class WorkspaceState {
   }
 
   reload(discardEdits: boolean): Promise<boolean> {
-    return this.#run(async () => {
+    return this.#run('Reload', async () => {
       this.info = await ipc.reloadFile(MANIFEST, discardEdits);
       this.externalChange = null;
     });
   }
 
   keepMine(): Promise<boolean> {
-    return this.#run(async () => {
+    return this.#run('Keep edits', async () => {
       await ipc.keepEdits(MANIFEST);
       this.externalChange = null;
     });
   }
 
-  async #run(fn: () => Promise<void>): Promise<boolean> {
+  async #run(op: string, fn: () => Promise<void>): Promise<boolean> {
     this.busy = true;
     this.error = null;
     try {
       await fn();
       return true;
     } catch (e) {
-      this.error = e as IpcError;
+      this.fail(e, op);
       return false;
     } finally {
       this.busy = false;

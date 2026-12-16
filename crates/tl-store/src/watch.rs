@@ -40,7 +40,7 @@ impl WorkspaceWatcher {
     ) -> Result<Self, StoreError> {
         let handler_root = root.clone();
         let handler = move |result: DebounceEventResult| {
-            // Watcher errors produce no event (log-free by design).
+            // ponytail: watcher errors (e.g. buffer overflow) are not surfaced, add an overflow signal to ChangeSink when the UI needs a full rescan
             let Ok(events) = result else { return };
             // Collapse duplicates per path; the last event wins.
             let mut batch: Vec<(String, bool, bool)> = Vec::new(); // (rel, removed, created)
@@ -110,23 +110,25 @@ fn classify(
     if fs.is_dir(&abs) {
         return None;
     }
-    let bytes = match fs.read(&abs) {
-        Ok(b) => b,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return removal(registry, rel),
-        Err(_) => return None, // transient (locked by the writer); the next event retries
-    };
-    let hash = hash_bytes(&bytes);
-    let g = registry.lock().ok()?;
-    let baseline = g.baseline(&rel);
-    if baseline == Some(hash) {
-        return None;
+    // Poisoned registry: no baseline, no conflict; still emit.
+    let g = registry.lock().ok();
+    let baseline = g.as_ref().and_then(|g| g.baseline(&rel));
+    match fs.read(&abs) {
+        Ok(bytes) if baseline == Some(hash_bytes(&bytes)) => return None,
+        Ok(_) => {}
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {
+            drop(g);
+            return removal(registry, rel);
+        }
+        // Unreadable now: still report it so the banner appears; a later save is hash-guarded.
+        Err(_) => {}
     }
     let kind = if created && baseline.is_none() {
         ChangeKind::Created
     } else {
         ChangeKind::Modified
     };
-    let conflict = g.is_dirty(&rel);
+    let conflict = g.is_some_and(|g| g.is_dirty(&rel));
     Some(WorkspaceChange {
         path: rel,
         kind,
@@ -205,6 +207,34 @@ mod tests {
         let c = first_for(&f, "a.yml");
         assert_eq!(c.kind, ChangeKind::Modified);
         assert!(!c.conflict);
+    }
+
+    struct DenyRead;
+    impl FileSystem for DenyRead {
+        fn read(&self, _: &std::path::Path) -> io::Result<Vec<u8>> {
+            Err(io::Error::from(io::ErrorKind::PermissionDenied))
+        }
+        fn create_new_synced(&self, p: &std::path::Path, b: &[u8]) -> io::Result<()> {
+            StdFileSystem.create_new_synced(p, b)
+        }
+        fn rename(&self, a: &std::path::Path, b: &std::path::Path) -> io::Result<()> {
+            StdFileSystem.rename(a, b)
+        }
+        fn remove_file(&self, p: &std::path::Path) -> io::Result<()> {
+            StdFileSystem.remove_file(p)
+        }
+        fn create_dir_all(&self, p: &std::path::Path) -> io::Result<()> {
+            StdFileSystem.create_dir_all(p)
+        }
+        fn read_dir(&self, p: &std::path::Path) -> io::Result<Vec<tl_core::DirEntryInfo>> {
+            StdFileSystem.read_dir(p)
+        }
+        fn is_file(&self, p: &std::path::Path) -> bool {
+            StdFileSystem.is_file(p)
+        }
+        fn is_dir(&self, p: &std::path::Path) -> bool {
+            StdFileSystem.is_dir(p)
+        }
     }
 
     #[test]

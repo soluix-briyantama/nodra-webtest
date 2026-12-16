@@ -1,5 +1,5 @@
 //! IPC commands. Thin: validate, call `tl-store`, map to DTOs. Bodies run on the blocking pool.
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use tauri::{AppHandle, Emitter, State};
@@ -54,8 +54,44 @@ fn install(
     let info = ws.info();
     // ponytail: recents are disposable (R1.2); a failed record never fails the open.
     let _ = state.recent.record(&info.root, &info.name);
-    *lock(&state.current)? = Some(ws);
+    let old = lock(&state.current)?.replace(ws);
+    // Drop outside the guard: joins the writer thread and stops the watcher.
+    drop(old);
     Ok(info.into())
+}
+
+/// IPC-edge check: workspace paths must be absolute.
+fn require_absolute(path: &str) -> Result<PathBuf, IpcError> {
+    if path.trim().is_empty() {
+        return Err(IpcError::new(ErrorCode::InvalidArgument, "path is empty"));
+    }
+    let p = Path::new(path);
+    if !p.is_absolute() {
+        return Err(IpcError::new(
+            ErrorCode::InvalidArgument,
+            format!("path must be absolute: {path}"),
+        ));
+    }
+    Ok(p.to_path_buf())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn require_absolute_rejects_empty_and_relative() {
+        for bad in ["", "  ", "rel", "./rel"] {
+            let e = require_absolute(bad).unwrap_err();
+            assert_eq!(e.code, ErrorCode::InvalidArgument, "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn require_absolute_accepts_absolute() {
+        let abs = std::env::temp_dir();
+        assert_eq!(require_absolute(abs.to_str().unwrap()).unwrap(), abs);
+    }
 }
 
 #[tauri::command]
@@ -86,8 +122,10 @@ pub async fn workspace_create(
 ) -> Result<WorkspaceInfoDto, IpcError> {
     let state = state.inner().clone();
     blocking(move || {
+        let dir = require_absolute(&path)?;
+        let _op = lock(&state.op_lock)?;
         let id = new_workspace_id()?;
-        let ws = OpenWorkspace::create(&PathBuf::from(path), &name, id, state.deps.clone())?;
+        let ws = OpenWorkspace::create(&dir, &name, id, state.deps.clone())?;
         install(&app, &state, ws)
     })
     .await
@@ -101,7 +139,9 @@ pub async fn workspace_open(
 ) -> Result<WorkspaceInfoDto, IpcError> {
     let state = state.inner().clone();
     blocking(move || {
-        let ws = OpenWorkspace::open(&PathBuf::from(path), state.deps.clone())?;
+        let dir = require_absolute(&path)?;
+        let _op = lock(&state.op_lock)?;
+        let ws = OpenWorkspace::open(&dir, state.deps.clone())?;
         install(&app, &state, ws)
     })
     .await
@@ -116,7 +156,9 @@ pub async fn workspace_recent(state: State<'_, AppState>) -> Result<Vec<RecentEn
 #[tauri::command]
 pub async fn workspace_close(state: State<'_, AppState>) -> Result<(), IpcError> {
     let current = Arc::clone(&state.current);
+    let op_lock = Arc::clone(&state.op_lock);
     blocking(move || {
+        let _op = lock(&op_lock)?;
         // Dropping stops the watcher and the writer thread.
         let old = lock(&current)?.take();
         drop(old);

@@ -2,7 +2,7 @@
 mod migrations;
 
 use crate::StoreError;
-use migrations::{map_sqlite, MIGRATIONS};
+use migrations::{map_sqlite, with_db_path, MIGRATIONS};
 use rusqlite::{Connection, ErrorCode, OpenFlags};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{sync_channel, SyncSender};
@@ -35,6 +35,10 @@ fn unavailable(reason: &str) -> StoreError {
 impl SqliteHistoryStore {
     /// Caller creates the parent directory (`ensure_state_dir`).
     pub fn open(db_path: &Path, clock: Arc<dyn Clock>) -> Result<Self, StoreError> {
+        Self::open_inner(db_path, clock).map_err(|e| with_db_path(e, db_path))
+    }
+
+    fn open_inner(db_path: &Path, clock: Arc<dyn Clock>) -> Result<Self, StoreError> {
         let mut conn = Connection::open(db_path).map_err(map_sqlite)?;
         let mode: String = conn
             .pragma_update_and_check(None, "journal_mode", "WAL", |r| r.get(0))
@@ -101,20 +105,23 @@ impl SqliteHistoryStore {
         {
             Ok(v) => Ok(v),
             Err(e) if is_busy(&e) => Err(StoreError::DbLocked),
-            Err(e) => Err(map_sqlite(e)),
+            Err(e) => Err(with_db_path(map_sqlite(e), &self.db_path)),
         }
     }
 
     /// New read-only connection.
     pub fn reader(&self) -> Result<Connection, StoreError> {
-        let conn = Connection::open_with_flags(
-            &self.db_path,
-            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-        )
-        .map_err(map_sqlite)?;
-        conn.pragma_update(None, "busy_timeout", 5000)
+        let open = || {
+            let conn = Connection::open_with_flags(
+                &self.db_path,
+                OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+            )
             .map_err(map_sqlite)?;
-        Ok(conn)
+            conn.pragma_update(None, "busy_timeout", 5000)
+                .map_err(map_sqlite)?;
+            Ok(conn)
+        };
+        open().map_err(|e| with_db_path(e, &self.db_path))
     }
 
     /// Runs left `running` by a crash, marked `errored` at open.
@@ -243,6 +250,12 @@ mod tests {
                 ..
             }
         ));
+        match err {
+            StoreError::UnsupportedSchemaVersion { path, .. } => {
+                assert_eq!(path, p.to_string_lossy())
+            }
+            _ => unreachable!(),
+        }
         assert_eq!(std::fs::read(&p).unwrap(), before);
     }
 

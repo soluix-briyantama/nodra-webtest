@@ -103,10 +103,11 @@ pub struct Viewport {
 #[serde(rename_all = "camelCase")]
 pub struct WorkspaceHeader {
     pub schema_version: u32,
+    /// Lenient: a newer schema may change the shape of `id`/`name`; read-only open must still work.
     #[serde(default)]
-    pub id: Option<WorkspaceId>,
+    pub id: Option<serde_json::Value>,
     #[serde(default)]
-    pub name: Option<String>,
+    pub name: Option<serde_json::Value>,
 }
 
 #[cfg(test)]

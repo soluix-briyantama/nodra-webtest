@@ -5,7 +5,10 @@
   import { workspace } from './lib/state/workspace.svelte';
 
   $effect(() => {
-    const unsub = workspace.init();
+    const unsub = workspace.init().catch((e: unknown) => {
+      workspace.fail(e, 'Start');
+      return () => {};
+    });
     return () => void unsub.then((f) => f());
   });
 </script>

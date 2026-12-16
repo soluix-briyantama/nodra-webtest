@@ -1,32 +1,16 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { openFocus, trapTab } from './dialog';
   let { message, confirmLabel, onconfirm, oncancel }: { message: string; confirmLabel: string; onconfirm: () => void; oncancel: () => void } = $props();
   let root: HTMLDivElement;
 
-  onMount(() => {
-    const trigger = document.activeElement;
-    root.querySelector('button')?.focus();
-    return () => {
-      if (trigger instanceof HTMLElement) trigger.focus();
-    };
-  });
+  onMount(() => openFocus(root, 'button'));
 
   function onkeydown(e: KeyboardEvent) {
     if (e.key === 'Escape') {
       e.preventDefault();
       oncancel();
-    } else if (e.key === 'Tab') {
-      const b = [...root.querySelectorAll('button')];
-      const first = b[0];
-      const last = b[b.length - 1];
-      if (e.shiftKey && document.activeElement === first) {
-        e.preventDefault();
-        last?.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault();
-        first?.focus();
-      }
-    }
+    } else trapTab(root, e);
   }
 </script>
 
