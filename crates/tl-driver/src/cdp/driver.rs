@@ -1,0 +1,1408 @@
+//! `BrowserDriver` over CDP: attaches to a running browser, drives its own tab.
+//!
+//! Layout: one browser-level WebSocket; the driver creates its own page target, attaches with a
+//! flattened session and injects the page agent (`crate::agent`) into the isolated world
+//! `tl-agent`. A background task consumes protocol events (diagnostics, execution contexts,
+//! dialogs, targets, auto-attached frames) and stops when the driver is dropped or closed.
+
+use super::{input, CdpClient, CdpError, CdpEvent};
+use crate::port::{
+    Actionability, BrowserDriver, CallCtx, Capabilities, ClickKind, Diagnostics, DriverError,
+    ElementInfo, ElementRef, FrameTarget, KeyPress, Match, TabTarget,
+};
+use async_trait::async_trait;
+use serde_json::{json, Value};
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant as StdInstant};
+use tl_core::run::{ConsoleEntry, NetworkFailure};
+use tl_core::testcase::Locator;
+use tokio::sync::broadcast::error::RecvError;
+use tokio::task::JoinHandle;
+use tokio::time::Instant;
+use tokio_util::sync::CancellationToken;
+
+const WORLD: &str = "tl-agent";
+const CONNECT_BUDGET: Duration = Duration::from_secs(15);
+const EVENT_CALL: Duration = Duration::from_secs(5);
+const WORLD_POLL: Duration = Duration::from_millis(10);
+const IDLE_POLL: Duration = Duration::from_millis(25);
+
+/// Connection settings of the CDP driver.
+#[derive(Debug, Clone)]
+pub struct CdpConfig {
+    /// `ws://` URL or `http://host:port` of a loopback browser.
+    pub endpoint: String,
+    /// Attribute read by the `testid` locator (`data-testid` by default in the workspace).
+    pub test_id_attribute: String,
+}
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Remaining time of one driver call.
+struct Budget {
+    end: Instant,
+    cancel: CancellationToken,
+}
+
+impl Budget {
+    fn of(cx: &CallCtx) -> Self {
+        Self {
+            end: Instant::now() + cx.deadline,
+            cancel: cx.cancel.clone(),
+        }
+    }
+    fn detached(d: Duration) -> Self {
+        Self {
+            end: Instant::now() + d,
+            cancel: CancellationToken::new(),
+        }
+    }
+    fn left(&self) -> Duration {
+        self.end.saturating_duration_since(Instant::now())
+    }
+}
+
+struct Tab {
+    target_id: String,
+    session: Option<String>,
+    url: String,
+}
+
+/// One entered frame below the tab's top frame.
+#[derive(Clone)]
+struct FrameCtx {
+    session: String,
+    frame_id: String,
+    /// Session and remote object of the `<iframe>` element in the parent frame.
+    owner_session: String,
+    owner_object: String,
+}
+
+struct State {
+    tabs: Vec<Tab>,
+    current: String,
+    frames: Vec<FrameCtx>,
+}
+
+enum Diag {
+    Console(ConsoleEntry),
+    Net(NetworkFailure),
+}
+
+struct NetState {
+    urls: HashMap<String, String>,
+    inflight: HashSet<String>,
+    last: StdInstant,
+}
+
+struct Inner {
+    client: CdpClient,
+    source: String,
+    state: Mutex<State>,
+    diag: Mutex<Vec<Diag>>,
+    net: Mutex<NetState>,
+    /// `(session, frameId)` -> execution context of the agent world.
+    worlds: Mutex<HashMap<(String, String), i64>>,
+    /// target id of an auto-attached target -> its session.
+    children: Mutex<HashMap<String, String>>,
+    dialog: Mutex<Option<(bool, Option<String>)>>,
+    task: Mutex<Option<JoinHandle<()>>>,
+}
+
+pub struct CdpDriver {
+    inner: Arc<Inner>,
+}
+
+impl Drop for CdpDriver {
+    fn drop(&mut self) {
+        if let Some(h) = lock(&self.inner.task).take() {
+            h.abort();
+        }
+    }
+}
+
+// ---------- pure helpers ----------
+
+pub(crate) fn map_cdp(e: CdpError) -> DriverError {
+    match e {
+        CdpError::Timeout => DriverError::Timeout,
+        CdpError::Cancelled => DriverError::Cancelled,
+        CdpError::Closed => DriverError::BrowserGone,
+        CdpError::Remote { message, .. } => {
+            const GONE: [&str; 4] = [
+                "No node",
+                "Cannot find context",
+                "Could not find node",
+                "Cannot find object",
+            ];
+            if GONE.iter().any(|g| message.contains(g)) {
+                DriverError::Detached
+            } else {
+                DriverError::Protocol(message)
+            }
+        }
+        other => DriverError::Protocol(other.to_string()),
+    }
+}
+
+/// Agent source with the test id attribute baked in (the agent reuses a pre-set `config`).
+fn agent_source(test_id_attribute: &str) -> String {
+    let attr =
+        serde_json::to_string(test_id_attribute).unwrap_or_else(|_| "\"data-testid\"".into());
+    format!(
+        "globalThis.__tl={{config:{{testIdAttribute:{attr}}}}};\n{}",
+        crate::agent::SOURCE
+    )
+}
+
+fn remote_text(arg: &Value) -> String {
+    match arg.get("value") {
+        Some(Value::String(s)) => s.clone(),
+        Some(v) => v.to_string(),
+        None => arg
+            .get("description")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_owned(),
+    }
+}
+
+fn console(level: &str, text: String) -> ConsoleEntry {
+    ConsoleEntry {
+        level: level.to_owned(),
+        text,
+    }
+}
+
+/// Console errors from `Runtime.exceptionThrown`, `Log.entryAdded` and `Runtime.consoleAPICalled`.
+fn console_entry(method: &str, p: &Value) -> Option<ConsoleEntry> {
+    match method {
+        "Runtime.exceptionThrown" => {
+            let d = p.get("exceptionDetails")?;
+            let text = d
+                .pointer("/exception/description")
+                .and_then(Value::as_str)
+                .or_else(|| d.get("text").and_then(Value::as_str))
+                .unwrap_or("uncaught exception");
+            Some(console("exception", text.to_owned()))
+        }
+        "Log.entryAdded" => {
+            let e = p.get("entry")?;
+            if e.get("level")?.as_str()? != "error" {
+                return None;
+            }
+            Some(console(
+                "error",
+                e.get("text")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_owned(),
+            ))
+        }
+        "Runtime.consoleAPICalled" => {
+            if p.get("type")?.as_str()? != "error" {
+                return None;
+            }
+            let args = p.get("args").and_then(Value::as_array)?;
+            Some(console(
+                "error",
+                args.iter().map(remote_text).collect::<Vec<_>>().join(" "),
+            ))
+        }
+        _ => None,
+    }
+}
+
+/// Updates request tracking; returns a network failure when the event is one.
+fn on_network(method: &str, p: &Value, n: &mut NetState) -> Option<NetworkFailure> {
+    let rid = p.get("requestId").and_then(Value::as_str)?.to_owned();
+    match method {
+        "Network.requestWillBeSent" => {
+            let url = p
+                .pointer("/request/url")
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            n.urls.insert(rid.clone(), url.to_owned());
+            n.inflight.insert(rid);
+            n.last = StdInstant::now();
+            None
+        }
+        "Network.responseReceived" => {
+            let status = p.pointer("/response/status").and_then(Value::as_f64)? as u32;
+            if status < 400 {
+                return None;
+            }
+            let url = p
+                .pointer("/response/url")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_owned();
+            let text = p
+                .pointer("/response/statusText")
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            let reason = if text.is_empty() {
+                format!("HTTP {status}")
+            } else {
+                text.to_owned()
+            };
+            Some(NetworkFailure {
+                url,
+                status: Some(status),
+                reason,
+            })
+        }
+        "Network.loadingFinished" => {
+            n.urls.remove(&rid);
+            n.inflight.remove(&rid);
+            n.last = StdInstant::now();
+            None
+        }
+        "Network.loadingFailed" => {
+            let url = n.urls.remove(&rid).unwrap_or_default();
+            n.inflight.remove(&rid);
+            n.last = StdInstant::now();
+            if p.get("canceled").and_then(Value::as_bool).unwrap_or(false) {
+                return None;
+            }
+            let reason = p
+                .get("errorText")
+                .and_then(Value::as_str)
+                .unwrap_or("failed")
+                .to_owned();
+            Some(NetworkFailure {
+                url,
+                status: None,
+                reason,
+            })
+        }
+        _ => None,
+    }
+}
+
+/// Adds a popup opened by a tracked tab, or refreshes the URL of a tracked one.
+fn track_target(tabs: &mut Vec<Tab>, info: &Value) {
+    if info.get("type").and_then(Value::as_str) != Some("page") {
+        return;
+    }
+    let Some(id) = info.get("targetId").and_then(Value::as_str) else {
+        return;
+    };
+    let url = info
+        .get("url")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_owned();
+    if let Some(t) = tabs.iter_mut().find(|t| t.target_id == id) {
+        t.url = url;
+        return;
+    }
+    let opened_by_us = info
+        .get("openerId")
+        .and_then(Value::as_str)
+        .is_some_and(|o| tabs.iter().any(|t| t.target_id == o));
+    if opened_by_us {
+        tabs.push(Tab {
+            target_id: id.to_owned(),
+            session: None,
+            url,
+        });
+    }
+}
+
+fn str_of<'a>(v: &'a Value, key: &str) -> Option<&'a str> {
+    v.get(key).and_then(Value::as_str)
+}
+
+fn num(v: &Value, key: &str) -> Result<f64, DriverError> {
+    v.get(key)
+        .and_then(Value::as_f64)
+        .ok_or_else(|| DriverError::Protocol(format!("missing {key}")))
+}
+
+fn exception_text(r: &Value) -> String {
+    r.pointer("/exceptionDetails/exception/description")
+        .and_then(Value::as_str)
+        .or_else(|| r.pointer("/exceptionDetails/text").and_then(Value::as_str))
+        .unwrap_or("script error")
+        .to_owned()
+}
+
+// ---------- Inner ----------
+
+impl Inner {
+    async fn raw(
+        &self,
+        b: &Budget,
+        session: Option<&str>,
+        method: &str,
+        params: Value,
+    ) -> Result<Value, CdpError> {
+        self.client
+            .call(session, method, params, b.left(), &b.cancel)
+            .await
+    }
+
+    async fn send(
+        &self,
+        b: &Budget,
+        session: Option<&str>,
+        method: &str,
+        params: Value,
+    ) -> Result<Value, DriverError> {
+        self.raw(b, session, method, params).await.map_err(map_cdp)
+    }
+
+    fn tab_session(&self) -> Result<String, DriverError> {
+        let st = lock(&self.state);
+        st.tabs
+            .iter()
+            .find(|t| t.target_id == st.current)
+            .and_then(|t| t.session.clone())
+            .ok_or_else(|| DriverError::Protocol("no attached tab".into()))
+    }
+
+    /// Session and frame id agent calls currently go to.
+    fn current_frame(&self) -> Result<(String, String), DriverError> {
+        let st = lock(&self.state);
+        if let Some(f) = st.frames.last() {
+            return Ok((f.session.clone(), f.frame_id.clone()));
+        }
+        let t = st.tabs.iter().find(|t| t.target_id == st.current);
+        let session = t.and_then(|t| t.session.clone());
+        session
+            .map(|s| (s, st.current.clone()))
+            .ok_or_else(|| DriverError::Protocol("no attached tab".into()))
+    }
+
+    async fn world(&self, b: &Budget, session: &str, frame: &str) -> Result<i64, DriverError> {
+        loop {
+            if let Some(id) = lock(&self.worlds).get(&(session.to_owned(), frame.to_owned())) {
+                return Ok(*id);
+            }
+            if b.cancel.is_cancelled() {
+                return Err(DriverError::Cancelled);
+            }
+            let left = b.left();
+            if left.is_zero() {
+                return Err(DriverError::Timeout);
+            }
+            tokio::time::sleep(left.min(WORLD_POLL)).await;
+        }
+    }
+
+    /// Creates the agent world of a frame that has none yet and injects the agent.
+    async fn ensure_world(&self, b: &Budget, session: &str, frame: &str) -> Result<(), CdpError> {
+        let key = (session.to_owned(), frame.to_owned());
+        if lock(&self.worlds).contains_key(&key) {
+            return Ok(());
+        }
+        let r = self
+            .raw(
+                b,
+                Some(session),
+                "Page.createIsolatedWorld",
+                json!({"frameId": frame, "worldName": WORLD}),
+            )
+            .await?;
+        let id = r
+            .get("executionContextId")
+            .and_then(Value::as_i64)
+            .ok_or_else(|| CdpError::Protocol("no executionContextId".into()))?;
+        self.raw(
+            b,
+            Some(session),
+            "Runtime.evaluate",
+            json!({"expression": self.source, "contextId": id, "returnByValue": true}),
+        )
+        .await?;
+        lock(&self.worlds).insert(key, id);
+        Ok(())
+    }
+
+    /// Enables the domains, installs the agent and (for auto-attached targets) resumes.
+    async fn bootstrap(
+        &self,
+        b: &Budget,
+        session: &str,
+        frame: &str,
+        resume: bool,
+    ) -> Result<(), CdpError> {
+        let s = Some(session);
+        for m in [
+            "Page.enable",
+            "Runtime.enable",
+            "Network.enable",
+            "Log.enable",
+        ] {
+            self.raw(b, s, m, json!({})).await?;
+        }
+        self.raw(
+            b,
+            s,
+            "Page.addScriptToEvaluateOnNewDocument",
+            json!({"source": self.source, "worldName": WORLD}),
+        )
+        .await?;
+        self.raw(
+            b,
+            s,
+            "Target.setAutoAttach",
+            json!({"autoAttach": true, "waitForDebuggerOnStart": true, "flatten": true}),
+        )
+        .await?;
+        self.ensure_world(b, session, frame).await?;
+        if resume {
+            self.raw(b, s, "Runtime.runIfWaitingForDebugger", json!({}))
+                .await?;
+        }
+        Ok(())
+    }
+
+    /// Calls `globalThis.__tl.<func>(...args)` in the agent world of the current frame.
+    async fn agent(&self, b: &Budget, func: &str, args: Vec<Value>) -> Result<Value, DriverError> {
+        let (session, frame) = self.current_frame()?;
+        let ctx = self.world(b, &session, &frame).await?;
+        let arguments: Vec<Value> = args.into_iter().map(|v| json!({"value": v})).collect();
+        let r = self
+            .send(
+                b,
+                Some(&session),
+                "Runtime.callFunctionOn",
+                json!({
+                    "functionDeclaration": format!("function(...a){{return globalThis.__tl.{func}(...a);}}"),
+                    "executionContextId": ctx,
+                    "arguments": arguments,
+                    "awaitPromise": true,
+                    "returnByValue": true,
+                }),
+            )
+            .await?;
+        if r.get("exceptionDetails").is_some() {
+            return Err(DriverError::Protocol(exception_text(&r)));
+        }
+        let v = r.pointer("/result/value").cloned().unwrap_or(Value::Null);
+        if str_of(&v, "error") == Some("detached") {
+            return Err(DriverError::Detached);
+        }
+        Ok(v)
+    }
+
+    /// Agent call whose `{error}` replies are protocol failures.
+    async fn agent_ok(
+        &self,
+        b: &Budget,
+        func: &str,
+        args: Vec<Value>,
+    ) -> Result<Value, DriverError> {
+        let v = self.agent(b, func, args).await?;
+        match str_of(&v, "error") {
+            Some(e) => Err(DriverError::Protocol(e.to_owned())),
+            None => Ok(v),
+        }
+    }
+
+    /// Remote object of an element id: the agent's `focus` is run with `focus` intercepted
+    /// (works for hidden inputs and iframes, which the agent cannot hand out otherwise).
+    async fn element_object(&self, b: &Budget, id: &str) -> Result<String, DriverError> {
+        let (session, frame) = self.current_frame()?;
+        let ctx = self.world(b, &session, &frame).await?;
+        let id_json =
+            serde_json::to_string(id).map_err(|e| DriverError::Protocol(e.to_string()))?;
+        let expr = format!(
+            "(()=>{{let r;const o=HTMLElement.prototype.focus;HTMLElement.prototype.focus=function(){{r=this}};\
+             try{{globalThis.__tl.focus({id_json})}}finally{{HTMLElement.prototype.focus=o}}return r}})()"
+        );
+        let r = self
+            .send(
+                b,
+                Some(&session),
+                "Runtime.evaluate",
+                json!({"expression": expr, "contextId": ctx, "returnByValue": false}),
+            )
+            .await?;
+        str_of(r.get("result").unwrap_or(&Value::Null), "objectId")
+            .map(str::to_owned)
+            .ok_or(DriverError::Detached)
+    }
+
+    /// Offset of the current frame's viewport inside the tab's top viewport.
+    async fn frame_offset(&self, b: &Budget) -> Result<(f64, f64), DriverError> {
+        let frames = lock(&self.state).frames.clone();
+        let (mut ox, mut oy) = (0.0, 0.0);
+        for f in &frames {
+            let r = self
+                .send(
+                    b,
+                    Some(&f.owner_session),
+                    "DOM.getBoxModel",
+                    json!({"objectId": f.owner_object}),
+                )
+                .await?;
+            let q = r.pointer("/model/content").and_then(Value::as_array);
+            let at = |i: usize| q.and_then(|q| q.get(i)).and_then(Value::as_f64);
+            let (Some(x), Some(y)) = (at(0), at(1)) else {
+                return Err(DriverError::Protocol("no box model for frame owner".into()));
+            };
+            ox += x;
+            oy += y;
+        }
+        Ok((ox, oy))
+    }
+
+    // ---------- events ----------
+
+    fn on_event(self: &Arc<Self>, ev: CdpEvent) {
+        let session = ev.session_id.clone().unwrap_or_default();
+        let p = &ev.params;
+        match ev.method.as_str() {
+            "Runtime.executionContextCreated" => {
+                let c = &p["context"];
+                if str_of(c, "name") == Some(WORLD) {
+                    if let (Some(id), Some(f)) =
+                        (c["id"].as_i64(), str_of(&c["auxData"], "frameId"))
+                    {
+                        lock(&self.worlds).insert((session, f.to_owned()), id);
+                    }
+                }
+            }
+            "Runtime.executionContextDestroyed" => {
+                if let Some(id) = p["executionContextId"].as_i64() {
+                    lock(&self.worlds).retain(|_, v| *v != id);
+                }
+            }
+            "Runtime.executionContextsCleared" => lock(&self.worlds).retain(|k, _| k.0 != session),
+            "Page.javascriptDialogOpening" => {
+                let this = Arc::clone(self);
+                tokio::spawn(async move { this.answer_dialog(&session).await });
+            }
+            "Target.targetCreated" | "Target.targetInfoChanged" => {
+                track_target(&mut lock(&self.state).tabs, &p["targetInfo"]);
+            }
+            "Target.targetDestroyed" => {
+                if let Some(id) = str_of(p, "targetId") {
+                    let mut st = lock(&self.state);
+                    st.tabs.retain(|t| t.target_id != id);
+                    if st.current == id {
+                        if let Some(last) = st.tabs.last().map(|t| t.target_id.clone()) {
+                            st.current = last;
+                        }
+                        st.frames.clear();
+                    }
+                    lock(&self.children).remove(id);
+                }
+            }
+            "Target.detachedFromTarget" => {
+                if let Some(s) = str_of(p, "sessionId") {
+                    lock(&self.children).retain(|_, v| v != s);
+                }
+            }
+            "Target.attachedToTarget" => self.on_attached(p),
+            m => {
+                if let Some(c) = console_entry(m, p) {
+                    lock(&self.diag).push(Diag::Console(c));
+                } else if m.starts_with("Network.") {
+                    let f = on_network(m, p, &mut lock(&self.net));
+                    if let Some(f) = f {
+                        lock(&self.diag).push(Diag::Net(f));
+                    }
+                }
+            }
+        }
+    }
+
+    fn on_attached(self: &Arc<Self>, p: &Value) {
+        let (Some(session), Some(target)) =
+            (str_of(p, "sessionId"), str_of(&p["targetInfo"], "targetId"))
+        else {
+            return;
+        };
+        let (session, target) = (session.to_owned(), target.to_owned());
+        let kind = str_of(&p["targetInfo"], "type").unwrap_or("").to_owned();
+        let waiting = p["waitingForDebugger"].as_bool().unwrap_or(false);
+        let this = Arc::clone(self);
+        tokio::spawn(async move {
+            let b = Budget::detached(EVENT_CALL);
+            if kind == "iframe" || kind == "page" {
+                lock(&this.children).insert(target.clone(), session.clone());
+                // Errors: the target may already be gone; nothing to report to.
+                let _ = this.bootstrap(&b, &session, &target, waiting).await;
+            } else if waiting {
+                let _ = this
+                    .raw(
+                        &b,
+                        Some(&session),
+                        "Runtime.runIfWaitingForDebugger",
+                        json!({}),
+                    )
+                    .await;
+            }
+        });
+    }
+
+    /// Answers with the armed policy; an unarmed dialog is dismissed so the page never hangs.
+    // ponytail: unarmed dialogs are dismissed; add an event-driven reactive handler if a flow needs it
+    async fn answer_dialog(&self, session: &str) {
+        let (accept, text) = lock(&self.dialog).take().unwrap_or((false, None));
+        let mut params = json!({"accept": accept});
+        if let (Some(t), Some(o)) = (text, params.as_object_mut()) {
+            o.insert("promptText".into(), Value::String(t));
+        }
+        let b = Budget::detached(EVENT_CALL);
+        // Best effort: the dialog may have been closed by navigation meanwhile.
+        let _ = self
+            .raw(&b, Some(session), "Page.handleJavaScriptDialog", params)
+            .await;
+    }
+}
+
+fn spawn_events(
+    inner: &Arc<Inner>,
+    mut rx: tokio::sync::broadcast::Receiver<CdpEvent>,
+) -> JoinHandle<()> {
+    let weak = Arc::downgrade(inner);
+    tokio::spawn(async move {
+        loop {
+            match rx.recv().await {
+                Ok(ev) => match weak.upgrade() {
+                    Some(i) => i.on_event(ev),
+                    None => break,
+                },
+                Err(RecvError::Lagged(_)) => {}
+                Err(RecvError::Closed) => break,
+            }
+        }
+    })
+}
+
+// ---------- CdpDriver ----------
+
+impl CdpDriver {
+    /// Resolves the endpoint, connects, creates and bootstraps the driver's own tab.
+    pub async fn connect(cfg: CdpConfig) -> Result<Self, CdpError> {
+        let ws = super::endpoint::resolve(&cfg.endpoint).await?;
+        let client = CdpClient::connect(&ws).await?;
+        let rx = client.subscribe();
+        let inner = Arc::new(Inner {
+            client,
+            source: agent_source(&cfg.test_id_attribute),
+            state: Mutex::new(State {
+                tabs: Vec::new(),
+                current: String::new(),
+                frames: Vec::new(),
+            }),
+            diag: Mutex::new(Vec::new()),
+            net: Mutex::new(NetState {
+                urls: HashMap::new(),
+                inflight: HashSet::new(),
+                last: StdInstant::now(),
+            }),
+            worlds: Mutex::new(HashMap::new()),
+            children: Mutex::new(HashMap::new()),
+            dialog: Mutex::new(None),
+            task: Mutex::new(None),
+        });
+        *lock(&inner.task) = Some(spawn_events(&inner, rx));
+        let driver = Self { inner };
+        driver.open_own_tab().await?;
+        Ok(driver)
+    }
+
+    async fn open_own_tab(&self) -> Result<(), CdpError> {
+        let i = &self.inner;
+        let b = Budget::detached(CONNECT_BUDGET);
+        i.raw(
+            &b,
+            None,
+            "Target.setDiscoverTargets",
+            json!({"discover": true}),
+        )
+        .await?;
+        let r = i
+            .raw(
+                &b,
+                None,
+                "Target.createTarget",
+                json!({"url": "about:blank"}),
+            )
+            .await?;
+        let target = str_of(&r, "targetId")
+            .ok_or_else(|| CdpError::Protocol("no targetId".into()))?
+            .to_owned();
+        let boot = async {
+            let r = i
+                .raw(
+                    &b,
+                    None,
+                    "Target.attachToTarget",
+                    json!({"targetId": target, "flatten": true}),
+                )
+                .await?;
+            let session = str_of(&r, "sessionId")
+                .ok_or_else(|| CdpError::Protocol("no sessionId".into()))?
+                .to_owned();
+            i.bootstrap(&b, &session, &target, false).await?;
+            Ok::<_, CdpError>(session)
+        };
+        match boot.await {
+            Ok(session) => {
+                let mut st = lock(&i.state);
+                st.tabs.push(Tab {
+                    target_id: target.clone(),
+                    session: Some(session),
+                    url: "about:blank".into(),
+                });
+                st.current = target;
+                Ok(())
+            }
+            Err(e) => {
+                // Do not leave an orphan tab behind a failed connect.
+                let _ = i
+                    .raw(
+                        &Budget::detached(EVENT_CALL),
+                        None,
+                        "Target.closeTarget",
+                        json!({"targetId": target}),
+                    )
+                    .await;
+                Err(e)
+            }
+        }
+    }
+}
+
+#[async_trait]
+impl BrowserDriver for CdpDriver {
+    fn capabilities(&self) -> Capabilities {
+        Capabilities {
+            console_capture: true,
+            network_capture: true,
+        }
+    }
+
+    fn diagnostics_mark(&self) -> u64 {
+        lock(&self.inner.diag).len() as u64
+    }
+
+    async fn diagnostics_since(
+        &self,
+        _cx: &CallCtx,
+        mark: u64,
+    ) -> Result<Diagnostics, DriverError> {
+        let d = lock(&self.inner.diag);
+        let from = usize::try_from(mark).unwrap_or(usize::MAX).min(d.len());
+        let mut out = Diagnostics::default();
+        for e in &d[from..] {
+            match e {
+                Diag::Console(c) => out.console_errors.push(c.clone()),
+                Diag::Net(n) => out.network_failures.push(n.clone()),
+            }
+        }
+        Ok(out)
+    }
+
+    async fn navigate(&self, cx: &CallCtx, url: &str) -> Result<(), DriverError> {
+        let (i, b) = (&self.inner, Budget::of(cx));
+        let tab = i.tab_session()?;
+        let mut rx = i.client.subscribe();
+        let r = i
+            .send(&b, Some(&tab), "Page.navigate", json!({"url": url}))
+            .await?;
+        if let Some(e) = str_of(&r, "errorText") {
+            return Err(DriverError::Protocol(format!("navigation failed: {e}")));
+        }
+        lock(&i.state).frames.clear();
+        if r.get("loaderId").is_none() {
+            return Ok(()); // same-document navigation or download: no load event follows
+        }
+        loop {
+            tokio::select! {
+                ev = rx.recv() => match ev {
+                    Ok(e) if e.method == "Page.loadEventFired" && e.session_id.as_deref() == Some(&tab) => return Ok(()),
+                    Ok(_) | Err(RecvError::Lagged(_)) => {}
+                    Err(RecvError::Closed) => return Err(DriverError::BrowserGone),
+                },
+                () = tokio::time::sleep(b.left()) => return Err(DriverError::Timeout),
+                () = b.cancel.cancelled() => return Err(DriverError::Cancelled),
+            }
+        }
+    }
+
+    async fn current_url(&self, cx: &CallCtx) -> Result<String, DriverError> {
+        let (i, b) = (&self.inner, Budget::of(cx));
+        let tab = i.tab_session()?;
+        let r = i
+            .send(&b, Some(&tab), "Page.getNavigationHistory", json!({}))
+            .await?;
+        let idx = r["currentIndex"]
+            .as_u64()
+            .and_then(|n| usize::try_from(n).ok())
+            .unwrap_or(0);
+        r.pointer(&format!("/entries/{idx}/url"))
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+            .ok_or_else(|| DriverError::Protocol("no navigation entry".into()))
+    }
+
+    async fn title(&self, cx: &CallCtx) -> Result<String, DriverError> {
+        let (i, b) = (&self.inner, Budget::of(cx));
+        let tab = i.tab_session()?;
+        let r = i
+            .send(
+                &b,
+                Some(&tab),
+                "Runtime.evaluate",
+                json!({"expression": "document.title", "returnByValue": true}),
+            )
+            .await?;
+        Ok(r.pointer("/result/value")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_owned())
+    }
+
+    async fn query(&self, cx: &CallCtx, locator: &Locator) -> Result<Match, DriverError> {
+        let b = Budget::of(cx);
+        let loc =
+            serde_json::to_value(locator).map_err(|e| DriverError::Protocol(e.to_string()))?;
+        let v = self.inner.agent(&b, "query", vec![loc]).await?;
+        if let Some(e) = str_of(&v, "error") {
+            return Err(DriverError::Unsupported(format!("bad locator: {e}")));
+        }
+        let count = v["count"]
+            .as_u64()
+            .and_then(|n| usize::try_from(n).ok())
+            .unwrap_or(0);
+        Ok(Match {
+            count,
+            element: str_of(&v, "id").map(|s| ElementRef(s.to_owned())),
+        })
+    }
+
+    async fn wait_actionable(
+        &self,
+        cx: &CallCtx,
+        el: &ElementRef,
+        need: Actionability,
+    ) -> Result<(), DriverError> {
+        let b = Budget::of(cx);
+        // The agent answers just before the CDP deadline so the reason can be reported.
+        let ms = b
+            .left()
+            .saturating_sub(Duration::from_millis(250))
+            .as_millis() as u64;
+        let v = self
+            .inner
+            .agent_ok(
+                &b,
+                "waitActionable",
+                vec![
+                    json!(el.0),
+                    json!({"visible": need.visible, "enabled": need.enabled}),
+                    json!(ms),
+                ],
+            )
+            .await?;
+        if v["ok"].as_bool() == Some(true) {
+            Ok(())
+        } else {
+            Err(DriverError::NotActionable(
+                str_of(&v, "reason").unwrap_or("not actionable").to_owned(),
+            ))
+        }
+    }
+
+    async fn click(
+        &self,
+        cx: &CallCtx,
+        el: &ElementRef,
+        kind: ClickKind,
+    ) -> Result<(), DriverError> {
+        let (i, b) = (&self.inner, Budget::of(cx));
+        let c = i.agent_ok(&b, "center", vec![json!(el.0)]).await?;
+        let (x, y) = (num(&c, "x")?, num(&c, "y")?);
+        let h = i
+            .agent_ok(&b, "hitTest", vec![json!(el.0), json!(x), json!(y)])
+            .await?;
+        if h["hit"].as_bool() != Some(true) {
+            return Err(DriverError::Obscured);
+        }
+        let (ox, oy) = i.frame_offset(&b).await?;
+        let tab = i.tab_session()?;
+        for ev in input::click_events(x + ox, y + oy, kind) {
+            i.send(&b, Some(&tab), "Input.dispatchMouseEvent", ev)
+                .await?;
+        }
+        Ok(())
+    }
+
+    async fn hover(&self, cx: &CallCtx, el: &ElementRef) -> Result<(), DriverError> {
+        let (i, b) = (&self.inner, Budget::of(cx));
+        let c = i.agent_ok(&b, "center", vec![json!(el.0)]).await?;
+        let (ox, oy) = i.frame_offset(&b).await?;
+        let tab = i.tab_session()?;
+        i.send(
+            &b,
+            Some(&tab),
+            "Input.dispatchMouseEvent",
+            input::move_event(num(&c, "x")? + ox, num(&c, "y")? + oy),
+        )
+        .await?;
+        Ok(())
+    }
+
+    async fn type_text(
+        &self,
+        cx: &CallCtx,
+        el: &ElementRef,
+        text: &str,
+    ) -> Result<(), DriverError> {
+        let (i, b) = (&self.inner, Budget::of(cx));
+        i.agent_ok(&b, "focus", vec![json!(el.0)]).await?;
+        let tab = i.tab_session()?;
+        i.send(&b, Some(&tab), "Input.insertText", json!({"text": text}))
+            .await?;
+        Ok(())
+    }
+
+    async fn clear(&self, cx: &CallCtx, el: &ElementRef) -> Result<(), DriverError> {
+        self.inner
+            .agent_ok(&Budget::of(cx), "clear", vec![json!(el.0)])
+            .await
+            .map(|_| ())
+    }
+
+    async fn press_key(&self, cx: &CallCtx, key: &KeyPress) -> Result<(), DriverError> {
+        let (i, b) = (&self.inner, Budget::of(cx));
+        let tab = i.tab_session()?;
+        for ev in input::key_events(key)? {
+            i.send(&b, Some(&tab), "Input.dispatchKeyEvent", ev).await?;
+        }
+        Ok(())
+    }
+
+    async fn select_option(
+        &self,
+        cx: &CallCtx,
+        el: &ElementRef,
+        value_or_label: &str,
+    ) -> Result<(), DriverError> {
+        let v = self
+            .inner
+            .agent(
+                &Budget::of(cx),
+                "selectOption",
+                vec![json!(el.0), json!(value_or_label)],
+            )
+            .await?;
+        match str_of(&v, "error") {
+            None => Ok(()),
+            Some("option not found") => Err(DriverError::NotFound),
+            Some(e) => Err(DriverError::Unsupported(e.to_owned())),
+        }
+    }
+
+    async fn set_checked(
+        &self,
+        cx: &CallCtx,
+        el: &ElementRef,
+        checked: bool,
+    ) -> Result<(), DriverError> {
+        let v = self
+            .inner
+            .agent(
+                &Budget::of(cx),
+                "setChecked",
+                vec![json!(el.0), json!(checked)],
+            )
+            .await?;
+        match str_of(&v, "error") {
+            None => Ok(()),
+            Some(e) => Err(DriverError::Unsupported(e.to_owned())),
+        }
+    }
+
+    async fn upload(
+        &self,
+        cx: &CallCtx,
+        el: &ElementRef,
+        paths: &[String],
+    ) -> Result<(), DriverError> {
+        let (i, b) = (&self.inner, Budget::of(cx));
+        let obj = i.element_object(&b, &el.0).await?;
+        let (session, _) = i.current_frame()?;
+        i.send(
+            &b,
+            Some(&session),
+            "DOM.setFileInputFiles",
+            json!({"files": paths, "objectId": obj}),
+        )
+        .await?;
+        Ok(())
+    }
+
+    async fn scroll_into_view(&self, cx: &CallCtx, el: &ElementRef) -> Result<(), DriverError> {
+        self.inner
+            .agent_ok(&Budget::of(cx), "center", vec![json!(el.0)])
+            .await
+            .map(|_| ())
+    }
+
+    async fn describe(&self, cx: &CallCtx, el: &ElementRef) -> Result<ElementInfo, DriverError> {
+        let v = self
+            .inner
+            .agent_ok(&Budget::of(cx), "describe", vec![json!(el.0)])
+            .await?;
+        Ok(ElementInfo {
+            visible: v["visible"].as_bool().unwrap_or(false),
+            enabled: v["enabled"].as_bool().unwrap_or(false),
+            checked: v["checked"].as_bool(),
+            text: str_of(&v, "text").unwrap_or("").to_owned(),
+            value: str_of(&v, "value").map(str::to_owned),
+        })
+    }
+
+    async fn attribute(
+        &self,
+        cx: &CallCtx,
+        el: &ElementRef,
+        name: &str,
+    ) -> Result<Option<String>, DriverError> {
+        let v = self
+            .inner
+            .agent_ok(&Budget::of(cx), "attribute", vec![json!(el.0), json!(name)])
+            .await?;
+        Ok(str_of(&v, "value").map(str::to_owned))
+    }
+
+    async fn dom_snippet(&self, cx: &CallCtx, el: &ElementRef) -> Result<String, DriverError> {
+        let v = self
+            .inner
+            .agent_ok(&Budget::of(cx), "domSnippet", vec![json!(el.0)])
+            .await?;
+        Ok(str_of(&v, "html").unwrap_or("").to_owned())
+    }
+
+    async fn switch_frame(&self, cx: &CallCtx, to: FrameTarget) -> Result<(), DriverError> {
+        let (i, b) = (&self.inner, Budget::of(cx));
+        match to {
+            FrameTarget::Top => lock(&i.state).frames.clear(),
+            FrameTarget::Parent => {
+                lock(&i.state).frames.pop();
+            }
+            FrameTarget::Element(el) => {
+                let obj = i.element_object(&b, &el.0).await?;
+                let (session, _) = i.current_frame()?;
+                let r = i
+                    .send(
+                        &b,
+                        Some(&session),
+                        "DOM.describeNode",
+                        json!({"objectId": obj}),
+                    )
+                    .await?;
+                let node = &r["node"];
+                let name = str_of(node, "nodeName").unwrap_or("");
+                if !name.eq_ignore_ascii_case("iframe") && !name.eq_ignore_ascii_case("frame") {
+                    return Err(DriverError::Unsupported("not a frame".into()));
+                }
+                let frame_id = str_of(node, "frameId")
+                    .ok_or_else(|| DriverError::Protocol("frame owner without frameId".into()))?
+                    .to_owned();
+                // ponytail: cross-origin frames rely on Target.setAutoAttach; if it proves unreliable
+                // return Unsupported("cross-origin frame") here instead of waiting for the child session.
+                let child = lock(&i.children).get(&frame_id).cloned();
+                let frame_session = match child {
+                    Some(s) => s,
+                    None => {
+                        i.ensure_world(&b, &session, &frame_id)
+                            .await
+                            .map_err(map_cdp)?;
+                        session.clone()
+                    }
+                };
+                lock(&i.state).frames.push(FrameCtx {
+                    session: frame_session,
+                    frame_id,
+                    owner_session: session,
+                    owner_object: obj,
+                });
+            }
+        }
+        Ok(())
+    }
+
+    async fn switch_tab(&self, cx: &CallCtx, to: TabTarget) -> Result<(), DriverError> {
+        let (i, b) = (&self.inner, Budget::of(cx));
+        let (target, known) = {
+            let st = lock(&i.state);
+            let t = match &to {
+                TabTarget::Latest => st.tabs.last(),
+                TabTarget::Index(n) => st.tabs.get(*n),
+                TabTarget::UrlContains(s) => st.tabs.iter().find(|t| t.url.contains(s.as_str())),
+            };
+            t.map(|t| (t.target_id.clone(), t.session.clone()))
+                .ok_or(DriverError::NotFound)?
+        };
+        let session = match known.or_else(|| lock(&i.children).get(&target).cloned()) {
+            Some(s) => s,
+            None => {
+                let r = i
+                    .send(
+                        &b,
+                        None,
+                        "Target.attachToTarget",
+                        json!({"targetId": target, "flatten": true}),
+                    )
+                    .await?;
+                let s = str_of(&r, "sessionId")
+                    .ok_or_else(|| DriverError::Protocol("no sessionId".into()))?
+                    .to_owned();
+                i.bootstrap(&b, &s, &target, false).await.map_err(map_cdp)?;
+                s
+            }
+        };
+        i.send(
+            &b,
+            None,
+            "Target.activateTarget",
+            json!({"targetId": target}),
+        )
+        .await?;
+        let mut st = lock(&i.state);
+        if let Some(t) = st.tabs.iter_mut().find(|t| t.target_id == target) {
+            t.session = Some(session);
+        }
+        st.current = target;
+        st.frames.clear();
+        Ok(())
+    }
+
+    async fn arm_dialog(
+        &self,
+        _cx: &CallCtx,
+        accept: bool,
+        prompt_text: Option<String>,
+    ) -> Result<(), DriverError> {
+        *lock(&self.inner.dialog) = Some((accept, prompt_text));
+        Ok(())
+    }
+
+    // ponytail: a request that never ends (websocket, long poll) keeps the page "busy"; the call then
+    // times out. Filter by resource type if a real page needs it.
+    async fn wait_network_idle(&self, cx: &CallCtx, quiet: Duration) -> Result<(), DriverError> {
+        let b = Budget::of(cx);
+        loop {
+            let idle = {
+                let n = lock(&self.inner.net);
+                n.inflight.is_empty() && n.last.elapsed() >= quiet
+            };
+            if idle {
+                return Ok(());
+            }
+            if b.cancel.is_cancelled() {
+                return Err(DriverError::Cancelled);
+            }
+            let left = b.left();
+            if left.is_zero() {
+                return Err(DriverError::Timeout);
+            }
+            tokio::time::sleep(left.min(IDLE_POLL)).await;
+        }
+    }
+
+    async fn screenshot_png_base64(&self, cx: &CallCtx) -> Result<String, DriverError> {
+        let (i, b) = (&self.inner, Budget::of(cx));
+        let tab = i.tab_session()?;
+        let r = i
+            .send(
+                &b,
+                Some(&tab),
+                "Page.captureScreenshot",
+                json!({"format": "png"}),
+            )
+            .await?;
+        str_of(&r, "data")
+            .map(str::to_owned)
+            .ok_or_else(|| DriverError::Protocol("screenshot without data".into()))
+    }
+
+    async fn close(&self, cx: &CallCtx) -> Result<(), DriverError> {
+        let (i, b) = (&self.inner, Budget::of(cx));
+        let ids: Vec<String> = lock(&i.state)
+            .tabs
+            .iter()
+            .map(|t| t.target_id.clone())
+            .collect();
+        for id in ids {
+            match i
+                .raw(&b, None, "Target.closeTarget", json!({"targetId": id}))
+                .await
+            {
+                Ok(_) => {}
+                Err(CdpError::Closed) => break, // browser already gone: nothing left to close
+                Err(CdpError::Cancelled) => return Err(DriverError::Cancelled),
+                Err(CdpError::Timeout) => return Err(DriverError::Timeout),
+                Err(_) => {} // tab already closed by the page
+            }
+        }
+        // Never Browser.close: attach mode leaves the user's browser running.
+        if let Some(h) = lock(&i.task).take() {
+            h.abort();
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn remote(m: &str) -> CdpError {
+        CdpError::Remote {
+            code: -32000,
+            message: m.into(),
+        }
+    }
+
+    #[test]
+    fn cdp_errors_map_to_driver_errors() {
+        assert_eq!(map_cdp(CdpError::Timeout), DriverError::Timeout);
+        assert_eq!(map_cdp(CdpError::Cancelled), DriverError::Cancelled);
+        assert_eq!(map_cdp(CdpError::Closed), DriverError::BrowserGone);
+        assert_eq!(
+            map_cdp(remote("Cannot find context with specified id")),
+            DriverError::Detached
+        );
+        assert_eq!(
+            map_cdp(remote("No node with given id found")),
+            DriverError::Detached
+        );
+        assert_eq!(
+            map_cdp(remote("boom")),
+            DriverError::Protocol("boom".into())
+        );
+        assert!(matches!(
+            map_cdp(CdpError::Io("x".into())),
+            DriverError::Protocol(_)
+        ));
+    }
+
+    #[test]
+    fn agent_source_carries_the_test_id_attribute() {
+        let s = agent_source("data-qa\"x");
+        assert!(s.starts_with("globalThis.__tl={config:{testIdAttribute:\"data-qa\\\"x\"}};"));
+        assert!(s.contains("testIdAttribute"));
+    }
+
+    #[test]
+    fn console_events_become_entries() {
+        let ex = json!({"exceptionDetails": {"text": "Uncaught", "exception": {"description": "Error: boom"}}});
+        assert_eq!(
+            console_entry("Runtime.exceptionThrown", &ex).map(|c| c.text),
+            Some("Error: boom".into())
+        );
+        let log = json!({"entry": {"level": "error", "text": "Failed to load"}});
+        assert_eq!(
+            console_entry("Log.entryAdded", &log).map(|c| c.level),
+            Some("error".into())
+        );
+        let warn = json!({"entry": {"level": "warning", "text": "w"}});
+        assert!(console_entry("Log.entryAdded", &warn).is_none());
+        let api = json!({"type": "error", "args": [{"type": "string", "value": "boom"}, {"type": "number", "value": 7}]});
+        assert_eq!(
+            console_entry("Runtime.consoleAPICalled", &api).map(|c| c.text),
+            Some("boom 7".into())
+        );
+        let info = json!({"type": "log", "args": []});
+        assert!(console_entry("Runtime.consoleAPICalled", &info).is_none());
+    }
+
+    fn net() -> NetState {
+        NetState {
+            urls: HashMap::new(),
+            inflight: HashSet::new(),
+            last: StdInstant::now(),
+        }
+    }
+
+    #[test]
+    fn network_events_track_inflight_and_failures() {
+        let mut n = net();
+        let sent = json!({"requestId": "1", "request": {"url": "http://x/a"}});
+        assert!(on_network("Network.requestWillBeSent", &sent, &mut n).is_none());
+        assert_eq!(n.inflight.len(), 1);
+        let resp = json!({"requestId": "1", "response": {"url": "http://x/a", "status": 404, "statusText": ""}});
+        let f = on_network("Network.responseReceived", &resp, &mut n);
+        assert_eq!(
+            f,
+            Some(NetworkFailure {
+                url: "http://x/a".into(),
+                status: Some(404),
+                reason: "HTTP 404".into()
+            })
+        );
+        let ok = json!({"requestId": "1", "response": {"url": "u", "status": 200}});
+        assert!(on_network("Network.responseReceived", &ok, &mut n).is_none());
+        on_network(
+            "Network.loadingFinished",
+            &json!({"requestId": "1"}),
+            &mut n,
+        );
+        assert!(n.inflight.is_empty());
+
+        on_network(
+            "Network.requestWillBeSent",
+            &json!({"requestId": "2", "request": {"url": "http://x/b"}}),
+            &mut n,
+        );
+        let failed = json!({"requestId": "2", "errorText": "net::ERR_FAILED"});
+        let f = on_network("Network.loadingFailed", &failed, &mut n);
+        assert_eq!(
+            f.map(|f| (f.url, f.reason)),
+            Some(("http://x/b".into(), "net::ERR_FAILED".into()))
+        );
+        on_network(
+            "Network.requestWillBeSent",
+            &json!({"requestId": "3", "request": {"url": "u"}}),
+            &mut n,
+        );
+        let aborted = json!({"requestId": "3", "errorText": "net::ERR_ABORTED", "canceled": true});
+        assert!(on_network("Network.loadingFailed", &aborted, &mut n).is_none());
+        assert!(n.inflight.is_empty());
+    }
+
+    #[test]
+    fn tabs_are_tracked_only_when_opened_by_a_known_tab() {
+        let mut tabs = vec![Tab {
+            target_id: "own".into(),
+            session: None,
+            url: "about:blank".into(),
+        }];
+        let page = |id: &str, opener: Option<&str>| json!({"type": "page", "targetId": id, "url": "http://x/", "openerId": opener});
+        track_target(&mut tabs, &page("user-tab", None));
+        track_target(&mut tabs, &page("stranger", Some("elsewhere")));
+        assert_eq!(tabs.len(), 1);
+        track_target(&mut tabs, &page("popup", Some("own")));
+        track_target(&mut tabs, &page("popup2", Some("popup")));
+        assert_eq!(
+            tabs.iter()
+                .map(|t| t.target_id.as_str())
+                .collect::<Vec<_>>(),
+            ["own", "popup", "popup2"]
+        );
+        track_target(
+            &mut tabs,
+            &json!({"type": "page", "targetId": "popup", "url": "http://x/new"}),
+        );
+        assert_eq!(tabs[1].url, "http://x/new");
+        track_target(
+            &mut tabs,
+            &json!({"type": "iframe", "targetId": "f", "openerId": "own"}),
+        );
+        assert_eq!(tabs.len(), 3);
+    }
+}
