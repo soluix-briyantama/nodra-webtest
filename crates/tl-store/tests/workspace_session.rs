@@ -269,3 +269,99 @@ fn corrupt_db_degrades_history_only() {
     }
     assert!(ws.history().is_none());
 }
+
+/// Directory link that works without privileges: junction on Windows, symlink on unix.
+fn link_dir(target: &Path, link: &Path) -> bool {
+    #[cfg(windows)]
+    {
+        std::process::Command::new("cmd")
+            .args(["/c", "mklink", "/J"])
+            .arg(link)
+            .arg(target)
+            .output()
+            .is_ok_and(|o| o.status.success())
+    }
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(target, link).is_ok()
+    }
+}
+
+#[test]
+fn history_failure_never_fails_open() {
+    let t = tempfile::tempdir().unwrap();
+    drop(created(t.path()));
+    fs::remove_dir_all(t.path().join(".testlite")).unwrap();
+    fs::write(t.path().join(".testlite"), "file").unwrap();
+    let ws = OpenWorkspace::open(t.path(), deps()).unwrap();
+    assert!(matches!(
+        ws.info().history,
+        HistoryStatus::Unavailable { .. }
+    ));
+    assert!(ws.history().is_none());
+}
+
+#[test]
+fn state_dir_link_escape_writes_nothing_outside() {
+    let t = tempfile::tempdir().unwrap();
+    let out = tempfile::tempdir().unwrap();
+    drop(created(t.path()));
+    fs::remove_dir_all(t.path().join(".testlite")).unwrap();
+    if !link_dir(out.path(), &t.path().join(".testlite")) {
+        return; // cannot create a link on this machine
+    }
+    let ws = OpenWorkspace::open(t.path(), deps()).unwrap();
+    assert!(matches!(
+        ws.info().history,
+        HistoryStatus::Unavailable { .. }
+    ));
+    assert_eq!(fs::read_dir(out.path()).unwrap().count(), 0);
+}
+
+#[test]
+fn manifest_link_escape_fails_open() {
+    let t = tempfile::tempdir().unwrap();
+    let out = tempfile::tempdir().unwrap();
+    if !link_dir(out.path(), &t.path().join(MANIFEST_FILE)) {
+        return; // cannot create a link on this machine
+    }
+    let e = OpenWorkspace::open(t.path(), deps()).err().unwrap();
+    assert!(matches!(e, StoreError::InvalidPath { .. }), "{e:?}");
+}
+
+#[test]
+fn newer_schema_with_odd_id_and_name_opens_read_only() {
+    let t = tempfile::tempdir().unwrap();
+    fs::write(
+        manifest(t.path()),
+        "schemaVersion: 2\nid: 12345\nname:\n  en: x\n",
+    )
+    .unwrap();
+    let ws = OpenWorkspace::open(t.path(), deps()).unwrap();
+    let i = ws.info();
+    assert_eq!(i.read_only.unwrap().found_version, 2);
+    assert_eq!(i.id, None);
+    assert_eq!(i.name, t.path().file_name().unwrap().to_string_lossy());
+}
+
+#[test]
+fn reload_to_newer_drops_history_and_blocks_save() {
+    let t = tempfile::tempdir().unwrap();
+    let mut ws = created(t.path());
+    let v1 = fs::read_to_string(manifest(t.path())).unwrap();
+    assert!(ws.history().is_some());
+    fs::write(manifest(t.path()), "schemaVersion: 2\nname: N\n").unwrap();
+    ws.reload_file(MANIFEST_FILE, true).unwrap();
+    assert!(ws.history().is_none());
+    let w = tl_core::Workspace::new(id(), "X".into());
+    let e = ws.save_workspace(&w).err().unwrap();
+    assert!(matches!(e, StoreError::UnsupportedSchemaVersion { .. }));
+    assert_eq!(
+        fs::read_to_string(manifest(t.path())).unwrap(),
+        "schemaVersion: 2\nname: N\n"
+    );
+    fs::write(manifest(t.path()), v1).unwrap();
+    let i = ws.reload_file(MANIFEST_FILE, true).unwrap();
+    assert!(ws.history().is_some());
+    assert_eq!(i.history, HistoryStatus::Ready);
+}

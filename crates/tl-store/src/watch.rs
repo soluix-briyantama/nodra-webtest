@@ -238,6 +238,23 @@ mod tests {
     }
 
     #[test]
+    fn unreadable_file_still_reports_modified() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.yml"), b"one").unwrap();
+        let root = WorkspaceRoot::open(dir.path()).unwrap();
+        let registry = Arc::new(Mutex::new(FileRegistry::default()));
+        let (tx, rx) = mpsc::channel();
+        let tx = Mutex::new(tx);
+        let sink: ChangeSink = Arc::new(move |c| {
+            let _ = tx.lock().unwrap().send(c);
+        });
+        let _w = WorkspaceWatcher::start(&root, Arc::new(DenyRead), registry, sink).unwrap();
+        std::fs::write(root.canonical().join("a.yml"), b"two").unwrap();
+        let c = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!((c.path.as_str(), c.kind), ("a.yml", ChangeKind::Modified));
+    }
+
+    #[test]
     fn dirty_file_reports_conflict() {
         let f = fixture();
         f.registry.lock().unwrap().set_dirty("a.yml", true);

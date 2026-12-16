@@ -69,21 +69,20 @@ fn newer_status(found: u32) -> (ReadOnly, HistoryStatus) {
 fn bootstrap_history(
     deps: &Deps,
     root: &WorkspaceRoot,
-) -> Result<(Option<SqliteHistoryStore>, HistoryStatus), StoreError> {
-    clean_stale_temps(&*deps.fs, root.canonical())?;
-    let dir = ensure_state_dir(&*deps.fs, root)?;
-    Ok(
-        match SqliteHistoryStore::open(&dir.join("testlite.db"), deps.clock.clone()) {
-            Ok(h) => (Some(h), HistoryStatus::Ready),
-            Err(e) => (
-                None,
-                HistoryStatus::Unavailable {
-                    code: e.code(),
-                    message: e.to_string(),
-                },
-            ),
-        },
-    )
+) -> (Option<SqliteHistoryStore>, HistoryStatus) {
+    let opened = clean_stale_temps(&*deps.fs, root.canonical())
+        .and_then(|_| ensure_state_dir(&*deps.fs, root))
+        .and_then(|dir| SqliteHistoryStore::open(&dir.join("testlite.db"), deps.clock.clone()));
+    match opened {
+        Ok(h) => (Some(h), HistoryStatus::Ready),
+        Err(e) => (
+            None,
+            HistoryStatus::Unavailable {
+                code: e.code(),
+                message: e.to_string(),
+            },
+        ),
+    }
 }
 
 fn check_rel(root: &WorkspaceRoot, rel: &str) -> Result<(), StoreError> {

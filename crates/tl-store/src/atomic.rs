@@ -27,6 +27,25 @@ pub fn atomic_write(fs: &dyn FileSystem, target: &Path, bytes: &[u8]) -> Result<
     Ok(())
 }
 
+/// True only for names `atomic_write` produces: `.<name>.<digits>-<digits>.tl-tmp`.
+fn is_our_temp(name: &str) -> bool {
+    let Some(stem) = name
+        .strip_prefix('.')
+        .and_then(|n| n.strip_suffix(TEMP_SUFFIX))
+    else {
+        return false;
+    };
+    let Some((base, tag)) = stem.rsplit_once('.') else {
+        return false;
+    };
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    !base.is_empty()
+        && tag
+            .split_once('-')
+            .is_some_and(|(a, b)| digits(a) && digits(b))
+}
+
+/// Best effort: a file that cannot be removed (locked, another process's live temp) is skipped.
 pub fn clean_stale_temps(fs: &dyn FileSystem, root: &Path) -> Result<usize, StoreError> {
     let mut count = 0;
     for e in fs.read_dir(root).map_err(|e| StoreError::io(root, e))? {
@@ -151,6 +170,36 @@ mod tests {
         assert_eq!(clean_stale_temps(&StdFileSystem, d.path()).unwrap(), 1);
         assert!(names(&sub).is_empty());
         assert_eq!(std::fs::read(&t).unwrap(), b"old");
+    }
+
+    #[test]
+    fn keeps_foreign_tl_tmp_files() {
+        let d = tempfile::tempdir().unwrap();
+        let sub = d.path().join("tests");
+        std::fs::create_dir(&sub).unwrap();
+        for n in [
+            "notes.tl-tmp",
+            ".x.yml.tl-tmp",
+            ".x.yml.a-b.tl-tmp",
+            "x.yml.1-0.tl-tmp",
+        ] {
+            std::fs::write(sub.join(n), b"mine").unwrap();
+        }
+        std::fs::write(sub.join(".x.yml.1-0.tl-tmp"), b"half").unwrap();
+        assert_eq!(clean_stale_temps(&StdFileSystem, d.path()).unwrap(), 1);
+        assert_eq!(names(&sub).len(), 4);
+        assert!(!sub.join(".x.yml.1-0.tl-tmp").exists());
+    }
+
+    #[test]
+    fn remove_failure_does_not_abort_cleanup() {
+        let d = tempfile::tempdir().unwrap();
+        std::fs::write(d.path().join(".x.yml.1-0.tl-tmp"), b"half").unwrap();
+        let fs = FaultFs {
+            fail_remove: true,
+            ..Default::default()
+        };
+        assert_eq!(clean_stale_temps(&fs, d.path()).unwrap(), 0);
     }
 
     #[test]
