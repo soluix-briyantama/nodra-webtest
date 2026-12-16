@@ -55,7 +55,7 @@ Points the prototype SHALL settle (R12.8):
 | Step table | Own component with row virtualization; keyboard reordering and move up/down commands (R2.3, R2.4) |
 | Undo and redo | Command stack in the UI over the core's edit commands (R2.3) |
 | Accessibility | WCAG 2.2 AA for core flows (NFR-8); semantic table, focus management, non-drag alternatives |
-| IPC types | Rust-side types exported to TypeScript so command payloads are typed on both sides; the generator is chosen in the prototype |
+| IPC types | `ts-rs` 12 on the DTOs in `src-tauri`; `ErrorCode` via the optional `ts` feature of `tl-core`; generated files committed in `ui/src/lib/ipc/generated/` and checked for drift in CI ([ADR-0011](adr/0011-ipc-types-ts-rs.md)) |
 
 Rules:
 
@@ -139,7 +139,7 @@ Conventions live in [database standards](../engineering/database-standards.md).
 | Change detection | A file watcher (`notify`) plus content hash before write, so outside edits are detected and unsaved edits are never overwritten silently (R1.5) |
 | Newer schema | Open read-only with an explanation (R1.4) |
 
-Crate status. `serde_yaml` is the API this document assumes, but the crate is archived and marked deprecated on crates.io (last release 0.9.34, 2024-03). Fase 0 chooses between pinning it as-is and a maintained serde-compatible fork (for example `serde-saphyr` or `serde_norway`), using three tests: round-trip with identical bytes, stable key order, and clear error positions for hand-edited files. The choice is hidden behind `tl-store`, so a swap touches one crate.
+Crate decision. `serde_yaml` is archived and deprecated, so the workspace uses `serde-saphyr` 3.1 (block style, 2-space indent), hidden behind `tl-store`'s `yaml` module. It passed the four tests (byte-identical round-trip, stable key order, line and column in parse errors, LF/2-space/single trailing newline output). Unknown keys ride in a `serde_json::Map` and are written after the known keys. See [ADR-0010](adr/0010-yaml-crate.md).
 
 ---
 
@@ -247,7 +247,7 @@ Spike results are recorded as the R12.8 sign-off (D11) and feed the [risk regist
 
 ## TS-§15. Open Decisions
 
-- YAML crate: pin `serde_yaml` or move to a maintained fork (TS-§7).
+- ~~YAML crate~~: decided, `serde-saphyr` ([ADR-0010](adr/0010-yaml-crate.md)).
 - WebView2 delivery mode for the Windows installer (TS-§2).
 - Whether Safari ships or only Firefox on the WebDriver adapter (OP-4).
 - Video recording needs an encoder; none ships unless OP-5 resolves in favor.

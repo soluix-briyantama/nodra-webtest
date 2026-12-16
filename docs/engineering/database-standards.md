@@ -69,7 +69,7 @@ Rule: nothing in the database may be required to open, edit, or run a workspace.
 | Format | YAML, UTF-8 without BOM, LF line endings always (avoids Git diffs across OSes) | R1.3, D3 |
 | Determinism | Fixed key order per schema, user-named map keys sorted, list order kept, defaults omitted, no volatile fields (no timestamps, no absolute paths); re-saving an unchanged file is byte-identical (golden tests) | R1.3 |
 | Schema version | `schemaVersion` first key of every file. Older: migrate forward in memory, write the new version on the next save, after a copy of the whole file to `.testlite/backup/` *(proposal)*. Newer: open read-only (GUI) and explain why; CLI exits 2; writes fail with `UNSUPPORTED_SCHEMA_VERSION` | R1.4, R11.3 |
-| Unknown keys | Preserved on load and save, in their original position within the map | NFR-10 |
+| Unknown keys | Preserved on load and save, kept after the known keys of the same map in their original relative order (serialization is struct-driven, so an unknown key does not keep its original position; [ADR-0010](../architecture/adr/0010-yaml-crate.md)) | NFR-10 |
 | Atomic write | Write to a temp file in the same folder, `fsync`, then rename over the target (`tempfile::NamedTempFile::persist`, which replaces the target on Windows). Never write in place; never leave a temp file behind on error | R1.3, NFR-5 |
 | External edits | A `notify` watcher on the workspace root (excluding `.testlite/`) debounces events and compares file content hashes; a changed file offers reload; a file with unsaved edits is never overwritten silently, and a conflict prompt keeps the editor copy | R1.5 |
 | Own writes | The app records the hash of each file it writes and ignores the matching watcher event | R1.5 |

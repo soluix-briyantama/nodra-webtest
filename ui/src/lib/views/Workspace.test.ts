@@ -1,0 +1,78 @@
+import { flushSync, mount, unmount } from 'svelte';
+import { afterEach, expect, test, vi } from 'vitest';
+import type { WorkspaceInfoDto } from '../ipc';
+
+vi.mock('../ipc', () => ({
+  normalize: (e: unknown) => (typeof e === 'object' && e !== null && 'code' in e ? e : { code: 'INTERNAL', message: String(e), details: null }),
+  reloadFile: vi.fn().mockResolvedValue(null),
+  closeWorkspace: vi.fn(),
+  listRecent: vi.fn().mockResolvedValue([]),
+}));
+import * as ipc from '../ipc';
+import { workspace } from '../state/workspace.svelte';
+import Workspace from './Workspace.svelte';
+
+const base: WorkspaceInfoDto = { root: 'C:\\w', name: 'W', id: null, readOnly: null, history: { kind: 'ready' } };
+const tick = () => new Promise((r) => setTimeout(r));
+const btn = (t: string) => [...document.querySelectorAll('button')].find((b) => b.textContent === t);
+let app: ReturnType<typeof mount>;
+afterEach(() => {
+  void unmount(app);
+  workspace.info = null;
+  workspace.externalChange = null;
+  vi.clearAllMocks();
+});
+const show = (info: WorkspaceInfoDto) => {
+  workspace.info = info;
+  app = mount(Workspace, { target: document.body });
+  flushSync();
+};
+
+test('read-only banner', () => {
+  show({ ...base, readOnly: { foundVersion: 3, supportedVersion: 1 } });
+  expect(document.body.textContent).toContain('Opened read-only: this file was saved by a newer Testlite (schema 3)');
+});
+
+test('history unavailable banner', () => {
+  show({ ...base, history: { kind: 'unavailable', code: 'CORRUPT', message: 'bad db' } });
+  expect(document.body.textContent).toContain('History unavailable: bad db (CORRUPT)');
+});
+
+test('conflict reload asks first; Esc cancels; Discard reloads', async () => {
+  show(base);
+  workspace.externalChange = { path: 'testlite.workspace.yml', kind: 'modified', conflict: true };
+  flushSync();
+  expect(document.body.textContent).toContain('File changed on disk. Reload or keep your edits');
+  btn('Reload')?.click();
+  flushSync();
+  const dlg = document.querySelector('[role=dialog]');
+  expect(dlg?.textContent).toContain('Discard your unsaved edits to testlite.workspace.yml?');
+  dlg?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  flushSync();
+  expect(document.querySelector('[role=dialog]')).toBeNull();
+  expect(ipc.reloadFile).not.toHaveBeenCalled();
+  btn('Reload')?.click();
+  flushSync();
+  btn('Discard edits')?.click();
+  await tick();
+  expect(ipc.reloadFile).toHaveBeenCalledWith('testlite.workspace.yml', true);
+});
+
+test('focus leaves body after discard; busy disables buttons', async () => {
+  show(base);
+  workspace.externalChange = { path: 'testlite.workspace.yml', kind: 'modified', conflict: true };
+  flushSync();
+  btn('Reload')?.click();
+  flushSync();
+  vi.mocked(ipc.reloadFile).mockResolvedValue(base);
+  btn('Discard edits')?.click();
+  await tick();
+  expect(document.activeElement).not.toBe(document.body);
+  workspace.externalChange = { path: 'testlite.workspace.yml', kind: 'modified', conflict: false };
+  workspace.busy = true;
+  flushSync();
+  const bs = [...document.querySelectorAll('button')];
+  expect(bs.length).toBe(3);
+  expect(bs.every((b) => b.disabled)).toBe(true);
+  workspace.busy = false;
+});

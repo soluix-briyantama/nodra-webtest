@@ -10,3 +10,13 @@ workspace = true
 
 [dependencies]
 tl-core = { path = "../tl-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+thiserror = "2"
+serde-saphyr = { version = "3.1", default-features = false, features = ["serialize", "deserialize"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
+notify-debouncer-full = "0.8"
+ulid = "3"
+
+[dev-dependencies]
+tempfile = "3"

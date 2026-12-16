@@ -1,0 +1,3 @@
+crates/tl-store/tests/golden/*.yml text eol=lf
+ui/src/lib/ipc/generated/*.ts text eol=lf
+*.rs text eol=lf

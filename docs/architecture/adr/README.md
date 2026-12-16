@@ -10,11 +10,13 @@ ADRs capture decisions that are costly to reverse. Format: MADR-lite (Status, Co
 | [0002](0002-tauri-svelte-rust-stack.md) | Tauri 2, Svelte 5, Rust, SQLite stack | Accepted (budgets are proposals until Fase 0) |
 | [0003](0003-no-bundled-browser-cdp-first.md) | No bundled browser, CDP first | Accepted |
 | [0004](0004-driver-port-cdp-and-webdriver.md) | Driver port with CDP and WebDriver adapters | Accepted |
-| [0005](0005-text-workspace-and-sqlite-split.md) | Storage split: text workspace and SQLite | Accepted (split, SQLite) / Proposed (YAML crate) |
+| [0005](0005-text-workspace-and-sqlite-split.md) | Storage split: text workspace and SQLite | Accepted |
 | [0006](0006-recorder-by-injection.md) | Recorder by injection over CDP | Accepted |
 | [0007](0007-multi-locator-and-healing.md) | Multi-locator elements and confirm-to-heal | Accepted |
 | [0008](0008-one-engine-gui-and-cli.md) | One engine for GUI and CLI | Accepted |
 | [0009](0009-webview-idle-memory-budget.md) | WebView2 idle memory against R12.3 | Accepted |
+| [0010](0010-yaml-crate.md) | YAML crate: `serde-saphyr` | Accepted |
+| [0011](0011-ipc-types-ts-rs.md) | IPC types generated with ts-rs | Accepted |
 
 ## Status values
 

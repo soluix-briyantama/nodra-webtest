@@ -28,7 +28,7 @@ E00 → E01 → E02 → E03 (membutuhkan E04) → E08 secrets → E06 → E05 (b
 ## 4. Daftar periksa per fase
 
 ### Fase 0
-- [ ] Scaffold Cargo workspace, shell Tauri, CI (job `fast`) (E00-S01)
+- [x] Scaffold Cargo workspace, shell Tauri, CI (job `fast`) (E00-S01)
 - [x] Prototipe budget pada mesin referensi; catat angka dan keputusan terima / ruang lingkup ulang apa pun (E00-S02)
 - [x] Launch CDP, inject, klik pada Chrome dan Edge (E00-S03)
 - [x] Spike recorder yang di-inject pada halaman Angular, tanpa ekstensi (E00-S04)

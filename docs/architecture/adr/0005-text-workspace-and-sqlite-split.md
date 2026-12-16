@@ -3,7 +3,7 @@
 ## Status
 
 - Storage split (D3) and SQLite through `rusqlite`: **Accepted**.
-- YAML crate (`serde_yaml` pinned versus a maintained fork): **Proposed**; settled in Fase 0 ([TS-§7](../tech-stack.md)).
+- YAML crate: **Accepted** (2026-12-16), `serde-saphyr`, see [ADR-0010](0010-yaml-crate.md).
 
 ## Context
 

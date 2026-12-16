@@ -111,7 +111,14 @@ id: 01JF3Q8Y2K7M5N9R4T6V8W0XZB
 name: BCAF regression
 settings:
   testIdAttribute: data-testid
-  locatorOrder: [testid, role, label, text, placeholder, css, xpath]
+  locatorOrder:
+  - testid
+  - role
+  - label
+  - text
+  - placeholder
+  - css
+  - xpath
   timeoutMs: 10000
   retention:
     keepRuns: 50
@@ -123,15 +130,24 @@ profiles:
   chrome-headed:
     browser: chrome
     headless: false
-    viewport: {width: 1366, height: 768}
+    viewport:
+      width: 1366
+      height: 768
     locale: en-US
     timezone: Asia/Jakarta
-    permissions: {camera: deny, microphone: deny, notifications: deny}
+    permissions:
+      camera: deny
+      microphone: deny
+      notifications: deny
   edge-headless:
     browser: edge
     headless: true
-    viewport: {width: 1920, height: 1080}
+    viewport:
+      width: 1920
+      height: 1080
 ```
+
+The example is the canonical emitted form (block style, lists not indented under their key); flow style such as `[a, b]` is read and normalized on the next save ([ADR-0010](adr/0010-yaml-crate.md)).
 
 Profile keys: `browser` (`chrome`, `edge`; `firefox`, `safari` with the WebDriver adapter, R6.5), `headless`, `viewport`, `device`, `locale`, `timezone`, `geolocation` (`latitude`, `longitude`), `permissions` (camera, microphone, notifications, clipboard: `allow` or `deny`), `flags` (list), `proxy`, `userDataDir`. An absent `userDataDir` means a dedicated temporary directory per run (R6.2); a value is a persistent profile and is flagged non-portable.
 

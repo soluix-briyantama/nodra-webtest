@@ -1,11 +1,62 @@
 //! Testlite desktop shell. Wiring only; behavior lives in the inner crates.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[cfg(test)]
+mod command_names;
+mod commands;
+mod dto;
+mod state;
+
+use std::sync::{Arc, Mutex};
+
+use tauri::Manager;
+use tl_store::{Deps, RecentWorkspaces, StdFileSystem, SystemClock};
+
 fn main() {
-    if tauri::Builder::default()
-        .run(tauri::generate_context!())
-        .is_err()
-    {
+    let result = tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            let fs = Arc::new(StdFileSystem);
+            let clock = Arc::new(SystemClock);
+            let dir = app.path().app_data_dir()?;
+            app.manage(state::AppState {
+                current: Arc::new(Mutex::new(None)),
+                recent: Arc::new(RecentWorkspaces::new(fs.clone(), clock.clone(), &dir)),
+                deps: Deps { fs, clock },
+                op_lock: Arc::new(Mutex::new(())),
+            });
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::workspace_pick_folder,
+            commands::workspace_create,
+            commands::workspace_open,
+            commands::workspace_recent,
+            commands::workspace_close,
+            commands::file_reload,
+            commands::file_keep_edits,
+        ])
+        .run(tauri::generate_context!());
+    if result.is_err() {
         std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// `COMMANDS` (build manifest) must list exactly the handler names above.
+    #[test]
+    fn command_names_match_handler_list() {
+        let src = include_str!("main.rs");
+        let body = src
+            .split("generate_handler![")
+            .nth(1)
+            .and_then(|s| s.split(']').next())
+            .unwrap();
+        let names: Vec<&str> = body
+            .split(',')
+            .filter_map(|s| s.trim().strip_prefix("commands::"))
+            .collect();
+        assert_eq!(names, super::command_names::COMMANDS);
     }
 }

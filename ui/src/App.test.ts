@@ -1,13 +1,15 @@
 import { flushSync, mount, unmount } from 'svelte';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
+
+vi.mock('./lib/ipc', () => ({
+  listRecent: vi.fn().mockResolvedValue([]),
+  onWorkspaceChanged: vi.fn().mockResolvedValue(() => {}),
+}));
 import App from './App.svelte';
 
-test('button counts clicks', () => {
+test('renders welcome when no workspace is open', () => {
   const app = mount(App, { target: document.body });
-  const btn = document.querySelector('button');
-  expect(btn?.textContent).toBe('Clicks: 0');
-  btn?.click();
   flushSync();
-  expect(btn?.textContent).toBe('Clicks: 1');
+  expect(document.body.textContent).toContain('A workspace is a folder that holds your tests.');
   void unmount(app);
 });

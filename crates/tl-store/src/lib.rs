@@ -1,6 +1,31 @@
 //! Workspace files and SQLite persistence.
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn crate_links() {}
-}
+
+pub mod atomic;
+pub mod clock;
+pub mod error;
+pub mod fs;
+pub mod history;
+pub mod ids;
+pub mod manifest;
+pub mod path;
+pub mod recent;
+pub mod registry;
+pub mod session;
+pub mod state_dir;
+pub mod watch;
+pub mod yaml;
+
+pub use atomic::{atomic_write, clean_stale_temps, TEMP_SUFFIX};
+pub use clock::SystemClock;
+pub use error::StoreError;
+pub use fs::StdFileSystem;
+pub use history::SqliteHistoryStore;
+pub use ids::new_workspace_id;
+pub use manifest::{create_layout, read_manifest, ManifestLoad, LAYOUT_DIRS, MANIFEST_FILE};
+pub use path::{WorkspacePath, WorkspaceRoot};
+pub use recent::{RecentEntry, RecentWorkspaces};
+pub use registry::{hash_bytes, FileRegistry};
+pub use session::{Deps, HistoryStatus, OpenWorkspace, ReadOnly, WorkspaceInfo};
+pub use state_dir::{ensure_state_dir, STATE_DIR};
+pub use watch::{ChangeKind, ChangeSink, WorkspaceChange, WorkspaceWatcher};
+pub use yaml::{from_yaml, to_yaml};
