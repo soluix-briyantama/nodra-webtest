@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-test-keep-edits"
+description = "Enables the test_keep_edits command without any pre-configured scope."
+commands.allow = ["test_keep_edits"]
+
+[[permission]]
+identifier = "deny-test-keep-edits"
+description = "Denies the test_keep_edits command without any pre-configured scope."
+commands.deny = ["test_keep_edits"]

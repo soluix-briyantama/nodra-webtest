@@ -17,6 +17,7 @@ ADRs capture decisions that are costly to reverse. Format: MADR-lite (Status, Co
 | [0009](0009-webview-idle-memory-budget.md) | WebView2 idle memory against R12.3 | Accepted |
 | [0010](0010-yaml-crate.md) | YAML crate: `serde-saphyr` | Accepted |
 | [0011](0011-ipc-types-ts-rs.md) | IPC types generated with ts-rs | Accepted |
+| [0012](0012-edit-commands-in-core.md) | Edit commands live in `tl-core` | Accepted |
 
 ## Status values
 

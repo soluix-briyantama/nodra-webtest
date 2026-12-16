@@ -35,6 +35,14 @@ fn main() {
             commands::workspace_close,
             commands::file_reload,
             commands::file_keep_edits,
+            commands::test_list,
+            commands::test_create,
+            commands::test_read,
+            commands::test_apply_edit,
+            commands::test_save,
+            commands::test_validate,
+            commands::test_reload,
+            commands::test_keep_edits,
         ])
         .run(tauri::generate_context!());
     if result.is_err() {

@@ -1,0 +1,17 @@
+schemaVersion: 1
+id: 01JF3QA1B2C3D4E5F6G7H8J9KM
+name: Future keys
+steps:
+- id: s1
+  action: click
+  target:
+    locators:
+    - kind: css
+      futureLocatorKey: 3
+      value: button
+  value: "007"
+  stepFuture:
+    "on": true
+    ratio: 0.5
+zzz: 1
+aaa: later

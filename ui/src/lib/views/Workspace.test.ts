@@ -19,7 +19,7 @@ let app: ReturnType<typeof mount>;
 afterEach(() => {
   void unmount(app);
   workspace.info = null;
-  workspace.externalChange = null;
+  workspace.externalChanges = {};
   vi.clearAllMocks();
 });
 const show = (info: WorkspaceInfoDto) => {
@@ -40,7 +40,7 @@ test('history unavailable banner', () => {
 
 test('conflict reload asks first; Esc cancels; Discard reloads', async () => {
   show(base);
-  workspace.externalChange = { path: 'testlite.workspace.yml', kind: 'modified', conflict: true };
+  workspace.externalChanges = { 'testlite.workspace.yml': { path: 'testlite.workspace.yml', kind: 'modified', conflict: true } };
   flushSync();
   expect(document.body.textContent).toContain('File changed on disk. Reload or keep your edits');
   btn('Reload')?.click();
@@ -60,7 +60,7 @@ test('conflict reload asks first; Esc cancels; Discard reloads', async () => {
 
 test('focus leaves body after discard; busy disables buttons', async () => {
   show(base);
-  workspace.externalChange = { path: 'testlite.workspace.yml', kind: 'modified', conflict: true };
+  workspace.externalChanges = { 'testlite.workspace.yml': { path: 'testlite.workspace.yml', kind: 'modified', conflict: true } };
   flushSync();
   btn('Reload')?.click();
   flushSync();
@@ -68,11 +68,10 @@ test('focus leaves body after discard; busy disables buttons', async () => {
   btn('Discard edits')?.click();
   await tick();
   expect(document.activeElement).not.toBe(document.body);
-  workspace.externalChange = { path: 'testlite.workspace.yml', kind: 'modified', conflict: false };
+  workspace.externalChanges = { 'testlite.workspace.yml': { path: 'testlite.workspace.yml', kind: 'modified', conflict: false } };
   workspace.busy = true;
   flushSync();
-  const bs = [...document.querySelectorAll('button')];
-  expect(bs.length).toBe(3);
-  expect(bs.every((b) => b.disabled)).toBe(true);
+  const bs = ['Close workspace', 'Reload', 'Keep my edits'].map(btn);
+  expect(bs.every((b) => b?.disabled)).toBe(true);
   workspace.busy = false;
 });

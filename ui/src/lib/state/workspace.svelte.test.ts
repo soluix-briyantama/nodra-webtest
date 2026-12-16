@@ -5,6 +5,7 @@ vi.mock('../ipc', () => ({
   normalize: (e: unknown) => (typeof e === 'object' && e !== null && 'code' in e ? e : { code: 'INTERNAL', message: String(e), details: null }),
   openWorkspace: vi.fn(),
   reloadFile: vi.fn(),
+  listTests: vi.fn().mockResolvedValue([]),
   listRecent: vi.fn().mockResolvedValue([]),
   onWorkspaceChanged: vi.fn(),
 }));
@@ -29,13 +30,13 @@ test('only manifest changes are kept; reload(true) clears', async () => {
   });
   await workspace.init();
   cb({ path: 'tests/a.yml', kind: 'modified', conflict: false });
-  expect(workspace.externalChange).toBeNull();
+  expect(workspace.externalChanges['testlite.workspace.yml']).toBeUndefined();
   cb({ path: 'testlite.workspace.yml', kind: 'modified', conflict: true });
-  expect(workspace.externalChange?.conflict).toBe(true);
+  expect(workspace.externalChanges['testlite.workspace.yml']?.conflict).toBe(true);
   vi.mocked(ipc.reloadFile).mockResolvedValue(info);
   await workspace.reload(true);
   expect(ipc.reloadFile).toHaveBeenCalledWith('testlite.workspace.yml', true);
-  expect(workspace.externalChange).toBeNull();
+  expect(workspace.externalChanges['testlite.workspace.yml']).toBeUndefined();
 });
 
 test('non-IPC throw is normalized to INTERNAL', async () => {

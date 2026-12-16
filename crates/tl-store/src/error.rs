@@ -41,6 +41,10 @@ pub enum StoreError {
     UnsavedEdits { path: String },
     #[error("invalid argument: {0}")]
     InvalidArgument(String),
+    #[error("test not found: {path}")]
+    TestNotFound { path: String },
+    #[error("circular call: {}", cycle.join(" -> "))]
+    CircularCall { path: String, cycle: Vec<String> },
 }
 
 fn loc(line: Option<u32>, column: Option<u32>) -> String {
@@ -73,6 +77,8 @@ impl StoreError {
             Self::FileChangedOnDisk { .. } => ErrorCode::FileChangedOnDisk,
             Self::UnsavedEdits { .. } => ErrorCode::UnsavedEdits,
             Self::InvalidArgument(_) => ErrorCode::InvalidArgument,
+            Self::TestNotFound { .. } => ErrorCode::TestNotFound,
+            Self::CircularCall { .. } => ErrorCode::CircularCall,
         }
     }
 }
@@ -96,5 +102,17 @@ mod tests {
             StoreError::io("p", io::Error::other("e")).code(),
             ErrorCode::Io
         );
+    }
+
+    #[test]
+    fn test_error_codes() {
+        let nf = StoreError::TestNotFound { path: "a".into() };
+        assert_eq!(nf.code(), ErrorCode::TestNotFound);
+        let c = StoreError::CircularCall {
+            path: "a".into(),
+            cycle: vec!["a".into(), "b".into(), "a".into()],
+        };
+        assert_eq!(c.code(), ErrorCode::CircularCall);
+        assert_eq!(c.to_string(), "circular call: a -> b -> a");
     }
 }

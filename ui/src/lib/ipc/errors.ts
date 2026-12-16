@@ -30,6 +30,13 @@ export function describeError(e: IpcError, operation = 'Request'): string {
       return f(e.message, 'Correct the input, then try again');
     case 'NO_OPEN_WORKSPACE':
       return f('no workspace is open', 'Open or create a workspace first');
+    case 'CIRCULAR_CALL': {
+      const cycle = typeof e.details === 'object' && e.details !== null && 'cycle' in e.details ? e.details.cycle : null;
+      const cause = Array.isArray(cycle) && cycle.every((x) => typeof x === 'string') ? `circular call ${cycle.join(' -> ')}` : 'these tests call each other';
+      return f(cause, 'Remove one of the run test steps in the loop, then save');
+    }
+    case 'TEST_NOT_FOUND':
+      return f('the test file does not exist', 'Reload the test list, or create the test again');
     case 'INTERNAL':
       return f(e.message, 'Try again; report it if it persists');
     default: {

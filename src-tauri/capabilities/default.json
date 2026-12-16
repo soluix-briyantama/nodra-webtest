@@ -11,6 +11,14 @@
     "allow-workspace-recent",
     "allow-workspace-close",
     "allow-file-reload",
-    "allow-file-keep-edits"
+    "allow-file-keep-edits",
+    "allow-test-list",
+    "allow-test-create",
+    "allow-test-read",
+    "allow-test-apply-edit",
+    "allow-test-save",
+    "allow-test-validate",
+    "allow-test-reload",
+    "allow-test-keep-edits"
   ]
 }
