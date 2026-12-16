@@ -13,6 +13,8 @@ Mockup directory below: `MD = .opendesign/testlite-ui/`. Mockup data is fictiona
 | `MD/shell.css` | App grid (`body.app`), top bar, sidebar, main, inspector, footer, step table, locator `ol`, `.banner`, reflow at 1200 px |
 | `MD/components.css` | Component layer: `--cmp-*` properties and component rules. Class API table at the top of the file |
 | `MD/theme.js` | Sets `data-theme` on `<html>`: saved choice, else OS; `?theme=` for previews. Appends the toggle after the Help button in `header.top` |
+| `MD/icons.css` | One CSS-mask icon per meaning (`.ic .ic-check` ...), drawn from `currentColor`; no network, works from `file://` and the Tauri origin |
+| `MD/forced-colors.css` | `@media (forced-colors: active)` rules: Windows High Contrast; restores focus, selection, badge and banner edges with system colors |
 | `MD/grid.js` | Keyboard model for every `[role=grid]`: roving tabindex, arrows, Home/End, Ctrl+Home/End, row select |
 | `MD/tabs.js` | Keyboard behavior for every `[role=tablist]`: click, arrows with wrap, Home/End, automatic activation; used by `paused-run.html` |
 | `MD/dialog.js` | Dialog behavior for the mockups: open, focus trap, `inert` background, `Esc`, focus return |
@@ -21,7 +23,7 @@ Mockup directory below: `MD = .opendesign/testlite-ui/`. Mockup data is fictiona
 | `MD/components.html` | Component catalog: every component with its states, light and dark |
 | `MD/preview*.png` | Review screenshots (`preview.png`, `preview-<screen>-<theme>.png`). Generated, not a source; never referenced by pages |
 
-CSS include order in every page: `tokens.css`, `theme.css`, `shell.css`, `components.css`. Then `theme.js` in `<head>` and `grid.js` (`defer`) only on pages with a `role=grid`.
+CSS include order in every page: `tokens.css`, `theme.css`, `shell.css`, `components.css`, `icons.css`, `forced-colors.css` (last, so it wins). Then `theme.js` in `<head>` and `grid.js` (`defer`) only on pages with a `role=grid`.
 
 ## 2. Token layers
 
@@ -144,7 +146,8 @@ Tabs and Healing candidate row are not in `components.css`; if a second screen n
 - Step table keeps the grid ARIA contract (section 2 of ui-guidelines.md): `role=grid`, `aria-rowcount` including the header, `aria-rowindex`, one `tabindex=0` cell, focus ring never clipped.
 - Fonts load from local files by `@font-face` (`fonts/`); no CDN, no network. Ship the two OFL license files.
 - A new token goes into `tokens.css` first (semantic, then component), then into `components.css`. Components never read primitives.
-- Status glyphs are text placeholders; vector icons replace them, the text label stays the contract.
+- Icons are `<i class="ic ic-NAME" aria-hidden="true">` with a visible text label or an `aria-label` on the button; never a text glyph. The `/ui` icon set may swap the drawings, keeping the names and the text labels. In forced-colors mode icons are pinned to system colors (`forced-colors.css`).
+- Windows High Contrast: every state carried by a tint or a shadow needs a border, underline, or `Highlight` edge in `forced-colors.css`. Check with DevTools: Rendering, emulate CSS media feature `forced-colors: active`.
 
 ## 8. Known gaps and open items
 
@@ -152,5 +155,6 @@ Tabs and Healing candidate row are not in `components.css`; if a second screen n
 |---|---|
 | Restricted-mode banner copy | Placeholder. Section 6 of ui-guidelines.md has no string for it (R14.4, Fase 4); owner to confirm |
 | Command palette binding `Ctrl+K` | Proposal, validated in usability checks |
-| Row-actions icon glyphs | Placeholders for vector icons |
+| Row-actions icons | Drawn in `icons.css` (stroke 2, 24 px grid); a designer can replace the drawings without renaming |
+| Windows High Contrast | Checked in Chromium emulation only (system palette via CDP); not on a real Windows contrast theme or NVDA |
 | Healing candidate confidence thresholds | Not specified in requirements (R16.3); the mockup shows illustrative values only |

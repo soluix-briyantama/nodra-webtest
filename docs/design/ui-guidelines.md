@@ -59,18 +59,18 @@ Principles:
 | Banner | Inline, above the editor: read-only file (R1.4), external change (R1.5), restricted mode (R14.4); has an action button and no auto-dismiss |
 | Destructive action | Names consequence and count: `Delete element "login-button"? Used in 4 steps.` (R4.6); undo where feasible (R2.3) |
 
-Status icons (the text label is the contract; glyphs may be replaced by vector icons of the same meaning in `/ui`):
+Status icons (the text label is the contract; the drawings may change in `/ui`, the meaning may not). Icons are vector (CSS-mask SVG), never text glyphs, so they render the same on every OS font set:
 
-| Status | Icon |
-|---|---|
-| Passed | ✓ |
-| Failed | ✕ |
-| Healed | ◐ |
-| Skipped | ○ |
-| Errored | ! |
-| Running | ◌ |
-| Paused | ❚❚ |
-| Disabled | ⊘ |
+| Status | Icon (`.ic-*`) | Shape |
+|---|---|---|
+| Passed | `check` | tick |
+| Failed | `x` | cross |
+| Healed | `half` | half-filled circle |
+| Skipped | `circle` | empty circle |
+| Errored | `alert` | triangle with mark |
+| Running | `circle-dashed` | dashed circle (rotates only when motion is allowed) |
+| Paused | `pause` | two bars |
+| Disabled | `ban` | circle with slash |
 
 Step table ARIA contract:
 
@@ -422,3 +422,4 @@ Sizing: layouts use CSS px and relative units; icons are vector; verify at 100%,
 - Fonts: Inter Variable and JetBrains Mono, both SIL OFL, bundled with the app and loaded by `@font-face` from local files; no CDN, no network. Weights 510 and 590 require the variable font.
 - Focus: one focus ring recipe for all focusable elements (SC 2.4.7, 2.4.11).
 - Motion: reduced-motion setting honored; status animation only to communicate running state.
+- Windows High Contrast (`forced-colors: active`): focus, selection, the current page, badges, banners and dialogs keep a visible border, underline or system-color edge; icons are pinned to system colors. Meaning never depends on a tint.
