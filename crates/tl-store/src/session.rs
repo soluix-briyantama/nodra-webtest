@@ -1,6 +1,6 @@
 //! An open workspace: manifest, change-detection registry, history store and watcher.
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use tl_core::{
@@ -16,7 +16,7 @@ use crate::manifest::{create_layout, manifest_path, read_manifest, ManifestLoad,
 use crate::path::WorkspaceRoot;
 use crate::registry::{hash_bytes, FileRegistry};
 use crate::state_dir::ensure_state_dir;
-use crate::test_files::{self, test_rel, TestLoad, TestSummary};
+use crate::test_files::{self, test_rel, FsTestSource, TestLoad, TestSummary};
 use crate::watch::{ChangeSink, WorkspaceWatcher};
 use crate::yaml::to_yaml;
 
@@ -57,6 +57,17 @@ pub struct TestView {
     /// Raw file text, only for a newer-schema test.
     pub raw: Option<String>,
     pub dirty: bool,
+}
+
+/// Everything the engine needs to run an open test.
+pub struct RunSnapshot {
+    /// In-memory copy, including unsaved edits.
+    pub test: Test,
+    pub variables: BTreeMap<String, String>,
+    pub default_timeout_ms: u32,
+    pub test_id_attribute: String,
+    pub test_source: FsTestSource,
+    pub workspace_root: PathBuf,
 }
 
 struct OpenTest {
@@ -459,6 +470,34 @@ impl OpenWorkspace {
             callees,
         };
         Ok(tl_core::validate_test(test, &ctx))
+    }
+
+    pub fn run_snapshot(&self, path: &str) -> Result<RunSnapshot, StoreError> {
+        let rel = self.test_key(path)?;
+        let open = self.open_state(path)?;
+        if let Some(ro) = &open.read_only {
+            return Err(Self::newer_err(&rel, ro));
+        }
+        let test = open
+            .test
+            .clone()
+            .ok_or_else(|| StoreError::InvalidArgument(format!("test is not open: {path}")))?;
+        // Manifest newer than supported => `ws` is None => empty variables and defaults.
+        let ws = self.ws.as_ref();
+        let settings = ws.and_then(|w| w.settings.as_ref());
+        Ok(RunSnapshot {
+            test,
+            variables: ws.map(|w| w.variables.clone()).unwrap_or_default(),
+            default_timeout_ms: settings.and_then(|s| s.timeout_ms).unwrap_or(10_000),
+            test_id_attribute: settings
+                .and_then(|s| s.test_id_attribute.clone())
+                .unwrap_or_else(|| "data-testid".to_owned()),
+            test_source: FsTestSource {
+                fs: Arc::clone(&self.deps.fs),
+                root: self.root.clone(),
+            },
+            workspace_root: self.root.canonical().to_path_buf(),
+        })
     }
 
     pub fn reload_test(&mut self, path: &str, discard_edits: bool) -> Result<TestView, StoreError> {
