@@ -25,6 +25,16 @@ flowchart LR
 | Side panel | Console, network failures, current URL of the controlled page during a run (R15.4); locator tester (R15.3); hidden when idle |
 | Result strip | Per-step status icon plus label, duration, healed marker; selecting a failed step shows screenshot and error (R5.3, R9.2) |
 | Panels | Resizable; sizes remembered locally in the workspace's `.testlite/` folder, never in test files |
+| Window | Minimum 960 x 600 logical (CSS) px; three columns from 1200 px, side panel below the main area from 960 to 1199 px; rules below |
+
+Window and reflow:
+
+- Minimum window is 960 x 600 logical (CSS) px, enforced by the host window (`src-tauri` window config `minWidth` 960, `minHeight` 600). Windows display scaling of 100-200% does not change the logical minimum.
+- At >= 1200 px: sidebar, main area, and side panel in three columns.
+- At 960-1199 px: the side panel moves below the main area with its own scroll; the sidebar stays.
+- No horizontal scroll in core flows at the minimum window size. The sidebar may collapse to an icon rail.
+- Fixed chrome sizes live in tokens (`--sidebar-w`, `--inspector-w`, `--topbar-h`, `--statusbar-h`, section 10), not in this text beyond the breakpoints.
+- Persistent top bar: a `Help` control sits in the same top-bar position on every screen, including Welcome, immediately before the theme toggle at the far right. It opens the shortcut reference and the documentation link (WCAG 2.2 SC 3.2.6).
 
 Principles:
 
@@ -39,15 +49,35 @@ Principles:
 
 | Component | Standard |
 |---|---|
-| Step table | `role=grid`; roving tabindex; arrow keys move cell, `Enter` edits, `Esc` cancels edit, `F2` edits; virtualized above 200 rows while exposing `aria-rowcount`, `aria-rowindex`; keystroke p95 < 100 ms at 1,000 steps (R12.5) |
+| Step table | `role=grid`; roving tabindex; arrow keys move cell, `Enter` edits, `Esc` cancels edit, `F2` edits; virtualized above 200 rows while exposing `aria-rowcount`, `aria-rowindex`; keystroke p95 < 100 ms at 1,000 steps (R12.5). ARIA contract below the table |
 | Step row actions | Move up, move down, duplicate, disable, delete as buttons and menu items; drag handle is optional extra, never the only path (R2.3, R2.4) |
 | Locator list | Ordered list with rank number, kind, value, match count, flags (ambiguous, fragile); reorder by move buttons (R4.4, R4.5, R4.7) |
-| Status badge | Icon + text: Passed, Failed, Healed, Skipped, Errored, Running, Paused; tabular numerals for duration |
+| Status badge | Icon + text: Passed, Failed, Healed, Skipped, Errored, Running, Paused, Disabled; tabular numerals for duration. Icons below the table |
 | Dialog | Focus trapped, focus returns to trigger, `Esc` cancels, primary button named by verb (`Save test`, `Promote locator`), never `OK` |
 | Toast | `role=status`; errors that need action use `role=alert`, persist, have a dismiss control; never the only place an error appears |
 | Command palette | `Ctrl+K` *(proposal)*; lists actions with their bindings |
 | Banner | Inline, above the editor: read-only file (R1.4), external change (R1.5), restricted mode (R14.4); has an action button and no auto-dismiss |
 | Destructive action | Names consequence and count: `Delete element "login-button"? Used in 4 steps.` (R4.6); undo where feasible (R2.3) |
+
+Status icons (the text label is the contract; glyphs may be replaced by vector icons of the same meaning in `/ui`):
+
+| Status | Icon |
+|---|---|
+| Passed | ✓ |
+| Failed | ✕ |
+| Healed | ◐ |
+| Skipped | ○ |
+| Errored | ! |
+| Running | ◌ |
+| Paused | ❚❚ |
+| Disabled | ⊘ |
+
+Step table ARIA contract:
+
+- `role=grid`; `aria-rowcount` counts the header row (rows + 1); every row has `aria-rowindex`, the header row is 1.
+- Roving tabindex on cells: exactly one cell has `tabindex=0`; rows are not tab stops.
+- The selected row has `aria-selected=true`.
+- The focus ring is never clipped by the table edge.
 
 ## 3. Core flows
 
@@ -80,7 +110,7 @@ flowchart LR
 Rules:
 
 - No tour, no wizard longer than the steps above, no account, no telemetry prompt (D8).
-- A password field typed during recording shows `Password recorded as secret {{password}}. Bind it` as an inline prompt with a `Bind secret` action (R3.6, R7.5); the first-run path works without it on sites with no login.
+- A password field typed during recording shows `Password not recorded. Placeholder {{password}} added. Bind it to a secret` as an inline prompt with a `Bind secret` action (R3.6, R7.5); the first-run path works without it on sites with no login.
 - Phase note: steps 4-6 need the recorder (Fase 1B). In Fase 1A the empty workspace offers `New empty test` as primary.
 
 ### 3.2 Record
@@ -270,7 +300,9 @@ Direct, specific, never promotional. Sentence case. One name per concept: Test, 
 | No browser | `No Chrome or Edge found. Install one, then reopen Testlite` |
 | Newer file | `Opened read-only: this file was saved by a newer Testlite (schema 3)` |
 | External change | `File changed on disk. Reload or keep your edits` |
-| Secret field | `Password not recorded. Bind {{password}} to a secret` |
+| Secret field | `Password not recorded. Placeholder {{password}} added. Bind it to a secret`; action `Bind secret` (R3.6, R7.5) |
+| Disabled step | Badge label `Disabled`, step text struck through |
+| Help control | `Help` |
 | Captcha pause | `Waiting for you to solve the captcha in the browser, then press Resume` |
 | Rate limit | `This suite would exceed 10 logins per 60 s. Reduce workers or reuse login state` |
 | Worker cap | `Using 2 workers instead of 4: not enough free memory for more` |
@@ -362,7 +394,9 @@ Per flow, confirm:
 - [ ] Every drag has a non-drag path: move up and down commands, `Alt+Up` and `Alt+Down` (SC 2.5.7; R2.4)
 - [ ] Pointer targets >= 24x24 CSS px or sufficiently spaced (SC 2.5.8)
 - [ ] Information entered earlier is not asked again: start URL and profile are remembered per workspace (SC 3.3.7)
-- [ ] Help (shortcut reference, documentation link) is in the same place on every screen (SC 3.2.6)
+- [ ] Help (shortcut reference, documentation link) is in the same top-bar position on every screen including Welcome, immediately before the theme toggle at the far right (SC 3.2.6)
+- [ ] Theme toggle and Help are in the top bar, never floating over content
+- [ ] Dark and light both pass the contrast contract in section 10
 - [ ] Usable at 200% zoom and at minimum window size with reflow, no horizontal scroll in core flows (SC 1.4.4, 1.4.10); layout survives Windows display scaling of 100-200% (R12.7)
 - [ ] Virtualized step table and history list expose row count and position to assistive tech
 - [ ] Screen-reader pass (NVDA and Narrator on Windows) for each core flow: completable, announcement order sensible
@@ -370,4 +404,21 @@ Per flow, confirm:
 
 Automated checks (`axe-core` in component and end-to-end tests) run in CI; manual audit per release; evidence is stored with the release test records and not in this document. Test approach: [testing-strategy.md](../engineering/testing-strategy.md).
 
-Sizing: layouts use CSS px and relative units; icons are vector; verify at 100%, 125%, 150%, 175%, 200% and at the minimum window size.
+Sizing: layouts use CSS px and relative units; icons are vector; verify at 100%, 125%, 150%, 175%, 200% and at the minimum window size 960 x 600.
+
+## 10. Theming, tokens, and fonts
+
+- Themes: two, dark and light, with the same semantic token set.
+- Default follows the OS (`prefers-color-scheme`). The user's choice, made with the toggle in the top bar (far right), is stored in the app's own config, never in the workspace or the `.testlite/` folder, and wins over the OS.
+- Tokens: three layers (primitive, semantic, component). Product UI uses semantic and component tokens only, never primitives. One tokens file, no copies: `.opendesign/testlite-ui/tokens.css` is the source for the mockups and the same file content ships to `/ui` unchanged.
+- Contrast contract (WCAG 2.2 AA, both themes, worst case over `--bg`, `--panel`, `--surface` plus hover and selected-row tints). Measured worst cases:
+  - Text tokens (`--muted`, `--meta`, `--success`, `--warn`, `--danger`, `--accent-fg`) >= 4.5:1 (lowest 4.55:1: dark `--meta`; lowest in light 4.70:1: `--meta`).
+  - Status badge text on its own 8% tint >= 4.5:1 (lowest 4.55:1: dark Running; lowest in light 4.69:1: Passed).
+  - `--border-control` >= 3:1 against the surfaces (lowest 3.81:1); against a button's own background including hover >= 3:1 (lowest 3.24:1, dark hover).
+  - `--focus` >= 3:1 (lowest 5.83:1).
+  - White on the primary button >= 4.5:1 at rest (4.7:1), hover (5.7:1) and active (6.4:1).
+  - Badges: icon and text always, never color alone (SC 1.4.1).
+  - Re-check these numbers whenever a primitive changes.
+- Fonts: Inter Variable and JetBrains Mono, both SIL OFL, bundled with the app and loaded by `@font-face` from local files; no CDN, no network. Weights 510 and 590 require the variable font.
+- Focus: one focus ring recipe for all focusable elements (SC 2.4.7, 2.4.11).
+- Motion: reduced-motion setting honored; status animation only to communicate running state.

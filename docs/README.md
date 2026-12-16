@@ -11,7 +11,7 @@ Testlite (placeholder name) is a light, offline desktop tool to record, edit, an
 3. [System architecture](architecture/system-architecture.md), [Clean architecture](architecture/clean-architecture.md), [Domain model](architecture/domain-model.md).
 4. [Tech stack](architecture/tech-stack.md) and the [ADR index](architecture/adr/README.md).
 5. [Coding standards](engineering/coding-standards.md), [testing](engineering/testing-strategy.md), [security](engineering/security-standards.md), [database](engineering/database-standards.md).
-6. [UI guidelines](design/ui-guidelines.md).
+6. [UI guidelines](design/ui-guidelines.md), [design system](design/design-system.md).
 7. [Epic breakdown](planning/epic-breakdown.md), [roadmap](planning/implementation-roadmap.md), [risk register](planning/risk-register.md).
 
 ## Index
@@ -31,6 +31,7 @@ Testlite (placeholder name) is a light, offline desktop tool to record, edit, an
 | Engineering | [testing-guide](engineering/testing-guide.md) | Contributor how-to for tests |
 | Engineering | [coding-standards](engineering/coding-standards.md), [testing-strategy](engineering/testing-strategy.md), [security-standards](engineering/security-standards.md), [database-standards](engineering/database-standards.md) | Conventions and gates |
 | Design | [ui-guidelines](design/ui-guidelines.md) | Layout, flows, accessibility, microcopy |
+| Design | [design-system](design/design-system.md) | Tokens, files, component inventory, hand-off to /ui |
 | Design | [app-flow](design/app-flow.md) | Screen map and navigation flows |
 | Planning | [implementation-plan](planning/implementation-plan.md) | Working order and per-phase checklist |
 | Planning | [epic-breakdown](planning/epic-breakdown.md), [implementation-roadmap](planning/implementation-roadmap.md), [risk-register](planning/risk-register.md) | Epics, Fase gates, risks |

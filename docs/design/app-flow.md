@@ -26,12 +26,15 @@ Target waktu hingga test hijau: <= 5 menit *(proposal)*. Fase 1A tidak memiliki 
 |---|---|---|---|---|
 | Welcome | Browser yang terdeteksi, buat/buka workspace, daftar terbaru | `welcome.html` | Launch, tanpa workspace | Workspace, Create |
 | Create workspace | Folder + nama, membuat struktur R1.1 | tidak digambar | Welcome | Empty workspace |
+| Empty workspace | Tiga area kosong dengan satu aksi utama per area | `empty-workspace.html` | Create workspace | Workspace (editor), Recording |
 | Workspace (editor) | Sidebar, toolbar, tabel step, detail step, panel samping | `index.html` | Open, save | Recording, Run, History |
 | Recording | Daftar step langsung, banner, prompt secret | `recording.html` | Toolbar Record | Dialog Save test |
-| Run in progress | Step menyala, Pause/Stop | tidak digambar | Toolbar Run | Result |
+| Dialog Save test | Dialog modal untuk menyimpan test hasil rekaman | `save-test-dialog.html` | Recording (stop) | Workspace (editor) |
+| Run in progress | Step menyala, Pause/Stop | `paused-run.html` | Toolbar Run | Result |
 | Result: passed | Ringkasan, status per step, catatan healed | `result-passed.html` | Akhir run | Add assertion, Run again |
-| Result: failed | Step gagal terpilih, screenshot, error, daftar locator | `index.html` (step 4 gagal) | Akhir run | Fix step, Resume |
+| Result: failed | Step gagal terpilih, screenshot, error, daftar locator | `paused-run.html`, `index.html` (step 4 gagal) | Akhir run | Fix step, Resume |
 | History | Daftar dan detail run sebelumnya | hanya entri sidebar | Sidebar | Result |
+| Healing review | Tinjau kandidat locator hasil healing, terima atau tolak (Fase 3) | `healing-review.html` | Result (ada step healed) | Workspace (editor) |
 | Settings | Profil, retensi, pengecekan update (opt-in) | tidak digambar | Menu | Back |
 
 ## 3. Alur inti
