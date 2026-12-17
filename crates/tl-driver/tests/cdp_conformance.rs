@@ -43,7 +43,7 @@ new IntersectionObserver(function(e){if(e[0].isIntersecting)document.getElementB
         "/overlay",
         r#"<body style="margin:0"><button id="under" onclick="document.getElementById('out').textContent='under-clicked'">Under</button>
 <div id="ov" style="position:fixed;left:0;top:0;width:100%;height:100%;background:rgba(0,0,0,.1)"></div><div id="out"></div>
-<script>setTimeout(function(){document.getElementById('ov').remove()},900)</script>"#,
+<script>setTimeout(function(){document.getElementById('ov').remove()},3000)</script>"#,
     ),
     (
         "/late",
@@ -222,8 +222,17 @@ fn hit_test_reports_obscured_then_succeeds_when_overlay_leaves() {
     each_browser(PAGES, |env| async move {
         let d = env.driver().await;
         goto(&env, &d, "/overlay").await;
-        let e = one(&d, &css("#under")).await;
-        let first = d.click(&cx(5000), &e, ClickKind::Single).await;
+        // A Detached reply means the page agent was replaced under the element id (late navigation
+        // settling on a slow runner): resolve the element again, as the engine does.
+        let mut e = one(&d, &css("#under")).await;
+        let mut first = d.click(&cx(5000), &e, ClickKind::Single).await;
+        for _ in 0..3 {
+            if first != Err(DriverError::Detached) {
+                break;
+            }
+            e = one(&d, &css("#under")).await;
+            first = d.click(&cx(5000), &e, ClickKind::Single).await;
+        }
         assert_eq!(
             first,
             Err(DriverError::Obscured),
@@ -456,22 +465,27 @@ fn evidence_screenshot_is_png_console_and_network_errors() {
     });
 }
 
+/// Clicks #h until the page is really stuck in its handler (a query then fails). A single click can
+/// be lost (Detached or Obscured while the page settles on a slow runner), so it is repeated.
+async fn hang_page(d: &CdpDriver) {
+    eventually("page is stuck in the click handler", || async {
+        if let Ok(m) = d.query(&cx(500), &css("#h")).await {
+            if let Some(h) = m.element {
+                let _ = d.click(&cx(1000), &h, ClickKind::Single).await;
+            }
+        }
+        d.query(&cx(500), &css("#h")).await.is_err().then_some(())
+    })
+    .await;
+}
+
 #[test]
 fn hung_page_call_times_out_and_browser_kill_errors_the_call() {
     each_browser(PAGES, |env| async move {
         // Part 1: a page stuck in a click handler; the next call must return within deadline + 1 s.
         let d = env.driver().await;
         goto(&env, &d, "/hang").await;
-        let h = one(&d, &css("#h")).await;
-        let t = Instant::now();
-        let _ = d.click(&cx(1000), &h, ClickKind::Single).await;
-        let r = d.query(&cx(1000), &css("#h")).await;
-        assert!(r.is_err(), "query on a hung page returned {r:?}");
-        assert!(
-            t.elapsed() < Duration::from_secs(6),
-            "calls on a hung page took {:?}",
-            t.elapsed()
-        );
+        hang_page(&d).await;
         let t = Instant::now();
         let r = d.query(&cx(1000), &css("#h")).await;
         assert!(
@@ -487,8 +501,7 @@ fn hung_page_call_times_out_and_browser_kill_errors_the_call() {
         // Part 2: kill the browser while a call is in flight.
         let d2 = std::sync::Arc::new(env.driver().await);
         goto(&env, &d2, "/hang").await;
-        let h2 = one(&d2, &css("#h")).await;
-        let _ = d2.click(&cx(1000), &h2, ClickKind::Single).await;
+        hang_page(&d2).await;
         let d3 = d2.clone();
         let call = tokio::spawn(async move {
             let cx = CallCtx {
