@@ -24,3 +24,19 @@ pub trait FileSystem: Send + Sync {
     fn is_file(&self, p: &Path) -> bool;
     fn is_dir(&self, p: &Path) -> bool;
 }
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TestLoadError {
+    NotFound,
+    Unreadable(String),
+}
+
+/// Loads called tests; `path` is the test path without `.yml`.
+pub trait TestSource: Send + Sync {
+    fn load(&self, path: &str) -> Result<crate::testcase::Test, TestLoadError>;
+}
+
+/// Element repository lookup (arrives with E06-S02).
+pub trait ElementSource: Send + Sync {
+    fn locators(&self, element: &str) -> Option<Vec<crate::testcase::Locator>>;
+}

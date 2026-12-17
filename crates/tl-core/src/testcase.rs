@@ -1,5 +1,6 @@
 //! Test model (`tests/**/*.yml`). Field order = file key order.
 use crate::ids::TestId;
+use crate::options::AssertCheck;
 use crate::workspace::Extra;
 use serde::{Deserialize, Deserializer, Serialize};
 
@@ -121,7 +122,6 @@ impl ActionKind {
     }
 
     /// True when a step of this action is flagged if it has no target.
-    // ponytail: Assert/WaitFor/StoreValue targets depend on E03 semantics, refine there
     pub fn requires_target(self) -> bool {
         matches!(
             self,
@@ -211,6 +211,30 @@ pub struct Step {
 }
 
 impl Step {
+    pub fn option_str(&self, key: &str) -> Option<&str> {
+        self.options.as_ref()?.get(key)?.as_str()
+    }
+
+    pub fn option_u32(&self, key: &str) -> Option<u32> {
+        u32::try_from(self.options.as_ref()?.get(key)?.as_u64()?).ok()
+    }
+
+    pub fn option_bool(&self, key: &str) -> Option<bool> {
+        self.options.as_ref()?.get(key)?.as_bool()
+    }
+
+    /// True when the step needs a target; assert and waitFor depend on their options.
+    pub fn needs_target(&self) -> bool {
+        match self.action {
+            ActionKind::Assert => self
+                .option_str("check")
+                .and_then(AssertCheck::from_name)
+                .is_some_and(AssertCheck::needs_target),
+            ActionKind::WaitFor => self.option_str("kind") == Some("element"),
+            ActionKind::StoreValue => true,
+            a => a.requires_target(),
+        }
+    }
     /// Table cell text of the target: `""`, the element name, or compact JSON.
     pub fn target_text(&self) -> String {
         match &self.target {
@@ -458,5 +482,31 @@ mod tests {
         assert_eq!(t.meta(), m);
         let v = serde_json::to_value(&t).unwrap();
         assert_eq!(v["params"][0]["default"], json!("1"));
+    }
+
+    #[test]
+    fn needs_target_table() {
+        let mk = |a, o: &str| Step {
+            id: "s".into(),
+            action: a,
+            target: None,
+            value: None,
+            options: serde_json::from_str(o).unwrap(),
+            enabled: true,
+            extra: Extra::new(),
+        };
+        assert!(mk(ActionKind::Assert, r#"{"check":"textEquals"}"#).needs_target());
+        assert!(!mk(ActionKind::Assert, r#"{"check":"urlEquals"}"#).needs_target());
+        assert!(mk(ActionKind::WaitFor, r#"{"kind":"element"}"#).needs_target());
+        assert!(!mk(ActionKind::WaitFor, r#"{"kind":"time"}"#).needs_target());
+        assert!(mk(ActionKind::StoreValue, "null").needs_target());
+        assert!(mk(ActionKind::Click, "null").needs_target());
+        assert!(!mk(ActionKind::Navigate, "null").needs_target());
+        let s = mk(ActionKind::Click, r#"{"a":"x","n":7,"b":true,"big":-1}"#);
+        assert_eq!(
+            (s.option_str("a"), s.option_u32("n"), s.option_bool("b")),
+            (Some("x"), Some(7), Some(true))
+        );
+        assert_eq!(s.option_u32("big"), None);
     }
 }

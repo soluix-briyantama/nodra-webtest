@@ -214,3 +214,19 @@ test('selection outside the virtual window scrolls into view before focus', asyn
   expect(document.activeElement).toBe(stops[0]);
   expect((document.activeElement as HTMLElement).dataset.row).toBe('4');
 });
+
+test('result and running badges show after the action text without new tab stops', () => {
+  const r = { seq: 1, parentSeq: null, testPath: 't', stepId: 's1', action: 'click', status: 'passed', soft: false, locator: null, error: null, evidence: null, startedAt: '', durationMs: 7, attempt: 1 };
+  show({ results: { s1: r, s2: { ...r, stepId: 's2', status: 'failed', soft: true } }, running: 's3' });
+  expect(cell(0, 1).textContent).toContain('Passed 7 ms');
+  expect(cell(1, 1).textContent).toContain('Failed (Soft)');
+  expect(cell(2, 1).textContent).toContain('Running');
+  expect(document.querySelectorAll('td[tabindex="0"]').length).toBe(1);
+});
+
+test('busy blocks cell editing', () => {
+  show({ busy: true });
+  cell(0, 3).dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+  flushSync();
+  expect(document.querySelector('.cell-edit')).toBeNull();
+});

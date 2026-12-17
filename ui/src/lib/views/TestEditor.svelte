@@ -3,6 +3,8 @@
   import ConfirmDialog from '../components/ConfirmDialog.svelte';
   import StepTable from '../components/StepTable.svelte';
   import { describeError } from '../ipc/errors';
+  import RunPanel from '../components/RunPanel.svelte';
+  import { run as runState } from '../state/run.svelte';
   import { tests } from '../state/tests.svelte';
   import '../icons.css';
 
@@ -13,7 +15,8 @@
   const change = $derived(tests.externalChanges[file]);
   const stack = $derived(path ? tests.stack(path) : undefined);
   const ro = $derived(doc?.readOnly != null);
-  const locked = $derived(ro || tests.busy);
+  const active = $derived(runState.phase === 'running' || runState.phase === 'paused');
+  const locked = $derived(ro || tests.busy || active);
   const idx = $derived(doc ? doc.steps.findIndex((s) => s.id === tests.selectedId) : -1);
   const sel = $derived(doc && idx >= 0 ? doc.steps[idx] : undefined);
   const canSave = $derived(!!doc && doc.dirty && !ro && !tests.busy);
@@ -21,7 +24,55 @@
   const run = (c: Parameters<typeof tests.commit>[1]) => path && void tests.commit(path, c);
   const save = () => path && canSave && void tests.save(path);
 
+  const phaseLabel = $derived({ idle: 'Idle', running: 'Running', paused: 'Paused', finished: 'Finished' }[runState.phase]);
+  const canRun = $derived(!!doc && !ro && !active);
+  const ids = () => (doc ? doc.steps.map((s) => s.id) : []);
+  const go = (selection: Parameters<typeof runState.start>[1]) => path && canRun && void runState.start(path, selection, ids());
+  const runAll = () => go({ kind: 'all' });
+  const runFrom = () => sel && go({ kind: 'from', stepId: sel.id });
+  const runOne = () => sel && go({ kind: 'steps', stepIds: [sel.id] });
+  const ctl = (c: Parameters<typeof runState.control>[0]) => void runState.control(c);
+
+  let runBtn = $state<HTMLButtonElement>();
+  let stopBtn = $state<HTMLButtonElement>();
+  let wasActive = false;
+  $effect(() => {
+    const a = active;
+    const f = document.activeElement;
+    if (a && !wasActive) stopBtn?.focus();
+    else if (!a && wasActive && (!f || f === document.body || f === stopBtn)) runBtn?.focus();
+    wasActive = a;
+  });
+
+  function runKey(e: KeyboardEvent): boolean {
+    if (e.altKey || e.metaKey) return false;
+    const k = e.key;
+    const c = e.ctrlKey;
+    const s = e.shiftKey;
+    if (k === 'F5' && !c && !s) {
+      if (runState.phase === 'paused') ctl('resume');
+      else runAll();
+    } else if (k === 'F5' && c && !s) runFrom();
+    else if (k === 'F5' && c && s) {
+      if (runState.phase === 'running') ctl('pause');
+    }
+    else if (k === 'F5' && s && !c) {
+      if (active) ctl('stop');
+    }
+    else if (k === 'F10' && !c && !s) {
+      if (runState.phase === 'paused') ctl('stepOver');
+    }
+    else if (k === 'Enter' && c && s) runOne();
+    else return false;
+    return true;
+  }
+
   function onkeydown(e: KeyboardEvent) {
+    const t = e.target instanceof Element ? e.target : null;
+    if (doc && !ro && !e.defaultPrevented && !document.querySelector('[role=dialog]') && !t?.closest('.cell-edit') && runKey(e)) {
+      e.preventDefault();
+      return;
+    }
     if (!e.defaultPrevented && (e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 's' && path) {
       e.preventDefault();
       save();
@@ -67,9 +118,21 @@
     />
   {/if}
   {#if tests.error}<p class="error" role="alert">{describeError(tests.error, tests.errorOp)}</p>{/if}
+  {#if runState.error}<p class="error" role="alert">{describeError(runState.error, 'Run')}</p>{/if}
+  <p role="status" class="sr-only">{runState.announcement}</p>
   {#if doc.readOnly}
     <pre class="raw">{doc.raw}</pre>
   {:else}
+    <div class="toolbar" role="toolbar" aria-label="Run">
+      <span>Run: {phaseLabel}</span>
+      <button type="button" class="btn pri" bind:this={runBtn} disabled={!canRun} title="Runs the steps shown here, including unsaved edits" aria-keyshortcuts="F5" onclick={runAll}>Run</button>
+      <button type="button" class="btn" disabled={!canRun || !sel} aria-keyshortcuts="Control+F5" onclick={runFrom}>Run from here</button>
+      <button type="button" class="btn" disabled={!canRun || !sel} aria-keyshortcuts="Control+Shift+Enter" onclick={runOne}>Run selected step</button>
+      <button type="button" class="btn" disabled={runState.phase !== 'running'} aria-keyshortcuts="Control+Shift+F5" onclick={() => ctl('pause')}>Pause</button>
+      <button type="button" class="btn" disabled={runState.phase !== 'paused'} aria-keyshortcuts="F5" onclick={() => ctl('resume')}>Resume</button>
+      <button type="button" class="btn" disabled={runState.phase !== 'paused'} aria-keyshortcuts="F10" onclick={() => ctl('stepOver')}>Step over</button>
+      <button type="button" class="btn" bind:this={stopBtn} disabled={!active} aria-keyshortcuts="Shift+F5" onclick={() => ctl('stop')}>Stop</button>
+    </div>
     <div class="toolbar" role="toolbar" aria-label="Step actions">
       <button type="button" class="btn" disabled={locked} onclick={() => run({ kind: 'addStep', after: sel?.id ?? null, action: 'click' })}>Add step</button>
       <button type="button" class="btn" disabled={locked || !sel} onclick={() => sel && run({ kind: 'duplicateStep', id: sel.id })}>Duplicate</button>
@@ -89,7 +152,9 @@
       issues={tests.issues[path] ?? []}
       selectedId={tests.selectedId}
       readOnly={ro}
-      busy={tests.busy}
+      busy={tests.busy || active}
+      results={runState.results}
+      running={runState.current?.stepId ?? null}
       onselect={(id) => (tests.selectedId = id)}
       oncommit={(id, f, t) => tests.edit(path, id, f, t)}
       oncommand={(c) => run(c)}
@@ -97,6 +162,15 @@
       onredo={() => void tests.redo(path)}
       onsave={save}
     />
+    {#if runState.summary}
+      <RunPanel
+        summary={runState.summary}
+        summaryText={runState.summaryText()}
+        results={[...Object.values(runState.results), ...runState.nested]}
+        selectedStepId={tests.selectedId}
+        attempt={runState.attempt}
+      />
+    {/if}
   {/if}
   {#if confirming}
     <ConfirmDialog message={`Discard your unsaved edits to ${file}?`} confirmLabel="Discard edits" onconfirm={discard} oncancel={() => (confirming = false)} />

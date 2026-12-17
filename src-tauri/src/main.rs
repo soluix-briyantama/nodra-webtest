@@ -24,6 +24,7 @@ fn main() {
                 recent: Arc::new(RecentWorkspaces::new(fs.clone(), clock.clone(), &dir)),
                 deps: Deps { fs, clock },
                 op_lock: Arc::new(Mutex::new(())),
+                run: Arc::new(Mutex::new(None)),
             });
             Ok(())
         })
@@ -43,6 +44,8 @@ fn main() {
             commands::test_validate,
             commands::test_reload,
             commands::test_keep_edits,
+            commands::run_start,
+            commands::run_control,
         ])
         .run(tauri::generate_context!());
     if result.is_err() {

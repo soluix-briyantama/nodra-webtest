@@ -81,24 +81,25 @@ Ports are traits named for what the engine needs, not for the library behind the
 
 ### CA-§3.1 `BrowserDriver`
 
-One session-scoped capability set, expressed in `tl-core` vocabulary (locators, step options, evidence). Operation families, not signatures; exact methods are an E03 and E04 design output:
+One session-scoped capability set, expressed in `tl-core` vocabulary. Every method takes a `CallCtx { deadline, cancel }` except the two sync ones. Exact methods (`tl-driver::port`):
 
-| Family | Operations |
+| Family | Methods |
 |---|---|
-| Session | launch with a profile (R6.3), attach to target, close and kill process tree within 2 s (R5.4, R6.4) |
-| Navigation and tabs | navigate, wait for lifecycle, switch frame, switch tab, dialogs (R2.2) |
-| Resolution | resolve a locator list to match handles with counts (R4.5), element state probe: attached, visible, enabled, stable (D10) |
-| Input | click, double-click, right-click, hover, type, key press, select, check, upload, scroll (R2.2) |
-| Evidence | screenshot, URL, DOM snippet, console and network errors since a mark (R5.3) |
-| Page script | evaluate, injected recorder script with a binding channel (R3.1, R14.2) |
-| Capabilities | a capability set the adapter reports; the engine omits unsupported evidence instead of faking it ([ADR-0004](adr/0004-driver-port-cdp-and-webdriver.md)) |
+| Capabilities and diagnostics | `capabilities`, `diagnostics_mark` (sync), `diagnostics_since(mark)` |
+| Navigation | `navigate`, `current_url`, `title`, `switch_frame(FrameTarget)`, `switch_tab(TabTarget)`, `arm_dialog(accept, prompt_text)`, `wait_network_idle(quiet)` |
+| Resolution | `query(locator) -> Match { count, element }`, `wait_actionable(el, Actionability)`, `describe(el)`, `attribute(el, name)` |
+| Input | `click(el, ClickKind)`, `hover`, `type_text`, `clear`, `press_key(KeyPress)`, `select_option`, `set_checked`, `upload`, `scroll_into_view` |
+| Evidence | `screenshot_png_base64`, `dom_snippet(el)`, `diagnostics_since` |
+| Session | `close` (closes what the driver created; attach mode never closes the browser) |
+
+Launch, profiles and process lifecycle belong to E04 and are not part of this port yet.
 
 Contract rules, binding for every adapter (Liskov):
 
 1. Every call takes a cancellation token and returns at its timeout; a hung call is the adapter's failure to report, never the engine's to wait on (R5.7).
 2. Errors are typed in `tl-core` terms (`Timeout`, `NotFound`, `Detached`, `Unsupported`, `BrowserGone`); no CDP or WebDriver error text decides control flow in the engine.
 3. The port performs one action, never a wait loop. Polling and stability checks are engine logic (D10), so both adapters wait identically (D7).
-4. The port is dyn-compatible: the adapter is chosen per profile at run time, so the engine holds a trait object or generic parameter fixed at the composition root.
+4. The port is dyn-compatible: the adapter is chosen per profile at run time, so the engine holds an `Arc<dyn BrowserDriver>` fixed at the composition root (`#[async_trait]`).
 
 ### CA-§3.2 `Clock`
 
@@ -248,6 +249,6 @@ A change that forces edits in more than the listed places signals a leaked bound
 ## CA-§10. Open Decisions
 
 - Final home of `ChainSecretStore` and `KeyringSecretStore` if `keyring` pulls platform libraries the CLI should not require (TS-§9); fallback is a `tl-secrets` crate behind the same port.
-- `BrowserDriver` dyn dispatch versus a generic parameter on `Engine`; decided in the E03 design with the binary-size effect measured (R12.1).
+- Decided: `BrowserDriver` is used as `Arc<dyn BrowserDriver>`, not a generic parameter on `Engine`. The installer-size effect is measured in E03 Wave G (R12.1); see [ADR-0013](adr/0013-engine-driver-dispatch-and-attach.md).
 - IPC type generator (TS-§3), chosen in the prototype; it must read `tl-core` types without making `tl-core` depend on Tauri.
 - Crate rename with the product name (OP-1).

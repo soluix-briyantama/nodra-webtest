@@ -220,6 +220,32 @@ steps:
 
 Action names: `navigate`, `click`, `doubleClick`, `rightClick`, `hover`, `type`, `clear`, `selectOption`, `check`, `uncheck`, `pressKey`, `scrollTo`, `uploadFile`, `switchFrame`, `switchTab`, `handleDialog`, `waitFor`, `assert`, `storeValue`, `screenshot`, `runTest` (R2.2), plus `widget` (adapter operations, R18.3-R18.5) and `script` (Fase 4, R14) *(proposal)*. `options` is a free map per action; common keys are `timeoutMs`, `soft` (R5.5, R8.5), `check` (assert kind, R8.1-R8.2), and `adapter` and `op` for `widget`. `runTest` takes the callee as a workspace path relative to `tests/` without extension; the app rewrites callers when a test is renamed or moved. `enabled` is omitted when true; a disabled step is skipped, never deleted (R2.3).
 
+### Step options by action
+
+Timeout of a step is `options.timeoutMs` (1..=600000), else the test `timeoutMs`, else the workspace default. `options.soft = true` marks a soft-fail step. Placeholders are resolved in `value`, `target.element`, string leaves of `target.locators` and string leaves of `options.args`.
+
+| action | target | value | options |
+|---|---|---|---|
+| `navigate` | none | absolute URL, scheme `http`, `https`, `file` or `about` | `timeoutMs`, `soft` |
+| `click`, `doubleClick`, `rightClick` | required | none | `timeoutMs`, `soft` |
+| `hover` | required | none | `timeoutMs`, `soft` |
+| `type` | required | text to type (never clears first) | `timeoutMs`, `soft` |
+| `clear` | required | none | `timeoutMs`, `soft` |
+| `selectOption` | required | option value, else visible label | `timeoutMs`, `soft` |
+| `check`, `uncheck` | required | none | `timeoutMs`, `soft` |
+| `pressKey` | optional (waits for the element, does not focus it) | `Enter` or `Control+A`; modifiers `Control`, `Shift`, `Alt`, `Meta`; keys `Enter`, `Tab`, `Escape`, `Backspace`, `Delete`, `ArrowUp`, `ArrowDown`, `ArrowLeft`, `ArrowRight`, `Home`, `End`, `PageUp`, `PageDown`, `Space` or one printable character | `timeoutMs`, `soft` |
+| `scrollTo` | required | none | `timeoutMs`, `soft` |
+| `uploadFile` | required | paths separated by `\|`; relative paths join the workspace root, `..` rejected | `timeoutMs`, `soft` |
+| `switchFrame` | optional iframe | `parent`, or empty/`top` when no target | `timeoutMs`, `soft` |
+| `switchTab` | none | empty/`latest`, a zero-based index, or `url:<text>` | `timeoutMs`, `soft` |
+| `handleDialog` | none | `accept` (default) or `dismiss`; arms the NEXT dialog, place before the opening step | `text` (prompt answer), `timeoutMs`, `soft` |
+| `waitFor` | required when `kind` is `element` | `url`: the text to match; `time`: milliseconds 0..=600000 | `kind` (required: `element`, `url`, `networkIdle`, `time`), `state` (`attached`, `visible` default, `hidden`, `detached`), `match` (`equals` default, `contains`, `matches`), `quietMs` (default 500), `timeoutMs`, `soft` |
+| `assert` | required for element checks | expected value for `textEquals`, `textContains`, `valueEquals`, `attributeEquals`, `count`, `urlEquals`, `urlMatches`, `titleEquals`, `titleContains` | `check` (required: `exists`, `notExists`, `visible`, `hidden`, `enabled`, `disabled`, `textEquals`, `textContains`, `valueEquals`, `attributeEquals`, `checked`, `count`, `urlEquals`, `urlMatches`, `titleEquals`, `titleContains`, `noConsoleErrors`), `attribute` (for `attributeEquals`), `timeoutMs`, `soft` |
+| `storeValue` | required | variable name `[A-Za-z_][A-Za-z0-9_]*` | `from` (`text` default, `value`, `attribute`), `attribute`, `timeoutMs`, `soft` |
+| `screenshot` | none | none | `timeoutMs`, `soft` |
+| `runTest` | none | test path relative to `tests/`, no extension | `args` (object overriding the callee `params`), `soft` |
+| `widget`, `script` | none | none | fail with `UNSUPPORTED_ACTION` until Fase 4 |
+
 Locator shapes (R4.3):
 
 | `kind` | Fields |

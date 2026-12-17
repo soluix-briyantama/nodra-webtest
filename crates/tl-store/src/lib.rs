@@ -21,16 +21,18 @@ pub use clock::SystemClock;
 pub use error::StoreError;
 pub use fs::StdFileSystem;
 pub use history::SqliteHistoryStore;
-pub use ids::{new_test_id, new_workspace_id};
+pub use ids::{new_run_id, new_test_id, new_workspace_id};
 pub use manifest::{create_layout, read_manifest, ManifestLoad, LAYOUT_DIRS, MANIFEST_FILE};
 pub use path::{WorkspacePath, WorkspaceRoot};
 pub use recent::{RecentEntry, RecentWorkspaces};
 pub use registry::{hash_bytes, FileRegistry};
-pub use session::{Deps, HistoryStatus, OpenWorkspace, ReadOnly, TestView, WorkspaceInfo};
+pub use session::{
+    Deps, HistoryStatus, OpenWorkspace, ReadOnly, RunSnapshot, TestView, WorkspaceInfo,
+};
 pub use state_dir::{ensure_state_dir, STATE_DIR};
 pub use test_files::{
-    call_graph, callee_info, create_test_file, list_tests, read_test, write_test, TestLoad,
-    TestSummary, TESTS_DIR,
+    call_graph, callee_info, create_test_file, list_tests, read_test, write_test, FsTestSource,
+    TestLoad, TestSummary, TESTS_DIR,
 };
 pub use watch::{ChangeKind, ChangeSink, WorkspaceChange, WorkspaceWatcher};
 pub use yaml::{from_yaml, to_yaml};

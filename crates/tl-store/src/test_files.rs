@@ -1,5 +1,6 @@
 //! Test files under `tests/`: path rules, listing, create, read, write and call graph.
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use tl_core::validate::{callee_paths, Callee};
 use tl_core::{
@@ -308,6 +309,27 @@ pub fn call_graph(
     }
     g.insert(current.0.to_owned(), callee_paths(current.1));
     g
+}
+
+/// Loads called tests from disk for the engine (`runTest`).
+#[derive(Clone)]
+pub struct FsTestSource {
+    pub fs: Arc<dyn FileSystem>,
+    pub root: WorkspaceRoot,
+}
+
+impl tl_core::TestSource for FsTestSource {
+    fn load(&self, path: &str) -> Result<Test, tl_core::TestLoadError> {
+        use tl_core::TestLoadError as E;
+        match read_test(&*self.fs, &self.root, path) {
+            Ok((TestLoad::Current(t), _, _)) => Ok(*t),
+            Ok((TestLoad::Newer { found, .. }, _, _)) => Err(E::Unreadable(format!(
+                "{path} has newer schema version {found}"
+            ))),
+            Err(StoreError::TestNotFound { .. }) => Err(E::NotFound),
+            Err(e) => Err(E::Unreadable(e.to_string())),
+        }
+    }
 }
 
 #[cfg(test)]

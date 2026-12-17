@@ -11,6 +11,10 @@ pub fn new_test_id() -> Result<TestId, StoreError> {
         .map_err(|e| StoreError::InvalidArgument(e.to_string()))
 }
 
+pub fn new_run_id() -> Result<String, StoreError> {
+    Ok(ulid::Ulid::generate().to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

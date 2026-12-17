@@ -3,6 +3,8 @@
   import type { EditCommand, StepDto, StepField, ValidationIssueDto } from '../ipc';
   import { ACTION_LABELS, EDITOR_ACTIONS } from './ActionLabels';
   import ContextMenu from './ContextMenu.svelte';
+  import StepBadge from './StepBadge.svelte';
+  import type { StepResult } from '../ipc/generated/StepResult';
   import '../icons.css';
   import '../table.css';
 
@@ -12,6 +14,8 @@
     selectedId,
     readOnly,
     busy,
+    results = {},
+    running = null,
     onselect,
     oncommit,
     oncommand,
@@ -24,6 +28,8 @@
     selectedId: string | null;
     readOnly: boolean;
     busy: boolean;
+    results?: Record<string, StepResult>;
+    running?: string | null;
     onselect: (id: string) => void;
     oncommit: (id: string, field: StepField, text: string) => Promise<string | null>;
     oncommand: (cmd: EditCommand) => void;
@@ -101,7 +107,7 @@
   function startEdit(row: number, c: number) {
     const s = steps[row];
     const f = FIELDS[c];
-    if (readOnly || !s || !f) return;
+    if (locked || !s || !f) return;
     editing = { row, col: c, draft: f === 'action' ? s.action : s[f], error: null };
   }
 
@@ -213,7 +219,8 @@
       handled();
       return run(moveCmd(i, e.key === 'ArrowUp' ? -1 : 1));
     }
-    if (e.key === 'Enter' || e.key === 'F2') return (handled(), startEdit(i, col));
+    const plain = !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey;
+    if ((e.key === 'Enter' && plain) || e.key === 'F2') return (handled(), startEdit(i, col));
     if (e.key === 'ArrowUp') return (handled(), void moveTo(i - 1, col));
     if (e.key === 'ArrowDown') return (handled(), void moveTo(i + 1, col));
     if (e.key === 'ArrowLeft') return (handled(), void moveTo(i, col - 1));
@@ -338,7 +345,7 @@
                 {/if}
                 {#if editing.error}<span class="field-error" role="alert">{editing.error}</span>{/if}
               {:else if f === 'action'}
-                <span class="a-text">{text}</span>{#if !step.enabled}<span class="b"><i class="ic ic-ban" aria-hidden="true"></i>Disabled</span>{/if}
+                <span class="a-text">{text}</span>{#if !step.enabled}<span class="b"><i class="ic ic-ban" aria-hidden="true"></i>Disabled</span>{/if}{@const r = results[step.id]}{#if step.id === running}<StepBadge kind="running" />{:else if r}<StepBadge kind={r.status} soft={r.soft} durationMs={r.durationMs} />{/if}
               {:else}
                 {text}
               {/if}

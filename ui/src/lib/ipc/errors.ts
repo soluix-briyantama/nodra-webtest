@@ -37,6 +37,10 @@ export function describeError(e: IpcError, operation = 'Request'): string {
     }
     case 'TEST_NOT_FOUND':
       return f('the test file does not exist', 'Reload the test list, or create the test again');
+    case 'BROWSER_UNAVAILABLE':
+      return f('no browser endpoint is configured', 'Start Chrome or Edge with --remote-debugging-port=9222, set TESTLITE_CDP_ENDPOINT to http://127.0.0.1:9222, then run again');
+    case 'RUN_IN_PROGRESS':
+      return f('another run is still active', 'Stop it or wait until it finishes, then run again');
     case 'INTERNAL':
       return f(e.message, 'Try again; report it if it persists');
     default: {

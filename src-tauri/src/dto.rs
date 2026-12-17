@@ -64,6 +64,13 @@ pub struct WorkspaceChangedDto {
     pub conflict: bool,
 }
 
+#[derive(Debug, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct RunStartedDto {
+    pub run_id: String,
+}
+
 /// Error shape of every command (coding-standards section 4.2). The UI switches on `code`.
 #[derive(Debug, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -327,6 +334,22 @@ mod tests {
         assert_eq!(v["code"], "NOT_A_WORKSPACE");
         assert!(v["message"].is_string());
         assert!(v["details"].is_null());
+    }
+
+    #[test]
+    fn run_started_and_run_errors_serialize() {
+        let v = serde_json::to_value(RunStartedDto {
+            run_id: "r1".into(),
+        })
+        .unwrap();
+        assert_eq!(v, serde_json::json!({ "runId": "r1" }));
+        for (code, wire) in [
+            (ErrorCode::BrowserUnavailable, "BROWSER_UNAVAILABLE"),
+            (ErrorCode::RunInProgress, "RUN_IN_PROGRESS"),
+        ] {
+            let v = serde_json::to_value(IpcError::new(code, "m")).unwrap();
+            assert_eq!(v["code"], wire);
+        }
     }
 
     #[test]

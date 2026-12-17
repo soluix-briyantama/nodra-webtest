@@ -2,16 +2,21 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
+use tauri::ipc::Channel;
 use tauri::{AppHandle, Emitter, State};
 use tauri_plugin_dialog::DialogExt;
-use tl_core::{EditCommand, ErrorCode};
+use tl_core::{
+    EditCommand, ErrorCode, RunControl, RunError, RunErrorCode, RunEvent, RunSelection, RunStatus,
+};
+use tl_driver::cdp::{CdpConfig, CdpDriver};
+use tl_engine::{EnginePorts, RunObserver, RunRequest};
 use tl_store::{new_workspace_id, ChangeSink, OpenWorkspace, WorkspaceChange};
 
 use crate::dto::{
-    EditResultDto, IpcError, RecentEntryDto, TestDocDto, TestSummaryDto, ValidationIssueDto,
-    WorkspaceChangedDto, WorkspaceInfoDto,
+    EditResultDto, IpcError, RecentEntryDto, RunStartedDto, TestDocDto, TestSummaryDto,
+    ValidationIssueDto, WorkspaceChangedDto, WorkspaceInfoDto,
 };
-use crate::state::AppState;
+use crate::state::{AppState, NoElements, RunClaim};
 
 const CHANGED_EVENT: &str = "workspace-changed";
 
@@ -53,6 +58,8 @@ fn install(
             let _ = handle.emit(CHANGED_EVENT, v);
         }
     });
+    // A run belongs to the workspace being replaced.
+    stop_active_run(state);
     ws.watch(sink)?;
     let info = ws.info();
     // ponytail: recents are disposable (R1.2); a failed record never fails the open.
@@ -61,6 +68,24 @@ fn install(
     // Drop outside the guard: joins the writer thread and stops the watcher.
     drop(old);
     Ok(info.into())
+}
+
+/// Asks the active run, if any, to stop. A poisoned lock means no run can be reached.
+fn stop_active_run(state: &AppState) {
+    if let Ok(g) = state.run.lock() {
+        if let Some(h) = g.as_ref().and_then(|r| r.handle.as_ref()) {
+            h.stop();
+        }
+    }
+}
+
+struct ChannelObserver(Channel<RunEvent>);
+
+impl RunObserver for ChannelObserver {
+    fn on_event(&self, event: RunEvent) {
+        // ponytail: a failed send means the window is gone; the run ends via stop or completion.
+        let _ = self.0.send(event);
+    }
 }
 
 /// IPC-edge check: workspace paths must be absolute.
@@ -160,8 +185,12 @@ pub async fn workspace_recent(state: State<'_, AppState>) -> Result<Vec<RecentEn
 pub async fn workspace_close(state: State<'_, AppState>) -> Result<(), IpcError> {
     let current = Arc::clone(&state.current);
     let op_lock = Arc::clone(&state.op_lock);
+    let run = Arc::clone(&state.run);
     blocking(move || {
         let _op = lock(&op_lock)?;
+        if let Some(h) = lock(&run)?.as_ref().and_then(|r| r.handle.as_ref()) {
+            h.stop();
+        }
         // Dropping stops the watcher and the writer thread.
         let old = lock(&current)?.take();
         drop(old);
@@ -261,4 +290,104 @@ pub async fn test_reload(
 pub async fn test_keep_edits(state: State<'_, AppState>, path: String) -> Result<(), IpcError> {
     let current = Arc::clone(&state.current);
     blocking(move || with_current(&current, |ws| ws.keep_test_edits(&path))).await
+}
+
+#[tauri::command]
+pub async fn run_start(
+    state: State<'_, AppState>,
+    path: String,
+    selection: RunSelection,
+    on_event: Channel<RunEvent>,
+) -> Result<RunStartedDto, IpcError> {
+    // ponytail: dev-only attach endpoint until E04 launches browsers
+    let endpoint = std::env::var("TESTLITE_CDP_ENDPOINT")
+        .ok()
+        .filter(|e| !e.trim().is_empty())
+        .ok_or_else(|| {
+            IpcError::new(
+                ErrorCode::BrowserUnavailable,
+                "no browser endpoint: set TESTLITE_CDP_ENDPOINT",
+            )
+        })?;
+    let state = state.inner().clone();
+    let run_id = tl_store::new_run_id()?;
+    // Claim before connecting so a losing start never opens a browser tab; freed on every early return.
+    let claim = RunClaim::try_claim(&state.run, &run_id)
+        .ok_or_else(|| IpcError::new(ErrorCode::RunInProgress, "a run is already active"))?;
+    let current = Arc::clone(&state.current);
+    let test_path = path.clone();
+    let snap = blocking(move || with_current(&current, |ws| ws.run_snapshot(&path))).await?;
+    let driver = CdpDriver::connect(CdpConfig {
+        endpoint: endpoint.clone(),
+        test_id_attribute: snap.test_id_attribute.clone(),
+    })
+    .await
+    .map_err(|e| {
+        IpcError::new(
+            ErrorCode::BrowserUnavailable,
+            format!("could not connect to {endpoint}: {e}"),
+        )
+    })?;
+    let ports = EnginePorts {
+        driver: Arc::new(driver),
+        clock: state.deps.clock.clone(),
+        tests: Arc::new(snap.test_source),
+        elements: Arc::new(NoElements),
+        fs: state.deps.fs.clone(),
+    };
+    let req = RunRequest {
+        run_id: run_id.clone(),
+        test_path,
+        test: snap.test,
+        selection,
+        workspace_vars: snap.variables,
+        default_timeout_ms: snap.default_timeout_ms,
+        workspace_root: snap.workspace_root,
+    };
+    // The engine closes its driver when it ends; no fallible step remains after the connect.
+    let on_panic = on_event.clone();
+    let (handle, join) = tl_engine::start(ports, req, Arc::new(ChannelObserver(on_event)));
+    claim.set_handle(handle);
+    tauri::async_runtime::spawn(async move {
+        // The claim frees the slot when this task ends, panic or not.
+        let _claim = claim;
+        if join.await.is_err() {
+            // ponytail: best-effort send; a closed window just drops it
+            let _ = on_panic.send(RunEvent::Finished {
+                status: RunStatus::Errored,
+                error: Some(RunError {
+                    code: RunErrorCode::Internal,
+                    message: "the run stopped unexpectedly".into(),
+                    expected: None,
+                    actual: None,
+                }),
+                attempts: 1,
+                duration_ms: 0,
+            });
+        }
+    });
+    Ok(RunStartedDto { run_id })
+}
+
+#[tauri::command]
+pub async fn run_control(
+    state: State<'_, AppState>,
+    run_id: String,
+    control: RunControl,
+) -> Result<(), IpcError> {
+    let g = lock(&state.run)?;
+    match g
+        .as_ref()
+        .filter(|r| r.id == run_id)
+        .and_then(|r| r.handle.as_ref())
+    {
+        Some(h) => {
+            h.control(control);
+            Ok(())
+        }
+        None => Err(IpcError::new(
+            ErrorCode::InvalidArgument,
+            format!("no active run: {run_id}"),
+        )),
+    }
 }

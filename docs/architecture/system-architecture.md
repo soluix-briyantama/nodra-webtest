@@ -219,6 +219,8 @@ Only commands listed in the Tauri capability file are callable, from the main wi
 | Reports (Fase 2) | `report_export` | R9.5 |
 | App | `settings_get`, `settings_set`, `update_check` | R17.3 (opt-in only) |
 
+E03 implements `run_start` and `run_control`; the others arrive with their epics.
+
 Commands that start a stream (`run_start`, `run_try_step`, `record_start`, `picker_start`, `panel_subscribe`) take a `Channel<RunEvent>` or `Channel<RecorderEvent>` argument. `RunEvent` variants: `Started`, `StepStarted`, `StepFinished`, `Paused`, `WorkerCountLowered` (R12.6), `Healed` (Fase 3), `Finished`. `RecorderEvent` variants: `Started`, `StepAdded`, `StepRemoved`, `Paused`, `Resumed`, `Stopped`.
 
 Global events (low rate, any window):

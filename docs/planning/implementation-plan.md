@@ -38,7 +38,7 @@ E00 → E01 → E02 → E03 (membutuhkan E04) → E08 secrets → E06 → E05 (b
 - [x] Workspace create/open/save, atomic write, `schemaVersion`, read-only pada skema yang lebih baru, reload saat ada perubahan eksternal (E01)
 - [x] Model step di `tl-core`, tabel step dengan undo/redo dan pindah naik/turun (E02)
 - [ ] Port `BrowserDriver` + `CdpDriver`; deteksi browser, launch, kill tree, tanpa orphan (E04)
-- [ ] Run loop, auto-wait, assertion, cancel, bukti kegagalan (E03)
+- [x] Run loop, auto-wait, assertion, cancel, bukti kegagalan (E03)
 - [ ] View run, riwayat, artifact store (E07 S01-S03)
 - [ ] Installer + build portable, signing, SBOM, audit jaringan; selesaikan OP-1, OP-3 (E14)
 

@@ -22,6 +22,8 @@ pub enum ErrorCode {
     Internal,
     CircularCall,
     TestNotFound,
+    BrowserUnavailable,
+    RunInProgress,
 }
 
 #[cfg(test)]
@@ -41,6 +43,14 @@ mod tests {
         assert_eq!(
             serde_json::to_string(&ErrorCode::TestNotFound).unwrap(),
             "\"TEST_NOT_FOUND\""
+        );
+        assert_eq!(
+            serde_json::to_string(&ErrorCode::BrowserUnavailable).unwrap(),
+            "\"BROWSER_UNAVAILABLE\""
+        );
+        assert_eq!(
+            serde_json::to_string(&ErrorCode::RunInProgress).unwrap(),
+            "\"RUN_IN_PROGRESS\""
         );
     }
 }

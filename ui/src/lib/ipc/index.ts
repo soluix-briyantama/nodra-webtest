@@ -1,5 +1,5 @@
 // The only module that talks to Tauri (coding-standards section 10).
-import { invoke } from '@tauri-apps/api/core';
+import { Channel, invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type { ActionKind } from './generated/ActionKind';
 import type { EditCommand } from './generated/EditCommand';
@@ -9,6 +9,15 @@ import type { IpcError } from './generated/IpcError';
 import type { IssueCode } from './generated/IssueCode';
 import type { Param } from './generated/Param';
 import type { RecentEntryDto } from './generated/RecentEntryDto';
+import type { Evidence } from './generated/Evidence';
+import type { RunControl } from './generated/RunControl';
+import type { RunError } from './generated/RunError';
+import type { RunEvent } from './generated/RunEvent';
+import type { RunSelection } from './generated/RunSelection';
+import type { RunStartedDto } from './generated/RunStartedDto';
+import type { RunStatus } from './generated/RunStatus';
+import type { StepResult } from './generated/StepResult';
+import type { StepStatus } from './generated/StepStatus';
 import type { StepDto } from './generated/StepDto';
 import type { StepField } from './generated/StepField';
 import type { TestDocDto } from './generated/TestDocDto';
@@ -23,10 +32,19 @@ export type {
   EditCommand,
   EditResultDto,
   ErrorCode,
+  Evidence,
   IpcError,
   IssueCode,
   Param,
   RecentEntryDto,
+  RunControl,
+  RunError,
+  RunEvent,
+  RunSelection,
+  RunStartedDto,
+  RunStatus,
+  StepResult,
+  StepStatus,
   StepDto,
   StepField,
   TestDocDto,
@@ -68,3 +86,10 @@ export const reloadTest = (path: string, discardEdits: boolean) => call<TestDocD
 export const keepTestEdits = (path: string) => call<void>('test_keep_edits', { path });
 export const onWorkspaceChanged = (cb: (c: WorkspaceChangedDto) => void): Promise<() => void> =>
   listen<WorkspaceChangedDto>('workspace-changed', (e) => cb(e.payload));
+
+export const runStart = (path: string, selection: RunSelection, onEvent: (e: RunEvent) => void) => {
+  const channel = new Channel<RunEvent>();
+  channel.onmessage = onEvent;
+  return call<RunStartedDto>('run_start', { path, selection, onEvent: channel });
+};
+export const runControl = (runId: string, control: RunControl) => call<void>('run_control', { runId, control });
