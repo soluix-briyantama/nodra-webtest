@@ -124,10 +124,20 @@ impl Launched {
         this.http_endpoint = format!("http://127.0.0.1:{port}");
         // DEFECT WORKAROUND: CdpDriver::connect("http://..") fails against real Chrome (see report on
         // cdp/endpoint.rs HTTP/1.0); the tests attach through the ws URL instead.
-        let v: serde_json::Value = serde_json::from_str(
-            &http_request("GET", &format!("127.0.0.1:{port}"), "/json/version").1,
-        )
-        .expect("json/version");
+        // The port file can appear before the HTTP server answers: retry until the body parses.
+        let v: serde_json::Value = loop {
+            let body = http_request("GET", &format!("127.0.0.1:{port}"), "/json/version").1;
+            if let Ok(v) = serde_json::from_str(&body) {
+                break v;
+            }
+            assert!(
+                start.elapsed() < Duration::from_secs(30),
+                "{}: /json/version did not answer within 30 s (last body: {body:?})",
+                exe.name
+            );
+            // Polling the HTTP endpoint the browser opens right after writing the port file.
+            std::thread::sleep(Duration::from_millis(20));
+        };
         this.endpoint = v["webSocketDebuggerUrl"]
             .as_str()
             .expect("ws url")
