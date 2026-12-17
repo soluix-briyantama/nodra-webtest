@@ -1,5 +1,8 @@
 (() => {
   const prev = globalThis.__tl;
+  // The agent is injected by the new-document script and again by the driver's bootstrap, and a
+  // second init would replace the element-id map under references already handed out (Detached).
+  if (prev && prev.query) return;
   const config = prev && prev.config ? prev.config : { testIdAttribute: 'data-testid' };
   const ids = new Map();
   let seq = 0;

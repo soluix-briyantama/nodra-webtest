@@ -195,7 +195,7 @@ fn agent_source(test_id_attribute: &str) -> String {
     let attr =
         serde_json::to_string(test_id_attribute).unwrap_or_else(|_| "\"data-testid\"".into());
     format!(
-        "globalThis.__tl={{config:{{testIdAttribute:{attr}}}}};\n{}",
+        "globalThis.__tl=globalThis.__tl||{{config:{{testIdAttribute:{attr}}}}};\n{}",
         crate::agent::SOURCE
     )
 }
@@ -1441,7 +1441,9 @@ mod tests {
     #[test]
     fn agent_source_carries_the_test_id_attribute() {
         let s = agent_source("data-qa\"x");
-        assert!(s.starts_with("globalThis.__tl={config:{testIdAttribute:\"data-qa\\\"x\"}};"));
+        assert!(s.starts_with(
+            "globalThis.__tl=globalThis.__tl||{config:{testIdAttribute:\"data-qa\\\"x\"}};"
+        ));
         assert!(s.contains("testIdAttribute"));
     }
 
