@@ -151,6 +151,39 @@ The example is the canonical emitted form (block style, lists not indented under
 
 Profile keys: `browser` (`chrome`, `edge`; `firefox`, `safari` with the WebDriver adapter, R6.5), `headless`, `viewport`, `device`, `locale`, `timezone`, `geolocation` (`latitude`, `longitude`), `permissions` (camera, microphone, notifications, clipboard: `allow` or `deny`), `flags` (list), `proxy`, `userDataDir`. An absent `userDataDir` means a dedicated temporary directory per run (R6.2); a value is a persistent profile and is flagged non-portable.
 
+Validation (`tl_core::validate_profile`, pure; errors block saving and launching, warnings are shown):
+
+| Key | Rule | Severity |
+|---|---|---|
+| name | 1-64 characters: letters, digits, space, dot, dash, underscore | error |
+| `browser` | `chrome` or `edge` | error |
+| `viewport` | width and height 100-10000 | error |
+| `device` | one of the device table | error |
+| `device` + `viewport` | both set: the device wins | warning |
+| `locale` | looks like `en-US` | error |
+| `timezone` | shape only (`Asia/Jakarta`); the browser rejects an unknown zone | error |
+| `geolocation` | latitude -90..90, longitude -180..180, finite | error |
+| `permissions` | key in the permission list, value `allow` or `deny` | error |
+| `flags[i]` | starts with `--`, one argument | error |
+| `flags[i]` | `--remote-debugging-port/-address/-pipe`, `--remote-allow-origins` (debug port exposure); `--user-data-dir`, `--headless`, `--proxy-server` (set by Testlite) | error |
+| `flags[i]` | `--disable-web-security`, `--load-extension`, `--disable-extensions-except`, `--no-sandbox`, `--ignore-certificate-errors`, `--allow-running-insecure-content`, `--disable-site-isolation-trials` | warning |
+| `proxy` | `http`, `https`, `socks4` or `socks5` URL with host and optional port, no credentials | error |
+| `userDataDir` | absolute path without `..` | error |
+| `userDataDir` | valid value: persistent, non-portable, may hold secrets | warning |
+
+Device presets (all mobile, touch on; the user agent is not overridden):
+
+| Device | Width | Height | Scale |
+|---|---|---|---|
+| iPhone 14 | 390 | 844 | 3 |
+| Pixel 7 | 412 | 915 | 2.625 |
+| iPad Air | 820 | 1180 | 2 |
+| Galaxy S20 | 360 | 800 | 3 |
+
+Permissions: `camera`, `microphone`, `notifications`, `clipboard` (read and write), each `allow` or `deny`; an absent key keeps the browser default.
+
+Persistent profile directories: Testlite writes a `.testlite-profile` marker file into the directory and later accepts only a missing, empty or marked directory. It never uses a browser's own default user data directory (for example Chrome's `User Data`).
+
 ### Test: `tests/**/*.yml`
 
 Key order: `schemaVersion`, `id`, `name`, `description`, `tags`, `timeoutMs`, `retries`, `params`, `steps`. Step key order: `id`, `action`, `target`, `value`, `options`, `enabled`.

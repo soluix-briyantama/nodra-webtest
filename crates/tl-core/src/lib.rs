@@ -20,7 +20,10 @@ pub use error::ErrorCode;
 pub use ids::{IdError, TestId, WorkspaceId};
 pub use options::{AssertCheck, WaitKind};
 pub use ports::{Clock, DirEntryInfo, ElementSource, FileSystem, TestLoadError, TestSource};
-pub use profile::BrowserKind;
+pub use profile::{
+    device, has_errors, validate_profile, validate_profile_name, BrowserKind, Device,
+    IssueSeverity, ProfileIssue, ProfileIssueCode, DEVICES, PERMISSION_KEYS,
+};
 pub use run::{
     ConsoleEntry, DriverError, Evidence, NetworkFailure, PauseReason, ResolvedLocator, RunControl,
     RunError, RunErrorCode, RunEvent, RunSelection, RunStatus, StepResult, StepStatus,

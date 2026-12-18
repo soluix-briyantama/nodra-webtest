@@ -4,8 +4,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use tl_core::{
-    callee_paths, find_cycle, Applied, Clock, EditCommand, ErrorCode, FileSystem, Test,
-    ValidationContext, ValidationIssue, Workspace, WorkspaceId, TEST_SCHEMA_VERSION,
+    callee_paths, find_cycle, has_errors, validate_profile, validate_profile_name, Applied, Clock,
+    EditCommand, ErrorCode, FileSystem, IssueSeverity, Profile, ProfileIssue, ProfileIssueCode,
+    Test, ValidationContext, ValidationIssue, Workspace, WorkspaceId, TEST_SCHEMA_VERSION,
     WORKSPACE_SCHEMA_VERSION,
 };
 
@@ -68,6 +69,16 @@ pub struct RunSnapshot {
     pub test_id_attribute: String,
     pub test_source: FsTestSource,
     pub workspace_root: PathBuf,
+    /// Profile named by `settings.defaultProfile`; `Profile::default()` when none.
+    pub profile: Profile,
+    pub profile_name: Option<String>,
+}
+
+/// Outcome of `save_profile`: `saved == false` means error issues blocked the write.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ProfileSave {
+    pub saved: bool,
+    pub issues: Vec<ProfileIssue>,
 }
 
 struct OpenTest {
@@ -241,17 +252,73 @@ impl OpenWorkspace {
         self.history.as_ref()
     }
 
-    pub fn save_workspace(&mut self, ws: &Workspace) -> Result<(), StoreError> {
-        if self.ws.is_none() {
-            return Err(match &self.info.read_only {
-                Some(ro) => StoreError::UnsupportedSchemaVersion {
-                    path: MANIFEST_FILE.into(),
-                    found: ro.found_version,
-                    supported: ro.supported_version,
-                },
-                None => StoreError::InvalidArgument("workspace manifest not loaded".into()),
+    fn manifest_loaded(&self) -> Result<&Workspace, StoreError> {
+        self.ws.as_ref().ok_or_else(|| match &self.info.read_only {
+            Some(ro) => StoreError::UnsupportedSchemaVersion {
+                path: MANIFEST_FILE.into(),
+                found: ro.found_version,
+                supported: ro.supported_version,
+            },
+            None => StoreError::InvalidArgument("workspace manifest not loaded".into()),
+        })
+    }
+
+    /// Profiles in name order plus the default name; empty when the manifest is not loaded.
+    pub fn list_profiles(&self) -> (Vec<(String, Profile)>, Option<String>) {
+        let Some(ws) = &self.ws else {
+            return (Vec::new(), None);
+        };
+        let list = ws
+            .profiles
+            .iter()
+            .map(|(n, p)| (n.clone(), p.clone()))
+            .collect();
+        let default = ws.settings.as_ref().and_then(|s| s.default_profile.clone());
+        (list, default)
+    }
+
+    pub fn save_profile(
+        &mut self,
+        name: &str,
+        mut profile: Profile,
+        make_default: bool,
+    ) -> Result<ProfileSave, StoreError> {
+        let current = self.manifest_loaded()?;
+        let mut issues: Vec<ProfileIssue> = validate_profile_name(name).into_iter().collect();
+        issues.extend(validate_profile(&profile));
+        if let Some(dir) = &profile.user_data_dir {
+            if Path::new(dir).starts_with(self.root.canonical()) {
+                issues.push(ProfileIssue {
+                    field: "userDataDir".into(),
+                    code: ProfileIssueCode::ProfileDirInWorkspace,
+                    severity: IssueSeverity::Warning,
+                    message: "The profile directory is inside the workspace folder. Git would pick up its cookies and history".into(),
+                });
+            }
+        }
+        if has_errors(&issues) {
+            return Ok(ProfileSave {
+                saved: false,
+                issues,
             });
         }
+        let mut ws = current.clone();
+        if let Some(old) = ws.profiles.get(name) {
+            profile.extra = old.extra.clone();
+        }
+        ws.profiles.insert(name.to_owned(), profile);
+        if make_default {
+            ws.settings.get_or_insert_default().default_profile = Some(name.to_owned());
+        }
+        self.save_workspace(&ws)?;
+        Ok(ProfileSave {
+            saved: true,
+            issues,
+        })
+    }
+
+    pub fn save_workspace(&mut self, ws: &Workspace) -> Result<(), StoreError> {
+        self.manifest_loaded()?;
         let path = manifest_path(&self.root)?;
         let current = self
             .deps
@@ -485,7 +552,16 @@ impl OpenWorkspace {
         // Manifest newer than supported => `ws` is None => empty variables and defaults.
         let ws = self.ws.as_ref();
         let settings = ws.and_then(|w| w.settings.as_ref());
+        let profile_name = settings.and_then(|s| s.default_profile.clone());
+        let profile = match (&profile_name, ws) {
+            (Some(n), Some(w)) => w.profiles.get(n).cloned().ok_or_else(|| {
+                StoreError::InvalidArgument(format!("profile {n} is not defined in the workspace"))
+            })?,
+            _ => Profile::default(),
+        };
         Ok(RunSnapshot {
+            profile,
+            profile_name,
             test,
             variables: ws.map(|w| w.variables.clone()).unwrap_or_default(),
             default_timeout_ms: settings.and_then(|s| s.timeout_ms).unwrap_or(10_000),

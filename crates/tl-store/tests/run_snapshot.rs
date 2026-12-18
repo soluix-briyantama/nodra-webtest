@@ -109,3 +109,39 @@ fn fs_test_source_not_found_unreadable_ok() {
     assert!(matches!(src.load("new"), Err(TestLoadError::Unreadable(_))));
     assert!(matches!(src.load("bad"), Err(TestLoadError::Unreadable(_))));
 }
+
+#[test]
+fn snapshot_resolves_default_profile_by_name() {
+    let t = tempfile::tempdir().unwrap();
+    drop(ws(t.path()));
+    set_manifest(
+        t.path(),
+        "settings:\n  defaultProfile: fast\nprofiles:\n  fast:\n    browser: edge\n    headless: true\n",
+    );
+    let mut w = OpenWorkspace::open(t.path(), deps()).unwrap();
+    let v = w.create_test("a").unwrap();
+    let snap = w.run_snapshot(&v.path).unwrap();
+    assert_eq!(snap.profile_name.as_deref(), Some("fast"));
+    assert_eq!(snap.profile.browser.as_deref(), Some("edge"));
+    assert_eq!(snap.profile.headless, Some(true));
+}
+
+#[test]
+fn snapshot_profile_missing_name_errors_and_none_is_default() {
+    let t = tempfile::tempdir().unwrap();
+    let mut w = ws(t.path());
+    let v = w.create_test("a").unwrap();
+    let snap = w.run_snapshot(&v.path).unwrap();
+    assert_eq!(snap.profile, tl_core::Profile::default());
+    assert_eq!(snap.profile_name, None);
+    drop(w);
+    set_manifest(t.path(), "settings:\n  defaultProfile: ghost\n");
+    let mut w = OpenWorkspace::open(t.path(), deps()).unwrap();
+    let v = w.create_test("b").unwrap();
+    match w.run_snapshot(&v.path) {
+        Err(StoreError::InvalidArgument(m)) => {
+            assert_eq!(m, "profile ghost is not defined in the workspace")
+        }
+        _ => panic!("expected InvalidArgument"),
+    }
+}
