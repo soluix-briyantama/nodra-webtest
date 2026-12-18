@@ -14,7 +14,7 @@ use tl_core::run::{Evidence, RunEvent, StepResult};
 use tl_core::{format_utc_millis, Clock, FileSystem, RunObserver};
 
 const FLUSH_EVERY: Duration = Duration::from_millis(250);
-const MAX_SCREENSHOT_BYTES: usize = 20 * 1024 * 1024;
+pub(super) const MAX_SCREENSHOT_BYTES: usize = 20 * 1024 * 1024;
 const ARTIFACTS_DIR: &str = ".testlite/artifacts";
 
 /// Sends events to a per-run thread; `on_event` never blocks.
@@ -47,10 +47,9 @@ impl Drop for RunRecorder {
             g.take();
         }
         if let Ok(mut t) = self.thread.lock() {
-            if let Some(h) = t.take() {
-                // The thread marks an unfinished run interrupted when the channel closes.
-                let _ = h.join();
-            }
+            // Detached: Drop may run on an async worker, and the thread ends by itself (it marks an
+            // unfinished run interrupted when the channel closes). The store's writer join still waits for it.
+            t.take();
         }
     }
 }
@@ -202,7 +201,9 @@ impl Worker {
                     self.insert_test(test_path, test_id, test_name, started_at, 1)?;
                 }
             }
-            _ if !self.active || self.broken => {}
+            _ if !self.active => {}
+            // After a failed write only the final status is still tried: it must not turn into `interrupted`.
+            _ if self.broken && !matches!(ev, RunEvent::Finished { .. }) => {}
             RunEvent::AttemptStarted { attempt, .. } => {
                 let same = self.open.as_ref().is_some_and(|o| o.attempt == attempt);
                 if !same {
@@ -221,7 +222,10 @@ impl Worker {
                 }
             }
             RunEvent::Finished { status, error, .. } => {
-                self.flush()?;
+                if !self.broken && self.flush().is_err() {
+                    self.broken = true;
+                    self.pending.clear();
+                }
                 let st = lc(&status);
                 let msg = error.map(|e| e.message);
                 self.close_test(&st, msg.clone())?;
@@ -320,12 +324,16 @@ impl Worker {
             return Ok(());
         }
         let batch = std::mem::take(&mut self.pending);
+        let files: Vec<String> = batch
+            .iter()
+            .filter_map(|p| p.artifact.as_ref().map(|a| a.0.clone()))
+            .collect();
         let now = self.now();
         let art_ids: Vec<String> = batch
             .iter()
             .map(|_| new_run_id())
             .collect::<Result<_, _>>()?;
-        self.writer.with_writer(move |c| {
+        let res = self.writer.with_writer(move |c| {
             let tx = c.transaction()?;
             for (p, art_id) in batch.iter().zip(&art_ids) {
                 let r = &p.result;
@@ -346,7 +354,15 @@ impl Worker {
                 }
             }
             tx.commit()
-        })
+        });
+        if res.is_err() {
+            // The rows rolled back, so the screenshot files have no owner: nothing would ever delete them.
+            for rel in files {
+                // Best effort: a file that stays is only wasted disk.
+                let _ = self.fs.remove_file(&self.dir.join(rel));
+            }
+        }
+        res
     }
 
     /// Channel closed: mark whatever is still `running` as interrupted.

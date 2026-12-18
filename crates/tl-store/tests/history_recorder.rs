@@ -423,3 +423,34 @@ fn workspace_drop_waits_for_recorder_and_keeps_final_status() {
     assert_eq!(q::<i64>(p, "SELECT count(*) FROM step_results"), 1);
     assert_eq!(q::<Option<String>>(p, "SELECT error FROM runs"), None);
 }
+
+#[test]
+fn failed_flush_removes_its_screenshots_and_keeps_the_final_status() {
+    let t = tempfile::tempdir().unwrap();
+    let shot = |seq| {
+        let mut s = step(seq, StepStatus::Failed);
+        s.evidence = Some(Evidence {
+            screenshot_png_base64: Some(BASE64_STANDARD.encode(b"\x89PNG\r\n\x1a\nx")),
+            ..Evidence::default()
+        });
+        s
+    };
+    // Same seq twice in one batch: the UNIQUE (run_test_id, seq) insert fails and the batch rolls back.
+    record(
+        t.path(),
+        vec![
+            started(RUN),
+            RunEvent::StepFinished { result: shot(1) },
+            RunEvent::StepFinished { result: shot(1) },
+            finished(RunStatus::Failed, Some("boom")),
+        ],
+    );
+    let p = t.path();
+    assert_eq!(q::<String>(p, "SELECT status FROM runs"), "failed");
+    assert_eq!(q::<String>(p, "SELECT error FROM runs"), "boom");
+    assert_eq!(q::<i64>(p, "SELECT count(*) FROM step_results"), 0);
+    let left = std::fs::read_dir(p.join(".testlite/artifacts"))
+        .map(|d| d.count())
+        .unwrap_or(0);
+    assert_eq!(left, 0, "orphan screenshot files");
+}

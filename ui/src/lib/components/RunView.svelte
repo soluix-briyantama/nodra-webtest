@@ -30,6 +30,7 @@
   import { ACTION_LABELS } from './ActionLabels';
   import RunPanel from './RunPanel.svelte';
   import StepBadge from './StepBadge.svelte';
+  import { onMount } from 'svelte';
   import { describeError } from '../ipc/errors';
   import { history } from '../state/history.svelte';
   import { view } from '../state/view.svelte';
@@ -47,8 +48,12 @@
   // Panel shows the selected step's test, else the last attempt.
   const panelTest = $derived(tests.find((t) => t.id === selected?.test) ?? tests[tests.length - 1] ?? null);
 
+  let backBtn: HTMLButtonElement | undefined;
+  onMount(() => backBtn?.focus());
+
   function back() {
     selected = null;
+    history.error = null;
     view.showHistory();
   }
   function select(test: string, stepId: string) {
@@ -60,14 +65,11 @@
       select(test, stepId);
     }
   }
-  function depth(parentSeq: number | null): number {
-    return parentSeq === null ? 1 : 2;
-  }
 </script>
 
 <section aria-label="Run">
   <div class="row">
-    <button type="button" class="btn" onclick={back}>Back to history</button>
+    <button type="button" class="btn" bind:this={backBtn} onclick={back}>Back to history</button>
   </div>
   {#if history.error}<p class="error" role="alert">{describeError(history.error, history.errorOp)}</p>{/if}
   {#if history.detailLoading}
@@ -89,8 +91,6 @@
             {#each t.steps as s, i (s.seq)}
               <tr
                 aria-rowindex={i + 2}
-                aria-level={depth(s.parentSeq)}
-                aria-selected={selected?.test === t.id && selected.stepId === s.stepId}
                 class:sel={selected?.test === t.id && selected.stepId === s.stepId}
                 tabindex="0"
                 onclick={() => select(t.id, s.stepId)}

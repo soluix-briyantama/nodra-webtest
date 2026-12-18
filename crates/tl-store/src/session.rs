@@ -281,6 +281,11 @@ impl OpenWorkspace {
             })
     }
 
+    /// Canonical root; compare with `RunSnapshot::workspace_root` to detect a replaced workspace.
+    pub fn canonical_root(&self) -> &std::path::Path {
+        self.root.canonical()
+    }
+
     pub(crate) fn deps(&self) -> &Deps {
         &self.deps
     }

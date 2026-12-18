@@ -12,11 +12,16 @@ class HistoryState {
   errorOp = $state.raw('Load history');
   detail = $state.raw<RunDetailDto | null>(null);
   detailLoading = $state.raw(false);
+  /** True until a list load was attempted; the list reloads on mount only while stale. */
+  stale = true;
+  /** Run last opened, so Back can restore focus to its row. */
+  lastOpened: string | null = null;
 
   #loadSeq = 0;
   #openSeq = 0;
 
   async load(): Promise<void> {
+    this.stale = false;
     const seq = ++this.#loadSeq;
     this.loading = true;
     try {
@@ -66,6 +71,8 @@ class HistoryState {
 
   async open(runId: string): Promise<void> {
     const seq = ++this.#openSeq;
+    this.lastOpened = runId;
+    this.detail = null;
     this.detailLoading = true;
     try {
       const d = await ipc.getRun(runId);
@@ -90,6 +97,9 @@ class HistoryState {
       return false;
     }
     this.error = null;
+    // Discard any in-flight load/more: it could bring the deleted run back.
+    this.#loadSeq++;
+    this.loading = false;
     this.runs = this.runs.filter((r) => r.id !== runId);
     if (this.detail?.run.id === runId) this.detail = null;
     return true;

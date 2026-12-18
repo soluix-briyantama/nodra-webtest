@@ -412,6 +412,24 @@ fn missing_file_and_hostile_path_omit_the_screenshot() {
     }
 }
 
+#[test]
+fn oversized_artifact_file_is_omitted() {
+    let t = tempfile::tempdir().unwrap();
+    let w = ws(t.path());
+    let rel = format!("{}-3.png", "A".repeat(26));
+    seed_detail(&w, t.path(), &rel, true);
+    // 21 MiB, over the 20 MiB recorder cap.
+    std::fs::write(
+        t.path().join(".testlite/artifacts").join(&rel),
+        vec![0u8; 21 * 1024 * 1024],
+    )
+    .unwrap();
+    let d = w.get_run(&rid(1)).unwrap();
+    let ev = d.tests[0].steps[2].evidence.as_ref().unwrap();
+    assert!(ev.screenshot_png_base64.is_none());
+    assert_eq!(ev.omitted, ["screenshot"]);
+}
+
 fn wait_until(what: &str, f: impl Fn() -> bool) {
     let end = Instant::now() + Duration::from_secs(10);
     while !f() {

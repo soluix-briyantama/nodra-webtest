@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import ConfirmDialog from './ConfirmDialog.svelte';
   import StepBadge from './StepBadge.svelte';
   import { fmtDuration, runKind } from './RunView.svelte';
@@ -20,10 +20,19 @@
   let deleting = $state<string | null>(null);
   const filtered = $derived(Object.values(history.filter).some((v) => v !== null));
   // Date inputs hold UTC dates; the filter carries the inclusive day bounds.
-  let from = $state('');
-  let to = $state('');
+  let from = $state(history.filter.from?.slice(0, 10) ?? '');
+  let to = $state(history.filter.to?.slice(0, 10) ?? '');
+  let heading: HTMLElement | undefined;
+  let root: HTMLElement | undefined;
 
-  onMount(() => void history.load());
+  const rowButton = (id: string) => root?.querySelector<HTMLElement>(`[data-run="${CSS.escape(id)}"]`) ?? null;
+
+  onMount(() => {
+    if (history.stale) void history.load();
+    const id = history.lastOpened;
+    history.lastOpened = null;
+    if (id !== null) void tick().then(() => (rowButton(id) ?? heading)?.focus());
+  });
 
   const text = (patch: 'suite' | 'environment') => (e: Event) => {
     const v = (e.currentTarget as HTMLInputElement).value.trim();
@@ -46,19 +55,25 @@
     void history.clearFilter();
   }
   function open(id: string) {
+    history.error = null;
     view.showRun(id);
     void history.open(id);
   }
   async function confirmDelete() {
     const id = deleting;
     deleting = null;
-    if (id !== null) await history.remove(id);
+    if (id === null) return;
+    const i = history.runs.findIndex((r) => r.id === id);
+    const near = history.runs[i + 1] ?? history.runs[i - 1];
+    if (!(await history.remove(id))) return;
+    await tick();
+    ((near ? rowButton(near.id) : null) ?? heading)?.focus();
   }
   const when = (iso: string) => iso.replace('T', ' ').replace(/\.\d+Z$/, ' UTC');
 </script>
 
-<section aria-label="History">
-  <h2>History</h2>
+<section aria-label="History" bind:this={root}>
+  <h2 tabindex="-1" bind:this={heading}>History</h2>
   <div class="row filters">
     <label>Test
       <select value={history.filter.test ?? ''} onchange={pick('test')}>
@@ -87,7 +102,7 @@
     {/if}
   {:else}
     <div class="table-wrap">
-      <table class="steps" aria-label="Runs" aria-rowcount={history.runs.length + 1}>
+      <table class="steps" aria-label="Runs" aria-rowcount={history.next ? -1 : history.runs.length + 1}>
         <thead>
           <tr aria-rowindex="1">
             <th scope="col">Started</th><th scope="col">Test or suite</th><th scope="col">Status</th>
@@ -99,7 +114,7 @@
           {#each history.runs as r, i (r.id)}
             {@const title = r.title ?? r.target}
             <tr aria-rowindex={i + 2}>
-              <td><button type="button" class="btn" aria-label={`Open run ${title}, ${when(r.startedAt)}`} onclick={() => open(r.id)}>{when(r.startedAt)}</button></td>
+              <td><button type="button" class="btn" data-run={r.id} aria-label={`Open run ${title}, ${when(r.startedAt)}`} onclick={() => open(r.id)}>{when(r.startedAt)}</button></td>
               <td title={title}>{title}</td>
               <td><StepBadge kind={runKind(r.status)} /></td>
               <td>{fmtDuration(r.durationMs)}</td>

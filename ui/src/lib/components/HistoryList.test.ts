@@ -33,6 +33,8 @@ beforeEach(() => {
   history.next = null;
   history.detail = null;
   history.error = null;
+  history.stale = true;
+  history.lastOpened = null;
   history.filter = { test: null, suite: null, status: null, environment: null, from: null, to: null };
   tests.list = [{ path: 'tests/a.yml', name: 'A', tags: [] }];
   view.showHistory();
@@ -54,7 +56,7 @@ test('lists runs with table semantics, Load more and Open run', async () => {
   vi.mocked(ipc.listHistory).mockResolvedValue({ runs: [run('r1'), run('r2', { status: 'cancelled' })], nextCursor: { startedAt: 'x', id: 'r2' } } as never);
   await show();
   const table = document.querySelector('table[aria-label="Runs"]');
-  expect(table?.getAttribute('aria-rowcount')).toBe('3');
+  expect(table?.getAttribute('aria-rowcount')).toBe('-1');
   expect(table?.querySelectorAll('tbody tr')[1]?.getAttribute('aria-rowindex')).toBe('3');
   expect(document.body.textContent).toContain('Stopped');
   expect(document.body.textContent).toContain('1.5 s');
@@ -113,4 +115,22 @@ test('error shows in alert', async () => {
   vi.mocked(ipc.listHistory).mockRejectedValue({ code: 'HISTORY_UNAVAILABLE', message: 'x', details: null });
   await show();
   expect(document.querySelector('[role=alert]')).not.toBeNull();
+});
+
+test('remount keeps loaded pages unless stale; date inputs follow the applied filter', async () => {
+  history.runs = [run('keep')];
+  history.stale = false;
+  history.filter = { test: null, suite: null, status: null, environment: null, from: '2026-01-02T00:00:00.000Z', to: null };
+  await show();
+  expect(ipc.listHistory).not.toHaveBeenCalled();
+  expect(document.body.textContent).toContain('Test keep');
+  expect((document.querySelector('input[type=date]') as HTMLInputElement).value).toBe('2026-01-02');
+});
+
+test('Back focuses the opened run row', async () => {
+  history.runs = [run('r1')];
+  history.stale = false;
+  history.lastOpened = 'r1';
+  await show();
+  expect(document.activeElement?.getAttribute('data-run')).toBe('r1');
 });

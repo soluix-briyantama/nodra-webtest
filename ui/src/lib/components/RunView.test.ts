@@ -49,8 +49,8 @@ test('heading, summary, nested rows and failure screenshot', () => {
   expect(document.body.textContent).toContain('Failed · 2.5 s · Chrome 120 · Testlite 0.1.0');
   const rows = document.querySelectorAll('table[aria-label="Steps"] tbody tr');
   expect(rows).toHaveLength(3);
-  expect(rows[2]?.getAttribute('aria-level')).toBe('2');
-  expect(rows[0]?.getAttribute('aria-level')).toBe('1');
+  expect((rows[2]?.querySelectorAll('td')[2] as HTMLElement).style.paddingLeft).not.toBe('');
+  expect((rows[0]?.querySelectorAll('td')[2] as HTMLElement).style.paddingLeft).toBe('');
   expect(document.querySelector('img[alt="Screenshot at failure"]')).not.toBeNull();
   expect(document.querySelector('h3')).toBeNull();
 });
@@ -63,7 +63,7 @@ test('attempt headings; Enter selects a step', () => {
   const row = document.querySelector('table tbody tr') as HTMLElement;
   row.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
   flushSync();
-  expect(row.getAttribute('aria-selected')).toBe('true');
+  expect(row.classList.contains('sel')).toBe(true);
   expect(document.body.textContent).toContain('first (TIMEOUT)');
 });
 

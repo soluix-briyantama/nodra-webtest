@@ -304,7 +304,9 @@ impl OpenWorkspace {
             .workspace_root()
             .resolve(&format!("{ARTIFACT_DIR}/{rel}"))
             .ok()?;
-        self.deps().fs.read(p.abs()).ok()
+        let bytes = self.deps().fs.read(p.abs()).ok()?;
+        // ponytail: the file is read before the size check (the FileSystem port has no metadata); add `len` to the port if hostile artifacts matter.
+        (bytes.len() <= super::recorder::MAX_SCREENSHOT_BYTES).then_some(bytes)
     }
 
     /// Refuses a running run. Row and cascade go in one transaction, files after the commit.
@@ -335,6 +337,8 @@ impl OpenWorkspace {
             }
             Ok(out)
         })?;
+        // Every file is tried; the first failure is returned after the loop (the row is already gone).
+        let mut first_err = None;
         for rel in paths.map_err(invalid)? {
             if !is_artifact_name(&rel) {
                 continue; // never touch a path that is not a flat artifact name
@@ -343,12 +347,12 @@ impl OpenWorkspace {
                 .workspace_root()
                 .resolve(&format!("{ARTIFACT_DIR}/{rel}"))?;
             match self.deps().fs.remove_file(p.abs()) {
-                Err(e) if e.kind() != ErrorKind::NotFound => {
-                    return Err(StoreError::io(p.abs(), e));
+                Err(e) if e.kind() != ErrorKind::NotFound && first_err.is_none() => {
+                    first_err = Some(StoreError::io(p.abs(), e));
                 }
                 _ => {}
             }
         }
-        Ok(())
+        first_err.map_or(Ok(()), Err)
     }
 }

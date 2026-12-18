@@ -95,3 +95,11 @@ test('failed load sets error', async () => {
   expect(history.errorOp).toBe('Load history');
   expect(history.error?.code).toBe('INTERNAL');
 });
+
+test('failed open clears the previous detail', async () => {
+  history.detail = { run: {} as never, tests: [] };
+  vi.mocked(ipc.getRun).mockRejectedValue(new Error('x'));
+  await history.open('r9');
+  expect(history.detail).toBeNull();
+  expect(history.error).not.toBeNull();
+});

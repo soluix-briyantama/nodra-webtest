@@ -23,7 +23,7 @@ use crate::dto::{
     RunDetailDto, RunStartedDto, TestDocDto, TestSummaryDto, ValidationIssueDto,
     WorkspaceChangedDto, WorkspaceInfoDto,
 };
-use crate::state::{AppState, NoElements, RunClaim};
+use crate::state::{request_stop, AppState, NoElements, RunClaim};
 
 const CHANGED_EVENT: &str = "workspace-changed";
 
@@ -79,11 +79,7 @@ fn install(
 
 /// Asks the active run, if any, to stop. A poisoned lock means no run can be reached.
 fn stop_active_run(state: &AppState) {
-    if let Ok(g) = state.run.lock() {
-        if let Some(h) = g.as_ref().and_then(|r| r.handle.as_ref()) {
-            h.stop();
-        }
-    }
+    request_stop(&state.run);
 }
 
 struct ChannelObserver(Channel<RunEvent>);
@@ -216,9 +212,7 @@ pub async fn workspace_close(state: State<'_, AppState>) -> Result<(), IpcError>
     let run = Arc::clone(&state.run);
     blocking(move || {
         let _op = lock(&op_lock)?;
-        if let Some(h) = lock(&run)?.as_ref().and_then(|r| r.handle.as_ref()) {
-            h.stop();
-        }
+        request_stop(&run);
         // Dropping stops the watcher and the writer thread.
         let old = lock(&current)?.take();
         drop(old);
@@ -386,10 +380,20 @@ pub async fn run_start(
     };
     let current = Arc::clone(&state.current);
     // ponytail: recording failures never abort a run and are not shown in the UI; the run row stays as far as written, a later open marks a still-`running` row errored.
-    let recorder = blocking(move || with_current(&current, |ws| ws.start_recording(meta)))
-        .await
-        .ok()
-        .flatten();
+    let snap_root = snap.workspace_root.clone();
+    // A workspace swapped in while the browser launched must not receive this run.
+    let recorder = blocking(move || {
+        with_current(&current, |ws| {
+            if ws.canonical_root() == snap_root {
+                ws.start_recording(meta)
+            } else {
+                Ok(None)
+            }
+        })
+    })
+    .await
+    .ok()
+    .flatten();
     let ports = EnginePorts {
         driver: Arc::new(driver),
         clock: state.deps.clock.clone(),
