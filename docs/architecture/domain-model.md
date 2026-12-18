@@ -419,7 +419,7 @@ Indexes: `idx_run_tests_run_id (run_id, test_path)` run view; `idx_run_tests_tes
 | `locator_json` | TEXT | NULL, JSON; resolved locator and its rank (R5.1) |
 | `value_masked` | TEXT | NULL; resolved value with secrets replaced |
 | `error_json` | TEXT | NULL, JSON; code, message, expected, actual, masked (R8.3) |
-| `diagnostics_json` | TEXT | NULL, JSON; page URL, DOM snippet, console and network errors since the previous step (R5.3, R15.4) |
+| `diagnostics_json` | TEXT | NULL, JSON; page URL, DOM snippet, console and network errors since the previous step (R5.3, R15.4). The screenshot is not stored here; it is an `artifacts` file |
 | `started_at` | TEXT | NOT NULL |
 | `duration_ms` | INTEGER | NOT NULL |
 
@@ -433,7 +433,7 @@ Constraint: `UNIQUE (run_test_id, seq)` (also serves the FK and the timeline ord
 | `run_test_id` | TEXT | NOT NULL, FK `run_tests(id)` ON DELETE CASCADE |
 | `step_result_id` | INTEGER | NULL, FK `step_results(id)` ON DELETE CASCADE |
 | `kind` | TEXT | NOT NULL, `CHECK (kind IN ('screenshot','video','download'))`; `video` only if OP-5 resolves in favor |
-| `rel_path` | TEXT | NOT NULL UNIQUE; relative to `.testlite/artifacts/`, `/` separators |
+| `rel_path` | TEXT | NOT NULL UNIQUE; relative to `.testlite/artifacts/`, `/` separators. As built (E07) a flat file name `<run_test_id>-<seq>.png`, no subdirectories |
 | `bytes` | INTEGER | NOT NULL |
 | `created_at` | TEXT | NOT NULL |
 

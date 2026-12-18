@@ -6,9 +6,24 @@
   import TestEditor from './TestEditor.svelte';
   import TestList from '../components/TestList.svelte';
   import TestSettings from '../components/TestSettings.svelte';
+  import HistoryList from '../components/HistoryList.svelte';
+  import RunView from '../components/RunView.svelte';
+  import { history } from '../state/history.svelte';
+  import { view } from '../state/view.svelte';
   import { MANIFEST, workspace } from '../state/workspace.svelte';
+  import { onDestroy } from 'svelte';
   import '../editor.css';
 
+  function enterHistory() {
+    history.stale = true;
+    history.error = null;
+    view.showHistory();
+  }
+  function navClick(e: MouseEvent) {
+    const b = (e.target as Element).closest<HTMLButtonElement>('.test-list button');
+    if (b && !b.disabled) view.showEditor();
+  }
+  onDestroy(() => view.showEditor());
   let confirming = $state(false);
   let editingProfiles = $state(false);
   const change = $derived(workspace.externalChanges[MANIFEST]);
@@ -31,12 +46,14 @@
       <h1 tabindex="-1" data-focus-fallback>{info.name}</h1>
       <span class="muted">{info.root}</span>
     </div>
-    <button type="button" class="btn" style="margin-left:auto" onclick={() => (editingProfiles = true)} disabled={workspace.busy}>Browser profiles</button>
+    <button type="button" class="btn" style="margin-left:auto" onclick={enterHistory} disabled={workspace.busy}>History</button>
+    <button type="button" class="btn" onclick={() => (editingProfiles = true)} disabled={workspace.busy}>Browser profiles</button>
     <button type="button" class="btn" onclick={() => workspace.close()} disabled={workspace.busy}>Close workspace</button>
   </header>
 
     <div class="grid">
-      <nav aria-label="Tests"><TestList /></nav>
+      <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
+      <nav aria-label="Tests" onclick={navClick}><TestList /></nav>
       <main class="wide">
     {#if info.history.kind === 'unavailable'}
       <Banner tone="warning" message={`History unavailable: ${info.history.message} (${info.history.code})`} />
@@ -56,7 +73,13 @@
       />
     {/if}
     {#if workspace.error}<p class="error" role="alert">{describeError(workspace.error, workspace.errorOp)}</p>{/if}
-        <TestEditor />
+        {#if view.current.kind === 'history'}
+          <HistoryList />
+        {:else if view.current.kind === 'run'}
+          <RunView />
+        {:else}
+          <TestEditor />
+        {/if}
       </main>
       <aside aria-label="Test settings"><TestSettings /></aside>
     </div>

@@ -49,6 +49,9 @@ fn main() {
             commands::browser_detect,
             commands::profile_list,
             commands::profile_save,
+            commands::run_get,
+            commands::history_list,
+            commands::run_delete,
         ])
         .build(tauri::generate_context!());
     match result {

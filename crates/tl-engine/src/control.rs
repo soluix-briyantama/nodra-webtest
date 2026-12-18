@@ -1,10 +1,9 @@
 //! Run controls: pause, resume, step over, stop.
 #![allow(dead_code)] // wired by the run loop
 use tl_core::run::{PauseReason, RunControl, RunEvent};
+use tl_core::RunObserver;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
-
-use crate::observer::RunObserver;
 
 /// Handle given to the caller of `start`.
 #[derive(Clone)]

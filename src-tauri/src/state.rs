@@ -20,6 +20,8 @@ pub struct ActiveRun {
     pub id: String,
     /// `None` while the run is still connecting to the browser.
     pub handle: Option<RunHandle>,
+    /// A stop arrived before the handle existed; `set_handle` applies it.
+    pub stop_requested: bool,
 }
 
 pub type RunSlot = Arc<Mutex<Option<ActiveRun>>>;
@@ -40,6 +42,7 @@ impl RunClaim {
         *g = Some(ActiveRun {
             id: id.to_owned(),
             handle: None,
+            stop_requested: false,
         });
         Some(Self {
             slot: Arc::clone(slot),
@@ -51,6 +54,9 @@ impl RunClaim {
     pub fn set_handle(&self, handle: RunHandle) {
         if let Ok(mut g) = self.slot.lock() {
             if let Some(r) = g.as_mut().filter(|r| r.id == self.id) {
+                if r.stop_requested {
+                    handle.stop();
+                }
                 r.handle = Some(handle);
             }
         }
@@ -62,6 +68,19 @@ impl Drop for RunClaim {
         if let Ok(mut g) = self.slot.lock() {
             if g.as_ref().is_some_and(|r| r.id == self.id) {
                 *g = None;
+            }
+        }
+    }
+}
+
+/// Asks the active run to stop; while it is still connecting the stop is remembered and applied
+/// as soon as its handle exists. A poisoned lock means no run can be reached.
+pub fn request_stop(slot: &RunSlot) {
+    if let Ok(mut g) = slot.lock() {
+        if let Some(r) = g.as_mut() {
+            match &r.handle {
+                Some(h) => h.stop(),
+                None => r.stop_requested = true,
             }
         }
     }
@@ -95,12 +114,22 @@ mod tests {
     }
 
     #[test]
+    fn stop_before_the_handle_exists_is_remembered() {
+        let s = slot();
+        let _a = RunClaim::try_claim(&s, "a").unwrap();
+        request_stop(&s);
+        assert!(s.lock().unwrap().as_ref().unwrap().stop_requested);
+        request_stop(&slot()); // empty slot: no-op
+    }
+
+    #[test]
     fn drop_clears_only_a_matching_id() {
         let s = slot();
         let a = RunClaim::try_claim(&s, "a").unwrap();
         *s.lock().unwrap() = Some(ActiveRun {
             id: "other".into(),
             handle: None,
+            stop_requested: false,
         });
         drop(a);
         assert_eq!(s.lock().unwrap().as_ref().unwrap().id, "other");

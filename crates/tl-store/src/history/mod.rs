@@ -1,5 +1,14 @@
 //! Per-workspace SQLite history: one writer thread, short-lived read-only readers.
 mod migrations;
+mod queries;
+pub mod recorder;
+pub mod types;
+
+pub use recorder::RunRecorder;
+pub use types::{
+    HistoryCursor, HistoryFilter, HistoryPage, LaunchedFrom, RunDetail, RunKind, RunMeta, RunRow,
+    RunTestDetail, RunTestRow,
+};
 
 use crate::StoreError;
 use migrations::{map_sqlite, with_db_path, MIGRATIONS};
@@ -81,32 +90,28 @@ impl SqliteHistoryStore {
         &self,
         f: impl Fn(&mut Connection) -> rusqlite::Result<R> + Send + 'static,
     ) -> Result<R, StoreError> {
-        let (rtx, rrx) = std::sync::mpsc::channel();
-        let job: Job = Box::new(move |conn| {
-            let mut r = f(conn);
-            if matches!(&r, Err(e) if is_busy(e)) {
-                r = f(conn);
-            }
-            // Receiver gone means the caller stopped waiting; nothing to do.
-            let _ = rtx.send(r);
-        });
         let sender = self
             .tx
             .lock()
             .map_err(|_| unavailable("writer lock poisoned"))?
             .clone()
             .ok_or_else(|| unavailable("writer closed"))?;
-        sender
-            .send(job)
-            .map_err(|_| unavailable("writer thread stopped"))?;
-        match rrx
-            .recv()
-            .map_err(|_| unavailable("writer thread stopped"))?
-        {
-            Ok(v) => Ok(v),
-            Err(e) if is_busy(&e) => Err(StoreError::DbLocked),
-            Err(e) => Err(with_db_path(map_sqlite(e), &self.db_path)),
-        }
+        run_on_writer(&sender, &self.db_path, f)
+    }
+
+    /// Handle that outlives borrows of the store. The writer thread (and so the drop of the
+    /// store) lives until the last handle is dropped.
+    pub fn writer(&self) -> Result<HistoryWriter, StoreError> {
+        let sender = self
+            .tx
+            .lock()
+            .map_err(|_| unavailable("writer lock poisoned"))?
+            .clone()
+            .ok_or_else(|| unavailable("writer closed"))?;
+        Ok(HistoryWriter {
+            tx: sender,
+            db_path: self.db_path.clone(),
+        })
     }
 
     /// New read-only connection.
@@ -127,6 +132,50 @@ impl SqliteHistoryStore {
     /// Runs left `running` by a crash, marked `errored` at open.
     pub fn stale_runs_marked(&self) -> usize {
         self.stale_runs
+    }
+}
+
+/// Owned handle to the writer thread, see [`SqliteHistoryStore::writer`].
+#[derive(Clone)]
+pub struct HistoryWriter {
+    tx: SyncSender<Job>,
+    db_path: PathBuf,
+}
+
+impl HistoryWriter {
+    /// Same semantics as [`SqliteHistoryStore::with_writer`].
+    pub fn with_writer<R: Send + 'static>(
+        &self,
+        f: impl Fn(&mut Connection) -> rusqlite::Result<R> + Send + 'static,
+    ) -> Result<R, StoreError> {
+        run_on_writer(&self.tx, &self.db_path, f)
+    }
+}
+
+fn run_on_writer<R: Send + 'static>(
+    sender: &SyncSender<Job>,
+    db_path: &Path,
+    f: impl Fn(&mut Connection) -> rusqlite::Result<R> + Send + 'static,
+) -> Result<R, StoreError> {
+    let (rtx, rrx) = std::sync::mpsc::channel();
+    let job: Job = Box::new(move |conn| {
+        let mut r = f(conn);
+        if matches!(&r, Err(e) if is_busy(e)) {
+            r = f(conn);
+        }
+        // Receiver gone means the caller stopped waiting; nothing to do.
+        let _ = rtx.send(r);
+    });
+    sender
+        .send(job)
+        .map_err(|_| unavailable("writer thread stopped"))?;
+    match rrx
+        .recv()
+        .map_err(|_| unavailable("writer thread stopped"))?
+    {
+        Ok(v) => Ok(v),
+        Err(e) if is_busy(&e) => Err(StoreError::DbLocked),
+        Err(e) => Err(with_db_path(map_sqlite(e), db_path)),
     }
 }
 
@@ -205,17 +254,17 @@ mod tests {
             .unwrap();
         assert_eq!(fk, 1);
         let r = s.reader().unwrap();
-        assert_eq!(pragma(&r, "user_version"), "1");
+        assert_eq!(pragma(&r, "user_version"), "2");
         assert_eq!(pragma(&r, "journal_mode"), "wal");
         assert_eq!(pragma(&r, "integrity_check"), "ok");
         let tables: i64 = r
             .query_row(
-                "SELECT count(*) FROM sqlite_master WHERE name IN ('runs','run_tests')",
+                "SELECT count(*) FROM sqlite_master WHERE name IN ('runs','run_tests','step_results','artifacts')",
                 [],
                 |r| r.get(0),
             )
             .unwrap();
-        assert_eq!(tables, 2);
+        assert_eq!(tables, 4);
         assert!(r
             .prepare("PRAGMA foreign_key_check")
             .unwrap()
@@ -227,7 +276,7 @@ mod tests {
         drop(r);
         drop(s);
         let s = SqliteHistoryStore::open(&p, clock()).unwrap();
-        assert_eq!(pragma(&s.reader().unwrap(), "user_version"), "1");
+        assert_eq!(pragma(&s.reader().unwrap(), "user_version"), "2");
     }
 
     #[test]
@@ -246,7 +295,7 @@ mod tests {
             err,
             StoreError::UnsupportedSchemaVersion {
                 found: 99,
-                supported: 1,
+                supported: 2,
                 ..
             }
         ));
@@ -315,6 +364,40 @@ mod tests {
                 Some("2001-01-01T00:00:01.000Z".into())
             )
         );
+    }
+
+    #[test]
+    fn writer_handle_outlives_the_store_and_the_thread_ends_with_the_last_handle() {
+        let t = tempfile::tempdir().unwrap();
+        let p = t.path().join("testlite.db");
+        let s = SqliteHistoryStore::open(&p, clock()).unwrap();
+        let w1 = s.writer().unwrap();
+        let w2 = w1.clone();
+        let (dtx, drx) = std::sync::mpsc::channel();
+        let dropper = std::thread::spawn(move || {
+            drop(s); // joins the writer thread: blocks while w1/w2 live
+            dtx.send(()).unwrap();
+        });
+        // A blocked drop must not stop the handles from working.
+        assert_eq!(
+            w1.with_writer(|c| c.execute("DELETE FROM runs", []))
+                .unwrap(),
+            0
+        );
+        assert_eq!(
+            w2.with_writer(|c| c.execute("DELETE FROM runs", []))
+                .unwrap(),
+            0
+        );
+        // The drop stays blocked while a handle lives (no event to wait for, so a bounded wait).
+        assert!(drx
+            .recv_timeout(std::time::Duration::from_millis(300))
+            .is_err());
+        drop(w1);
+        drop(w2);
+        drx.recv_timeout(std::time::Duration::from_secs(10))
+            .unwrap();
+        dropper.join().unwrap();
     }
 
     #[test]

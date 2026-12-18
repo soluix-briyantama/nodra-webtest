@@ -19,7 +19,9 @@ pub use edit::{apply, next_step_id, Applied, EditCommand, EditError, StepField};
 pub use error::ErrorCode;
 pub use ids::{IdError, TestId, WorkspaceId};
 pub use options::{AssertCheck, WaitKind};
-pub use ports::{Clock, DirEntryInfo, ElementSource, FileSystem, TestLoadError, TestSource};
+pub use ports::{
+    Clock, DirEntryInfo, ElementSource, FileSystem, RunObserver, TestLoadError, TestSource,
+};
 pub use profile::{
     device, has_errors, validate_profile, validate_profile_name, BrowserKind, Device,
     IssueSeverity, ProfileIssue, ProfileIssueCode, DEVICES, PERMISSION_KEYS,

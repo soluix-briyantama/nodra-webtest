@@ -272,6 +272,28 @@ impl OpenWorkspace {
         self.history.as_ref()
     }
 
+    /// The history store, or `HistoryUnavailable` when the workspace has none.
+    pub(crate) fn history_store(&self) -> Result<&SqliteHistoryStore, StoreError> {
+        self.history
+            .as_ref()
+            .ok_or_else(|| StoreError::HistoryUnavailable {
+                reason: "history is not available for this workspace".into(),
+            })
+    }
+
+    /// Canonical root; compare with `RunSnapshot::workspace_root` to detect a replaced workspace.
+    pub fn canonical_root(&self) -> &std::path::Path {
+        self.root.canonical()
+    }
+
+    pub(crate) fn deps(&self) -> &Deps {
+        &self.deps
+    }
+
+    pub(crate) fn workspace_root(&self) -> &WorkspaceRoot {
+        &self.root
+    }
+
     fn manifest_loaded(&self) -> Result<&Workspace, StoreError> {
         self.ws.as_ref().ok_or_else(|| match &self.info.read_only {
             Some(ro) => StoreError::UnsupportedSchemaVersion {

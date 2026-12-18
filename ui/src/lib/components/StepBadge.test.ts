@@ -11,7 +11,7 @@ const text = (props: Record<string, unknown>) => {
 };
 
 test('every kind shows icon and text', () => {
-  for (const [k, t, ic] of [['passed', 'Passed', 'ic-check'], ['failed', 'Failed', 'ic-x'], ['errored', 'Errored', 'ic-alert'], ['skipped', 'Skipped', 'ic-circle'], ['running', 'Running', 'ic-circle-dashed'], ['paused', 'Paused', 'ic-pause']]) {
+  for (const [k, t, ic] of [['passed', 'Passed', 'ic-check'], ['failed', 'Failed', 'ic-x'], ['errored', 'Errored', 'ic-alert'], ['skipped', 'Skipped', 'ic-circle'], ['running', 'Running', 'ic-circle-dashed'], ['paused', 'Paused', 'ic-pause'], ['cancelled', 'Stopped', 'ic-ban']]) {
     document.body.innerHTML = '';
     expect(text({ kind: k })).toBe(t);
     expect(document.querySelector(`i.${ic}`)).not.toBeNull();

@@ -17,6 +17,7 @@ serde-saphyr = { version = "3.1", default-features = false, features = ["seriali
 rusqlite = { version = "0.44", features = ["bundled"] }
 notify-debouncer-full = "0.8"
 ulid = "3"
+base64 = { version = "0.23", default-features = false, features = ["std"] }
 
 [dev-dependencies]
 tempfile = "3"

@@ -19,7 +19,7 @@ use tl_core::{Clock, ElementSource, FileSystem, TestSource};
 use tl_driver::port::BrowserDriver;
 
 pub use control::RunHandle;
-pub use observer::RunObserver;
+pub use observer::TeeObserver;
 pub use run::start;
 
 /// Everything the engine reaches outside itself through.

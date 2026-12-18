@@ -35,6 +35,12 @@ import type { NamedProfileDto } from './generated/NamedProfileDto';
 import type { ProfileListDto } from './generated/ProfileListDto';
 import type { ProfileSaveDto } from './generated/ProfileSaveDto';
 import type { ProfileIssue } from './generated/ProfileIssue';
+import type { RunDetailDto } from './generated/RunDetailDto';
+import type { RunTestDto } from './generated/RunTestDto';
+import type { HistoryPageDto } from './generated/HistoryPageDto';
+import type { HistoryCursorDto } from './generated/HistoryCursorDto';
+import type { HistoryFilterDto } from './generated/HistoryFilterDto';
+import type { RunSummaryDto } from './generated/RunSummaryDto';
 
 export type {
   ActionKind,
@@ -47,6 +53,13 @@ export type {
   ProfileListDto,
   ProfileSaveDto,
   ProfileIssue,
+  RunSummaryDto,
+  HistoryFilterDto,
+  HistoryCursorDto,
+  HistoryPageDto,
+  RunTestDto,
+  RunDetailDto,
+
   EditCommand,
   EditResultDto,
   ErrorCode,
@@ -116,3 +129,8 @@ export const detectBrowsers = () => call<BrowserDetectionDto>('browser_detect');
 export const listProfiles = () => call<ProfileListDto>('profile_list');
 export const saveProfile = (name: string, profile: ProfileDto, makeDefault: boolean) =>
   call<ProfileSaveDto>('profile_save', { name, profile, makeDefault });
+
+export const listHistory = (filter: HistoryFilterDto, cursor: HistoryCursorDto | null, limit?: number) =>
+  call<HistoryPageDto>('history_list', { filter, cursor, limit: limit ?? null });
+export const getRun = (runId: string) => call<RunDetailDto>('run_get', { runId });
+export const deleteRun = (runId: string) => call<void>('run_delete', { runId });

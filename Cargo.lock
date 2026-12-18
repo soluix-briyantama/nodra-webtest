@@ -3621,6 +3621,7 @@ dependencies = [
 name = "tl-store"
 version = "0.0.0"
 dependencies = [
+ "base64 0.23.1",
  "notify-debouncer-full",
  "rusqlite",
  "serde",

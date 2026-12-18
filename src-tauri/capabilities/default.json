@@ -24,6 +24,9 @@
     "allow-run-control",
     "allow-browser-detect",
     "allow-profile-list",
-    "allow-profile-save"
+    "allow-profile-save",
+    "allow-run-get",
+    "allow-history-list",
+    "allow-run-delete"
   ]
 }

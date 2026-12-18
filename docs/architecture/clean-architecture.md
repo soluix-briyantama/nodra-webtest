@@ -122,6 +122,8 @@ Two traits, one per half of D3, so a consumer depends only on what it uses (ISP)
 | `WorkspaceStore` | YAML files | open and create workspace, list, load and save tests, elements, suites, environments, data files, detect external change, read-only on newer `schemaVersion` (R1.4) |
 | `HistoryStore` | SQLite | start run, append run test and step results, attach artifact, finish run, mark stale `running` runs `errored` with reason `interrupted` at open (R5.7), query history (R9.3), save and load recorder drafts (R3.7), locator health (R16.4), retention sweep (R9.4) |
 
+As built (E07): `RunObserver` (the event sink of a run) lives in `tl-core::ports`; the recorder (a `RunObserver` with its own thread over a cloned writer handle) and the history queries are concrete `tl-store` types, not behind a `HistoryStore` trait yet. The crate edges of CA-§8 do not change.
+
 `HistoryStore` is append-only for results ([domain model](domain-model.md) invariants). Both traits are sync; async callers use `spawn_blocking` or the single writer thread (TS-§7). SQL stays inside `SqliteHistoryStore`; no SQL string crosses the port.
 
 ---

@@ -12,8 +12,10 @@ use std::sync::{Arc, Mutex};
 use serde_json::json;
 use tl_core::run::{RunEvent, RunSelection, RunStatus, StepStatus};
 use tl_core::testcase::Test;
-use tl_core::{Clock, DirEntryInfo, ElementSource, FileSystem, TestLoadError, TestSource};
-use tl_engine::{start, EnginePorts, RunObserver, RunRequest};
+use tl_core::{
+    Clock, DirEntryInfo, ElementSource, FileSystem, RunObserver, TestLoadError, TestSource,
+};
+use tl_engine::{start, EnginePorts, RunRequest};
 
 struct SysClock;
 impl Clock for SysClock {
