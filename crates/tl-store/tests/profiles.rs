@@ -111,6 +111,18 @@ fn warnings_do_not_block_save() {
         .contains("defaultProfile"));
 }
 
+/// Long-form path without the verbatim prefix: what a user types. `tempdir()` may return an
+/// 8.3 short name on CI runners, which `canonicalize` expands.
+fn plain_root(t: &tempfile::TempDir) -> String {
+    let c = t
+        .path()
+        .canonicalize()
+        .unwrap()
+        .to_string_lossy()
+        .into_owned();
+    c.strip_prefix(r"\\?\").map(str::to_owned).unwrap_or(c)
+}
+
 fn warns_for(t: &tempfile::TempDir, dir: String) -> bool {
     let mut w = ws(t.path());
     let p = Profile {
@@ -126,7 +138,7 @@ fn warns_for(t: &tempfile::TempDir, dir: String) -> bool {
 #[test]
 fn non_canonical_inside_path_warns() {
     let t = tempfile::tempdir().unwrap();
-    let d = t.path().join("prof").to_string_lossy().into_owned();
+    let d = format!("{}/prof", plain_root(&t));
     assert!(warns_for(&t, d));
 }
 
@@ -134,14 +146,14 @@ fn non_canonical_inside_path_warns() {
 #[test]
 fn uppercased_inside_path_warns_on_windows() {
     let t = tempfile::tempdir().unwrap();
-    let d = t.path().join("prof").to_string_lossy().to_uppercase();
+    let d = format!("{}/prof", plain_root(&t)).to_uppercase();
     assert!(warns_for(&t, d));
 }
 
 #[test]
 fn sibling_with_same_prefix_does_not_warn() {
     let t = tempfile::tempdir().unwrap();
-    let d = format!("{}2/prof", t.path().to_string_lossy());
+    let d = format!("{}2/prof", plain_root(&t));
     assert!(!warns_for(&t, d));
 }
 
