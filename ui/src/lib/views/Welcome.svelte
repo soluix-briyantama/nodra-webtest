@@ -1,8 +1,15 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import { pickFolder } from '../ipc';
   import { describeError } from '../ipc/errors';
   import { workspace } from '../state/workspace.svelte';
+  import { browsers } from '../state/browsers.svelte';
+  import BrowserStatus from '../components/BrowserStatus.svelte';
   import CreateWorkspaceDialog from '../components/CreateWorkspaceDialog.svelte';
+
+  onMount(() => {
+    void browsers.detect();
+  });
 
   let createPath = $state<string | null>(null);
 
@@ -31,6 +38,7 @@
 <main>
   <h1>Testlite</h1>
   <p>A workspace is a folder that holds your tests.</p>
+  <BrowserStatus />
   <div class="row">
     <button type="button" class="btn pri" onclick={create} disabled={workspace.busy}>Create workspace</button>
     <button type="button" class="btn" onclick={open} disabled={workspace.busy}>Open workspace</button>
