@@ -20,6 +20,7 @@ ADRs capture decisions that are costly to reverse. Format: MADR-lite (Status, Co
 | [0012](0012-edit-commands-in-core.md) | Edit commands live in `tl-core` | Accepted |
 | [0013](0013-engine-driver-dispatch-and-attach.md) | Engine driver dispatch, attach-only browser and evidence in the event stream | Accepted |
 | [0014](0014-browser-launch-profiles-and-process-lifetime.md) | Browser launch, profiles and process lifetime | Accepted |
+| [0015](0015-run-recording-and-history-store.md) | Run recording and history store | Accepted |
 
 ## Status values
 
