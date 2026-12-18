@@ -14,10 +14,12 @@ use tl_core::run::{
     StepStatus,
 };
 use tl_core::testcase::{ActionKind as A, Locator, Param, Step, Target, Test};
-use tl_core::{Clock, DirEntryInfo, ElementSource, FileSystem, TestId, TestLoadError, TestSource};
+use tl_core::{
+    Clock, DirEntryInfo, ElementSource, FileSystem, RunObserver, TestId, TestLoadError, TestSource,
+};
 use tl_driver::fake::{FakeDriver, FakeEffect, FakeElement};
 use tl_driver::port::Capabilities;
-use tl_engine::{start, EnginePorts, RunObserver, RunRequest, RunSummary};
+use tl_engine::{start, EnginePorts, RunRequest, RunSummary};
 use tokio::time::Instant;
 
 // ---------- local port fakes ----------

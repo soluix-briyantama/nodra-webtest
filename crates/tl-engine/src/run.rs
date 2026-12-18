@@ -9,7 +9,9 @@ use tl_core::run::{
     RunError, RunErrorCode, RunEvent, RunSelection, RunStatus, StepResult, StepStatus,
 };
 use tl_core::testcase::{ActionKind, Step, Test};
-use tl_core::{format_utc_millis, resolve_json, resolve_text, TestLoadError, VarError, VarScope};
+use tl_core::{
+    format_utc_millis, resolve_json, resolve_text, RunObserver, TestLoadError, VarError, VarScope,
+};
 use tl_driver::port::CallCtx;
 use tokio::time::{Duration, Instant};
 use tokio_util::sync::CancellationToken;
@@ -18,7 +20,7 @@ use crate::control::{channel, Controller, Gate, RunHandle};
 use crate::ctx::{failed, run_error, StepCx, StepError, CLOSE_TIMEOUT, MAX_CALL_DEPTH};
 use crate::evidence::capture_failure;
 use crate::steps::{execute, RunState, StepOutcome};
-use crate::{EnginePorts, RunObserver, RunRequest, RunSummary};
+use crate::{EnginePorts, RunRequest, RunSummary};
 
 /// Spawns the run on the current tokio runtime.
 pub fn start(

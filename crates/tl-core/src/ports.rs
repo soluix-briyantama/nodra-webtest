@@ -1,7 +1,14 @@
 //! Ports implemented by adapter crates.
-// ponytail: Store traits from clean-architecture CA-§3 are not added, no consumer until E03/E07; add with the first consumer.
+// ponytail: Store traits from clean-architecture CA-§3 are not added: the history recorder is a concrete `tl-store` type behind `RunObserver`; add Store traits with the first consumer that needs a fake.
 use std::io;
 use std::path::Path;
+
+use crate::run::RunEvent;
+
+/// Gets every event of a run, in order. Must not block.
+pub trait RunObserver: Send + Sync {
+    fn on_event(&self, event: RunEvent);
+}
 
 pub trait Clock: Send + Sync {
     fn now_utc_millis(&self) -> i64;

@@ -12,7 +12,7 @@ use tl_core::{
 use tl_driver::cdp::{CdpDriver, Emulation};
 use tl_driver::detect::{detect, DetectEnv};
 use tl_driver::launch::BrowserProcess;
-use tl_engine::{EnginePorts, RunObserver, RunRequest};
+use tl_engine::{EnginePorts, RunRequest};
 use tl_store::{new_workspace_id, ChangeSink, OpenWorkspace, WorkspaceChange};
 
 use crate::dto::{

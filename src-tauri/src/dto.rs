@@ -4,12 +4,13 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use tl_core::{
     ActionKind, Applied, EditCommand, ErrorCode, Geolocation, IssueCode, Param, Profile,
-    ProfileIssue, Step, TestHeader, ValidationIssue, Viewport,
+    ProfileIssue, Step, StepResult, TestHeader, ValidationIssue, Viewport,
 };
 use tl_driver::detect::{DetectedBrowser, Detection};
 use tl_store::{
-    ChangeKind, HistoryStatus, ReadOnly, RecentEntry, StoreError, TestSummary, TestView,
-    WorkspaceChange, WorkspaceInfo,
+    ChangeKind, HistoryCursor, HistoryFilter, HistoryPage, HistoryStatus, ReadOnly, RecentEntry,
+    RunDetail, RunRow, RunTestDetail, StoreError, TestSummary, TestView, WorkspaceChange,
+    WorkspaceInfo,
 };
 use ts_rs::TS;
 
@@ -466,10 +467,231 @@ pub struct ProfileSaveDto {
     pub issues: Vec<ProfileIssue>,
 }
 
+#[derive(Debug, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+#[allow(dead_code)] // TEMP-E07: constructed by the commands of Wave B
+pub struct RunSummaryDto {
+    pub id: String,
+    pub kind: String,
+    pub target: String,
+    pub title: Option<String>,
+    pub status: String,
+    pub error: Option<String>,
+    pub environment: Option<String>,
+    pub profile: Option<String>,
+    pub browser_name: String,
+    pub browser_version: String,
+    pub app_version: String,
+    pub started_at: String,
+    pub finished_at: Option<String>,
+    pub duration_ms: Option<i64>,
+}
+
+impl From<RunRow> for RunSummaryDto {
+    fn from(r: RunRow) -> Self {
+        Self {
+            id: r.id,
+            kind: r.kind,
+            target: r.target,
+            title: r.title,
+            status: r.status,
+            error: r.error,
+            environment: r.environment,
+            profile: r.profile,
+            browser_name: r.browser_name,
+            browser_version: r.browser_version,
+            app_version: r.app_version,
+            started_at: r.started_at,
+            finished_at: r.finished_at,
+            duration_ms: r.duration_ms,
+        }
+    }
+}
+
+#[derive(Debug, Default, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct HistoryFilterDto {
+    pub test: Option<String>,
+    pub suite: Option<String>,
+    pub status: Option<String>,
+    pub environment: Option<String>,
+    pub from: Option<String>,
+    pub to: Option<String>,
+}
+
+impl From<HistoryFilterDto> for HistoryFilter {
+    fn from(f: HistoryFilterDto) -> Self {
+        Self {
+            test: f.test,
+            suite: f.suite,
+            status: f.status,
+            environment: f.environment,
+            from: f.from,
+            to: f.to,
+        }
+    }
+}
+
+#[derive(Debug, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct HistoryCursorDto {
+    pub started_at: String,
+    pub id: String,
+}
+
+impl From<HistoryCursorDto> for HistoryCursor {
+    fn from(c: HistoryCursorDto) -> Self {
+        Self {
+            started_at: c.started_at,
+            id: c.id,
+        }
+    }
+}
+
+#[derive(Debug, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+#[allow(dead_code)] // TEMP-E07: constructed by the commands of Wave B
+pub struct HistoryPageDto {
+    pub runs: Vec<RunSummaryDto>,
+    pub next_cursor: Option<HistoryCursorDto>,
+}
+
+impl From<HistoryPage> for HistoryPageDto {
+    fn from(p: HistoryPage) -> Self {
+        Self {
+            runs: p.runs.into_iter().map(Into::into).collect(),
+            next_cursor: p.next.map(|c| HistoryCursorDto {
+                started_at: c.started_at,
+                id: c.id,
+            }),
+        }
+    }
+}
+
+#[derive(Debug, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+#[allow(dead_code)] // TEMP-E07: constructed by the commands of Wave B
+pub struct RunTestDto {
+    pub id: String,
+    pub test_path: String,
+    pub test_name: String,
+    pub attempt: u32,
+    pub status: String,
+    pub error: Option<String>,
+    pub started_at: String,
+    pub finished_at: Option<String>,
+    pub duration_ms: Option<i64>,
+    pub steps: Vec<StepResult>,
+}
+
+impl From<RunTestDetail> for RunTestDto {
+    fn from(d: RunTestDetail) -> Self {
+        let r = d.row;
+        Self {
+            id: r.id,
+            test_path: r.test_path,
+            test_name: r.test_name,
+            attempt: r.attempt,
+            status: r.status,
+            error: r.error,
+            started_at: r.started_at,
+            finished_at: r.finished_at,
+            duration_ms: r.duration_ms,
+            steps: d.steps,
+        }
+    }
+}
+
+#[derive(Debug, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+#[allow(dead_code)] // TEMP-E07: constructed by the commands of Wave B
+pub struct RunDetailDto {
+    pub run: RunSummaryDto,
+    pub tests: Vec<RunTestDto>,
+}
+
+impl From<RunDetail> for RunDetailDto {
+    fn from(d: RunDetail) -> Self {
+        Self {
+            run: d.run.into(),
+            tests: d.tests.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use tl_store::StoreError;
+
+    fn run_row() -> RunRow {
+        RunRow {
+            id: "r1".into(),
+            kind: "test".into(),
+            target: "login".into(),
+            title: Some("Login".into()),
+            launched_from: "gui".into(),
+            environment: None,
+            profile: Some("mobile".into()),
+            status: "failed".into(),
+            error: Some("boom".into()),
+            app_version: "0.1.0".into(),
+            browser_name: "Chrome".into(),
+            browser_version: "130".into(),
+            started_at: "2001-01-01T00:00:00.000Z".into(),
+            finished_at: Some("2001-01-01T00:00:01.500Z".into()),
+            duration_ms: Some(1500),
+        }
+    }
+
+    #[test]
+    fn run_summary_dto_is_camel_case() {
+        let v = serde_json::to_value(RunSummaryDto::from(run_row())).unwrap();
+        assert_eq!(v["browserName"], "Chrome");
+        assert_eq!(v["durationMs"], 1500);
+        assert_eq!(v["finishedAt"], "2001-01-01T00:00:01.500Z");
+        assert_eq!(v["environment"], serde_json::Value::Null);
+        assert!(v.get("launchedFrom").is_none());
+    }
+
+    #[test]
+    fn history_page_dto_renames_next_to_next_cursor() {
+        let page = HistoryPage {
+            runs: vec![run_row()],
+            next: Some(HistoryCursor {
+                started_at: "2001-01-01T00:00:00.000Z".into(),
+                id: "r1".into(),
+            }),
+        };
+        let v = serde_json::to_value(HistoryPageDto::from(page)).unwrap();
+        assert_eq!(v["runs"][0]["id"], "r1");
+        assert_eq!(
+            v["nextCursor"],
+            serde_json::json!({"startedAt": "2001-01-01T00:00:00.000Z", "id": "r1"})
+        );
+        let none = serde_json::to_value(HistoryPageDto::from(HistoryPage {
+            runs: vec![],
+            next: None,
+        }))
+        .unwrap();
+        assert_eq!(none, serde_json::json!({"runs": [], "nextCursor": null}));
+    }
+
+    #[test]
+    fn history_filter_dto_deserializes_partial_camel_case() {
+        let f: HistoryFilterDto =
+            serde_json::from_value(serde_json::json!({"status": "failed", "from": "x"})).unwrap();
+        let core = HistoryFilter::from(f);
+        assert_eq!(core.status.as_deref(), Some("failed"));
+        assert_eq!(core.from.as_deref(), Some("x"));
+        assert!(core.test.is_none());
+    }
 
     fn full_profile() -> Profile {
         let mut p = Profile {
