@@ -366,6 +366,40 @@ mod tests {
     }
 
     #[test]
+    fn writer_handle_outlives_the_store_and_the_thread_ends_with_the_last_handle() {
+        let t = tempfile::tempdir().unwrap();
+        let p = t.path().join("testlite.db");
+        let s = SqliteHistoryStore::open(&p, clock()).unwrap();
+        let w1 = s.writer().unwrap();
+        let w2 = w1.clone();
+        let (dtx, drx) = std::sync::mpsc::channel();
+        let dropper = std::thread::spawn(move || {
+            drop(s); // joins the writer thread: blocks while w1/w2 live
+            dtx.send(()).unwrap();
+        });
+        // A blocked drop must not stop the handles from working.
+        assert_eq!(
+            w1.with_writer(|c| c.execute("DELETE FROM runs", []))
+                .unwrap(),
+            0
+        );
+        assert_eq!(
+            w2.with_writer(|c| c.execute("DELETE FROM runs", []))
+                .unwrap(),
+            0
+        );
+        // The drop stays blocked while a handle lives (no event to wait for, so a bounded wait).
+        assert!(drx
+            .recv_timeout(std::time::Duration::from_millis(300))
+            .is_err());
+        drop(w1);
+        drop(w2);
+        drx.recv_timeout(std::time::Duration::from_secs(10))
+            .unwrap();
+        dropper.join().unwrap();
+    }
+
+    #[test]
     fn concurrent_writes_all_succeed() {
         let t = tempfile::tempdir().unwrap();
         let s = Arc::new(SqliteHistoryStore::open(&t.path().join("testlite.db"), clock()).unwrap());

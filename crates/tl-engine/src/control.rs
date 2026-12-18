@@ -5,7 +5,6 @@ use tl_core::RunObserver;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
-
 /// Handle given to the caller of `start`.
 #[derive(Clone)]
 pub struct RunHandle {

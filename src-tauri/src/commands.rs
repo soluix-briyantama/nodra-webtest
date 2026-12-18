@@ -6,7 +6,7 @@ use tauri::ipc::Channel;
 use tauri::{AppHandle, Emitter, State};
 use tauri_plugin_dialog::DialogExt;
 use tl_core::{
-    BrowserKind, EditCommand, ErrorCode, RunControl, RunError, RunErrorCode, RunEvent,
+    BrowserKind, EditCommand, ErrorCode, RunControl, RunError, RunErrorCode, RunEvent, RunObserver,
     RunSelection, RunStatus,
 };
 use tl_driver::cdp::{CdpDriver, Emulation};
