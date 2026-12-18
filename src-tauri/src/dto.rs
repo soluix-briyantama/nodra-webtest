@@ -346,6 +346,7 @@ mod tests {
         for (code, wire) in [
             (ErrorCode::BrowserUnavailable, "BROWSER_UNAVAILABLE"),
             (ErrorCode::RunInProgress, "RUN_IN_PROGRESS"),
+            (ErrorCode::BrowserLaunchFailed, "BROWSER_LAUNCH_FAILED"),
         ] {
             let v = serde_json::to_value(IpcError::new(code, "m")).unwrap();
             assert_eq!(v["code"], wire);

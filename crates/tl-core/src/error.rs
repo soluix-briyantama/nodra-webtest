@@ -24,6 +24,7 @@ pub enum ErrorCode {
     TestNotFound,
     BrowserUnavailable,
     RunInProgress,
+    BrowserLaunchFailed,
 }
 
 #[cfg(test)]
@@ -51,6 +52,10 @@ mod tests {
         assert_eq!(
             serde_json::to_string(&ErrorCode::RunInProgress).unwrap(),
             "\"RUN_IN_PROGRESS\""
+        );
+        assert_eq!(
+            serde_json::to_string(&ErrorCode::BrowserLaunchFailed).unwrap(),
+            "\"BROWSER_LAUNCH_FAILED\""
         );
     }
 }

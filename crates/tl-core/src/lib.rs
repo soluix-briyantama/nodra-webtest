@@ -6,6 +6,7 @@ pub mod error;
 pub mod ids;
 pub mod options;
 pub mod ports;
+pub mod profile;
 pub mod run;
 pub mod schema;
 pub mod testcase;
@@ -19,6 +20,7 @@ pub use error::ErrorCode;
 pub use ids::{IdError, TestId, WorkspaceId};
 pub use options::{AssertCheck, WaitKind};
 pub use ports::{Clock, DirEntryInfo, ElementSource, FileSystem, TestLoadError, TestSource};
+pub use profile::BrowserKind;
 pub use run::{
     ConsoleEntry, DriverError, Evidence, NetworkFailure, PauseReason, ResolvedLocator, RunControl,
     RunError, RunErrorCode, RunEvent, RunSelection, RunStatus, StepResult, StepStatus,
@@ -32,4 +34,6 @@ pub use validate::{
     callee_paths, find_cycle, validate_test, Callee, IssueCode, ValidationContext, ValidationIssue,
 };
 pub use vars::{resolve_json, resolve_text, VarError, VarScope};
-pub use workspace::{Extra, Profile, Retention, Settings, Viewport, Workspace, WorkspaceHeader};
+pub use workspace::{
+    Extra, Geolocation, Profile, Retention, Settings, Viewport, Workspace, WorkspaceHeader,
+};
