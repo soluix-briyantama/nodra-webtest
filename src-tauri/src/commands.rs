@@ -16,8 +16,9 @@ use tl_engine::{EnginePorts, RunObserver, RunRequest};
 use tl_store::{new_workspace_id, ChangeSink, OpenWorkspace, WorkspaceChange};
 
 use crate::dto::{
-    EditResultDto, IpcError, RecentEntryDto, RunStartedDto, TestDocDto, TestSummaryDto,
-    ValidationIssueDto, WorkspaceChangedDto, WorkspaceInfoDto,
+    BrowserDetectionDto, EditResultDto, IpcError, NamedProfileDto, ProfileDto, ProfileListDto,
+    ProfileSaveDto, RecentEntryDto, RunStartedDto, TestDocDto, TestSummaryDto, ValidationIssueDto,
+    WorkspaceChangedDto, WorkspaceInfoDto,
 };
 use crate::state::{AppState, NoElements, RunClaim};
 
