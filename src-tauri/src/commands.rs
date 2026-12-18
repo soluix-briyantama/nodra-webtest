@@ -12,12 +12,15 @@ use tl_core::{
 use tl_driver::cdp::{CdpDriver, Emulation};
 use tl_driver::detect::{detect, DetectEnv};
 use tl_driver::launch::BrowserProcess;
-use tl_engine::{EnginePorts, RunRequest};
-use tl_store::{new_workspace_id, ChangeSink, OpenWorkspace, WorkspaceChange};
+use tl_engine::{EnginePorts, RunRequest, TeeObserver};
+use tl_store::{
+    new_workspace_id, ChangeSink, LaunchedFrom, OpenWorkspace, RunKind, RunMeta, WorkspaceChange,
+};
 
 use crate::dto::{
-    BrowserDetectionDto, EditResultDto, IpcError, NamedProfileDto, ProfileDto, ProfileListDto,
-    ProfileSaveDto, RecentEntryDto, RunStartedDto, TestDocDto, TestSummaryDto, ValidationIssueDto,
+    BrowserDetectionDto, EditResultDto, HistoryCursorDto, HistoryFilterDto, HistoryPageDto,
+    IpcError, NamedProfileDto, ProfileDto, ProfileListDto, ProfileSaveDto, RecentEntryDto,
+    RunDetailDto, RunStartedDto, TestDocDto, TestSummaryDto, ValidationIssueDto,
     WorkspaceChangedDto, WorkspaceInfoDto,
 };
 use crate::state::{AppState, NoElements, RunClaim};
@@ -92,6 +95,14 @@ impl RunObserver for ChannelObserver {
     }
 }
 
+/// Run settings stored with the run row. Never holds secrets.
+fn settings_json(retries: Option<u32>, timeout_ms: u32, profile: Option<&str>) -> String {
+    serde_json::json!({ "retries": retries, "timeoutMs": timeout_ms, "profile": profile })
+        .to_string()
+}
+
+const DEFAULT_PAGE: u32 = 50;
+
 /// IPC-edge check: workspace paths must be absolute.
 fn require_absolute(path: &str) -> Result<PathBuf, IpcError> {
     if path.trim().is_empty() {
@@ -117,6 +128,19 @@ mod tests {
             let e = require_absolute(bad).unwrap_err();
             assert_eq!(e.code, ErrorCode::InvalidArgument, "{bad:?}");
         }
+    }
+
+    #[test]
+    fn settings_json_has_the_three_keys_and_nulls() {
+        let v: serde_json::Value = serde_json::from_str(&settings_json(None, 5000, None)).unwrap();
+        assert_eq!(
+            v,
+            serde_json::json!({"retries": null, "timeoutMs": 5000, "profile": null})
+        );
+        let v: serde_json::Value =
+            serde_json::from_str(&settings_json(Some(2), 100, Some("mobile"))).unwrap();
+        assert_eq!(v["retries"], 2);
+        assert_eq!(v["profile"], "mobile");
     }
 
     #[test]
@@ -342,6 +366,30 @@ pub async fn run_start(
             format!("could not start the browser session: {e}"),
         )
     })?;
+    let meta = RunMeta {
+        run_id: run_id.clone(),
+        kind: RunKind::Test,
+        target: test_path.clone(),
+        launched_from: LaunchedFrom::Gui,
+        environment: None,
+        profile: snap.profile_name.clone(),
+        app_version: env!("CARGO_PKG_VERSION").to_owned(),
+        browser_name: found.name.clone(),
+        browser_version: found.version.clone().unwrap_or_else(|| "unknown".into()),
+        settings_json: settings_json(
+            snap.test.retries,
+            snap.default_timeout_ms,
+            snap.profile_name.as_deref(),
+        ),
+        test_id: snap.test.id.as_str().to_owned(),
+        test_name: snap.test.name.clone(),
+    };
+    let current = Arc::clone(&state.current);
+    // ponytail: recording failures never abort a run and are not shown in the UI; the run row stays as far as written, a later open marks a still-`running` row errored.
+    let recorder = blocking(move || with_current(&current, |ws| ws.start_recording(meta)))
+        .await
+        .ok()
+        .flatten();
     let ports = EnginePorts {
         driver: Arc::new(driver),
         clock: state.deps.clock.clone(),
@@ -360,7 +408,11 @@ pub async fn run_start(
     };
     // The engine closes its driver when it ends; no fallible step remains after the connect.
     let on_panic = on_event.clone();
-    let (handle, join) = tl_engine::start(ports, req, Arc::new(ChannelObserver(on_event)));
+    let mut members: Vec<Arc<dyn RunObserver>> = vec![Arc::new(ChannelObserver(on_event))];
+    if let Some(r) = recorder {
+        members.push(r);
+    }
+    let (handle, join) = tl_engine::start(ports, req, Arc::new(TeeObserver::new(members)));
     claim.set_handle(handle);
     tauri::async_runtime::spawn(async move {
         // The claim frees the slot when this task ends, panic or not.
@@ -435,6 +487,37 @@ pub async fn profile_save(
         })
     })
     .await
+}
+
+#[tauri::command]
+pub async fn run_get(state: State<'_, AppState>, run_id: String) -> Result<RunDetailDto, IpcError> {
+    let current = Arc::clone(&state.current);
+    blocking(move || with_current(&current, |ws| ws.get_run(&run_id)).map(Into::into)).await
+}
+
+#[tauri::command]
+pub async fn history_list(
+    state: State<'_, AppState>,
+    filter: HistoryFilterDto,
+    cursor: Option<HistoryCursorDto>,
+    limit: Option<u32>,
+) -> Result<HistoryPageDto, IpcError> {
+    let current = Arc::clone(&state.current);
+    blocking(move || {
+        let filter = filter.into();
+        let cursor = cursor.map(Into::into);
+        with_current(&current, |ws| {
+            ws.list_history(&filter, cursor.as_ref(), limit.unwrap_or(DEFAULT_PAGE))
+        })
+        .map(Into::into)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn run_delete(state: State<'_, AppState>, run_id: String) -> Result<(), IpcError> {
+    let current = Arc::clone(&state.current);
+    blocking(move || with_current(&current, |ws| ws.delete_run(&run_id))).await
 }
 
 #[tauri::command]

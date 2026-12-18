@@ -21,4 +21,7 @@ pub const COMMANDS: &[&str] = &[
     "browser_detect",
     "profile_list",
     "profile_save",
+    "run_get",
+    "history_list",
+    "run_delete",
 ];

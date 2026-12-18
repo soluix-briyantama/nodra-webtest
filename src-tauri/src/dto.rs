@@ -470,7 +470,6 @@ pub struct ProfileSaveDto {
 #[derive(Debug, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
-#[allow(dead_code)] // TEMP-E07: constructed by the commands of Wave B
 pub struct RunSummaryDto {
     pub id: String,
     pub kind: String,
@@ -554,7 +553,6 @@ impl From<HistoryCursorDto> for HistoryCursor {
 #[derive(Debug, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
-#[allow(dead_code)] // TEMP-E07: constructed by the commands of Wave B
 pub struct HistoryPageDto {
     pub runs: Vec<RunSummaryDto>,
     pub next_cursor: Option<HistoryCursorDto>,
@@ -575,7 +573,6 @@ impl From<HistoryPage> for HistoryPageDto {
 #[derive(Debug, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
-#[allow(dead_code)] // TEMP-E07: constructed by the commands of Wave B
 pub struct RunTestDto {
     pub id: String,
     pub test_path: String,
@@ -610,7 +607,6 @@ impl From<RunTestDetail> for RunTestDto {
 #[derive(Debug, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
-#[allow(dead_code)] // TEMP-E07: constructed by the commands of Wave B
 pub struct RunDetailDto {
     pub run: RunSummaryDto,
     pub tests: Vec<RunTestDto>,
