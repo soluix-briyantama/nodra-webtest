@@ -18,4 +18,7 @@ pub const COMMANDS: &[&str] = &[
     "test_keep_edits",
     "run_start",
     "run_control",
+    "browser_detect",
+    "profile_list",
+    "profile_save",
 ];

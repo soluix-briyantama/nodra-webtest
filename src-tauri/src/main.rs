@@ -46,10 +46,19 @@ fn main() {
             commands::test_keep_edits,
             commands::run_start,
             commands::run_control,
+            commands::browser_detect,
+            commands::profile_list,
+            commands::profile_save,
         ])
-        .run(tauri::generate_context!());
-    if result.is_err() {
-        std::process::exit(1);
+        .build(tauri::generate_context!());
+    match result {
+        Ok(app) => app.run(|_, event| {
+            // SEC-12: no launched browser outlives the app. Exit fires after the last window closes.
+            if matches!(event, tauri::RunEvent::Exit) {
+                tl_driver::launch::kill_all();
+            }
+        }),
+        Err(_) => std::process::exit(1),
     }
 }
 

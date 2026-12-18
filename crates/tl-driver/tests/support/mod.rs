@@ -1,5 +1,5 @@
 //! L3 support: real headless Chrome/Edge, two-origin fixture server, process-tree guard.
-//! ponytail: duplicates what E04 will own; delete when E04-S02 lands.
+//! Independent launcher on purpose: the attach-mode conformance tests must not depend on the launcher under test.
 #![allow(dead_code)]
 
 use std::collections::HashMap;
@@ -221,7 +221,7 @@ fn kill_matching(dir: &Path) {
 }
 
 /// Chrome or Edge processes (name and pid) whose command line mentions `dir`. Other processes that merely carry the path in their own command line (the checking shell, CI tooling) are not browsers and are ignored.
-fn processes_with(dir: &Path) -> Vec<String> {
+pub fn processes_with(dir: &Path) -> Vec<String> {
     let needle = dir.display().to_string();
     if cfg!(windows) {
         let script = format!(
