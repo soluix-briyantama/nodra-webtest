@@ -1,4 +1,4 @@
-const FOCUSABLE = 'button:not([disabled]), input:not([disabled])';
+const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])';
 
 /** Keeps Tab inside `root`; call from the dialog's keydown handler. */
 export function trapTab(root: HTMLElement, e: KeyboardEvent): void {

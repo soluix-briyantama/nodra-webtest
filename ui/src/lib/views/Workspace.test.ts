@@ -7,6 +7,10 @@ vi.mock('../ipc', () => ({
   reloadFile: vi.fn().mockResolvedValue(null),
   closeWorkspace: vi.fn(),
   listRecent: vi.fn().mockResolvedValue([]),
+  detectBrowsers: vi.fn().mockResolvedValue({ browsers: [], noneFound: true }),
+  listProfiles: vi.fn().mockResolvedValue({ profiles: [], defaultProfile: null, readOnly: false }),
+  saveProfile: vi.fn(),
+  pickFolder: vi.fn(),
 }));
 import * as ipc from '../ipc';
 import { workspace } from '../state/workspace.svelte';
@@ -74,4 +78,11 @@ test('focus leaves body after discard; busy disables buttons', async () => {
   const bs = ['Close workspace', 'Reload', 'Keep my edits'].map(btn);
   expect(bs.every((b) => b?.disabled)).toBe(true);
   workspace.busy = false;
+});
+
+test('Browser profiles button opens the editor', () => {
+  show(base);
+  btn('Browser profiles')?.click();
+  flushSync();
+  expect(document.querySelector('[role=dialog][aria-label="Browser profiles"]')).not.toBeNull();
 });

@@ -203,11 +203,11 @@ test('keys ignored inside a cell editor', async () => {
 });
 
 test('BROWSER_UNAVAILABLE alert text', async () => {
-  vi.mocked(ipc.runStart).mockRejectedValue({ code: 'BROWSER_UNAVAILABLE', message: 'x', details: null });
+  vi.mocked(ipc.runStart).mockRejectedValue({ code: 'BROWSER_UNAVAILABLE', message: 'no Chrome or Edge was found', details: null });
   show({ steps: two });
   btn('Run')?.click();
   await tick();
   expect(document.querySelector('[role=alert]')?.textContent).toBe(
-    'Run failed: no browser endpoint is configured (BROWSER_UNAVAILABLE). Start Chrome or Edge with --remote-debugging-port=9222, set TESTLITE_CDP_ENDPOINT to http://127.0.0.1:9222, then run again.',
+    'Run failed: no Chrome or Edge was found (BROWSER_UNAVAILABLE). Install Chrome or Edge, then reopen Testlite, or pick another browser in the profile.',
   );
 });

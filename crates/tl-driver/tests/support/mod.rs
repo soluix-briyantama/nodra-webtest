@@ -1,5 +1,5 @@
 //! L3 support: real headless Chrome/Edge, two-origin fixture server, process-tree guard.
-//! ponytail: duplicates what E04 will own; delete when E04-S02 lands.
+//! Independent launcher on purpose: the attach-mode conformance tests must not depend on the launcher under test.
 #![allow(dead_code)]
 
 use std::collections::HashMap;
@@ -221,7 +221,7 @@ fn kill_matching(dir: &Path) {
 }
 
 /// Chrome or Edge processes (name and pid) whose command line mentions `dir`. Other processes that merely carry the path in their own command line (the checking shell, CI tooling) are not browsers and are ignored.
-fn processes_with(dir: &Path) -> Vec<String> {
+pub fn processes_with(dir: &Path) -> Vec<String> {
     let needle = dir.display().to_string();
     if cfg!(windows) {
         let script = format!(
@@ -247,6 +247,69 @@ fn processes_with(dir: &Path) -> Vec<String> {
             .map(str::to_owned)
             .collect()
     }
+}
+
+/// Full command line of `pid`; empty when the process is gone.
+pub fn command_line(pid: u32) -> String {
+    let out = if cfg!(windows) {
+        let script =
+            format!("(Get-CimInstance Win32_Process -Filter \"ProcessId={pid}\").CommandLine");
+        Command::new("powershell")
+            .args(["-NoProfile", "-Command", &script])
+            .output()
+            .expect("powershell")
+    } else {
+        Command::new("ps")
+            .args(["-o", "args=", "-p", &pid.to_string()])
+            .output()
+            .expect("ps")
+    };
+    String::from_utf8_lossy(&out.stdout).trim().to_owned()
+}
+
+/// `tl_core::FileSystem` over `std::fs`.
+pub struct RealFs;
+
+impl tl_core::FileSystem for RealFs {
+    fn read(&self, p: &Path) -> std::io::Result<Vec<u8>> {
+        std::fs::read(p)
+    }
+    fn create_new_synced(&self, p: &Path, b: &[u8]) -> std::io::Result<()> {
+        std::fs::write(p, b)
+    }
+    fn rename(&self, a: &Path, b: &Path) -> std::io::Result<()> {
+        std::fs::rename(a, b)
+    }
+    fn remove_file(&self, p: &Path) -> std::io::Result<()> {
+        std::fs::remove_file(p)
+    }
+    fn create_dir_all(&self, p: &Path) -> std::io::Result<()> {
+        std::fs::create_dir_all(p)
+    }
+    fn read_dir(&self, p: &Path) -> std::io::Result<Vec<tl_core::DirEntryInfo>> {
+        std::fs::read_dir(p)?
+            .map(|e| {
+                let e = e?;
+                Ok(tl_core::DirEntryInfo {
+                    name: e.file_name().to_string_lossy().into_owned(),
+                    is_dir: e.path().is_dir(),
+                })
+            })
+            .collect()
+    }
+    fn is_file(&self, p: &Path) -> bool {
+        p.is_file()
+    }
+    fn is_dir(&self, p: &Path) -> bool {
+        p.is_dir()
+    }
+}
+
+/// Held for a whole test: one browser-launching test at a time per binary.
+pub fn serial() -> std::sync::MutexGuard<'static, ()> {
+    SERIAL
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 impl Drop for Launched {

@@ -26,9 +26,27 @@ import type { TestSummaryDto } from './generated/TestSummaryDto';
 import type { ValidationIssueDto } from './generated/ValidationIssueDto';
 import type { WorkspaceChangedDto } from './generated/WorkspaceChangedDto';
 import type { WorkspaceInfoDto } from './generated/WorkspaceInfoDto';
+import type { BrowserDetectionDto } from './generated/BrowserDetectionDto';
+import type { DetectedBrowserDto } from './generated/DetectedBrowserDto';
+import type { ProfileDto } from './generated/ProfileDto';
+import type { ViewportDto } from './generated/ViewportDto';
+import type { GeolocationDto } from './generated/GeolocationDto';
+import type { NamedProfileDto } from './generated/NamedProfileDto';
+import type { ProfileListDto } from './generated/ProfileListDto';
+import type { ProfileSaveDto } from './generated/ProfileSaveDto';
+import type { ProfileIssue } from './generated/ProfileIssue';
 
 export type {
   ActionKind,
+  BrowserDetectionDto,
+  DetectedBrowserDto,
+  ProfileDto,
+  ViewportDto,
+  GeolocationDto,
+  NamedProfileDto,
+  ProfileListDto,
+  ProfileSaveDto,
+  ProfileIssue,
   EditCommand,
   EditResultDto,
   ErrorCode,
@@ -93,3 +111,8 @@ export const runStart = (path: string, selection: RunSelection, onEvent: (e: Run
   return call<RunStartedDto>('run_start', { path, selection, onEvent: channel });
 };
 export const runControl = (runId: string, control: RunControl) => call<void>('run_control', { runId, control });
+
+export const detectBrowsers = () => call<BrowserDetectionDto>('browser_detect');
+export const listProfiles = () => call<ProfileListDto>('profile_list');
+export const saveProfile = (name: string, profile: ProfileDto, makeDefault: boolean) =>
+  call<ProfileSaveDto>('profile_save', { name, profile, makeDefault });

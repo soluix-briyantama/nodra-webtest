@@ -21,6 +21,9 @@
     "allow-test-reload",
     "allow-test-keep-edits",
     "allow-run-start",
-    "allow-run-control"
+    "allow-run-control",
+    "allow-browser-detect",
+    "allow-profile-list",
+    "allow-profile-save"
   ]
 }

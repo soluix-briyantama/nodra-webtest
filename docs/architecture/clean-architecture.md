@@ -90,9 +90,9 @@ One session-scoped capability set, expressed in `tl-core` vocabulary. Every meth
 | Resolution | `query(locator) -> Match { count, element }`, `wait_actionable(el, Actionability)`, `describe(el)`, `attribute(el, name)` |
 | Input | `click(el, ClickKind)`, `hover`, `type_text`, `clear`, `press_key(KeyPress)`, `select_option`, `set_checked`, `upload`, `scroll_into_view` |
 | Evidence | `screenshot_png_base64`, `dom_snippet(el)`, `diagnostics_since` |
-| Session | `close` (closes what the driver created; attach mode never closes the browser) |
+| Session | `close` (a launched driver kills its whole browser tree, R6.4; attach mode closes only its own tabs and never the browser) |
 
-Launch, profiles and process lifecycle belong to E04 and are not part of this port yet.
+Launch and profile directories are adapter concerns outside this port (`tl-driver::launch`). A launched `CdpDriver` owns its browser process: `close()` kills the whole tree (R6.4).
 
 Contract rules, binding for every adapter (Liskov):
 

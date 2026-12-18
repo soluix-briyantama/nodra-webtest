@@ -2,11 +2,13 @@
 
 pub mod client;
 pub mod driver;
+pub mod emulation;
 pub mod endpoint;
 pub mod input;
 
 pub use client::{CdpClient, CdpEvent};
 pub use driver::{CdpConfig, CdpDriver};
+pub use emulation::Emulation;
 
 use std::fmt;
 

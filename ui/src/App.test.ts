@@ -3,6 +3,8 @@ import { expect, test, vi } from 'vitest';
 
 vi.mock('./lib/ipc', () => ({
   listRecent: vi.fn().mockResolvedValue([]),
+  detectBrowsers: vi.fn().mockResolvedValue({ browsers: [], noneFound: true }),
+  listProfiles: vi.fn().mockResolvedValue({ profiles: [], defaultProfile: null, readOnly: false }),
   onWorkspaceChanged: vi.fn().mockResolvedValue(() => {}),
 }));
 import App from './App.svelte';

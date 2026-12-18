@@ -6,15 +6,19 @@ use tauri::ipc::Channel;
 use tauri::{AppHandle, Emitter, State};
 use tauri_plugin_dialog::DialogExt;
 use tl_core::{
-    EditCommand, ErrorCode, RunControl, RunError, RunErrorCode, RunEvent, RunSelection, RunStatus,
+    BrowserKind, EditCommand, ErrorCode, RunControl, RunError, RunErrorCode, RunEvent,
+    RunSelection, RunStatus,
 };
-use tl_driver::cdp::{CdpConfig, CdpDriver};
+use tl_driver::cdp::{CdpDriver, Emulation};
+use tl_driver::detect::{detect, DetectEnv};
+use tl_driver::launch::BrowserProcess;
 use tl_engine::{EnginePorts, RunObserver, RunRequest};
 use tl_store::{new_workspace_id, ChangeSink, OpenWorkspace, WorkspaceChange};
 
 use crate::dto::{
-    EditResultDto, IpcError, RecentEntryDto, RunStartedDto, TestDocDto, TestSummaryDto,
-    ValidationIssueDto, WorkspaceChangedDto, WorkspaceInfoDto,
+    BrowserDetectionDto, EditResultDto, IpcError, NamedProfileDto, ProfileDto, ProfileListDto,
+    ProfileSaveDto, RecentEntryDto, RunStartedDto, TestDocDto, TestSummaryDto, ValidationIssueDto,
+    WorkspaceChangedDto, WorkspaceInfoDto,
 };
 use crate::state::{AppState, NoElements, RunClaim};
 
@@ -299,16 +303,6 @@ pub async fn run_start(
     selection: RunSelection,
     on_event: Channel<RunEvent>,
 ) -> Result<RunStartedDto, IpcError> {
-    // ponytail: dev-only attach endpoint until E04 launches browsers
-    let endpoint = std::env::var("TESTLITE_CDP_ENDPOINT")
-        .ok()
-        .filter(|e| !e.trim().is_empty())
-        .ok_or_else(|| {
-            IpcError::new(
-                ErrorCode::BrowserUnavailable,
-                "no browser endpoint: set TESTLITE_CDP_ENDPOINT",
-            )
-        })?;
     let state = state.inner().clone();
     let run_id = tl_store::new_run_id()?;
     // Claim before connecting so a losing start never opens a browser tab; freed on every early return.
@@ -317,15 +311,35 @@ pub async fn run_start(
     let current = Arc::clone(&state.current);
     let test_path = path.clone();
     let snap = blocking(move || with_current(&current, |ws| ws.run_snapshot(&path))).await?;
-    let driver = CdpDriver::connect(CdpConfig {
-        endpoint: endpoint.clone(),
-        test_id_attribute: snap.test_id_attribute.clone(),
-    })
+    let env = DetectEnv::from_process();
+    let fs = state.deps.fs.clone();
+    let detect_env = env.clone();
+    let det = blocking(move || Ok(detect(fs.as_ref(), &detect_env))).await?;
+    let wanted = snap
+        .profile
+        .browser
+        .as_deref()
+        .and_then(BrowserKind::from_name);
+    let Some(found) = det.choose(wanted) else {
+        let msg = match (det.is_empty(), wanted) {
+            (false, Some(k)) => format!("{} is not installed", k.display_name()),
+            _ => "no Chrome or Edge was found".to_owned(),
+        };
+        return Err(IpcError::new(ErrorCode::BrowserUnavailable, msg));
+    };
+    let process = BrowserProcess::launch(found, &snap.profile, &env)
+        .await
+        .map_err(|e| IpcError::new(ErrorCode::BrowserLaunchFailed, e.to_string()))?;
+    let driver = CdpDriver::connect_launched(
+        process,
+        snap.test_id_attribute.clone(),
+        Emulation::from_profile(&snap.profile),
+    )
     .await
     .map_err(|e| {
         IpcError::new(
-            ErrorCode::BrowserUnavailable,
-            format!("could not connect to {endpoint}: {e}"),
+            ErrorCode::BrowserLaunchFailed,
+            format!("could not start the browser session: {e}"),
         )
     })?;
     let ports = EnginePorts {
@@ -367,6 +381,60 @@ pub async fn run_start(
         }
     });
     Ok(RunStartedDto { run_id })
+}
+
+#[tauri::command]
+pub async fn browser_detect(state: State<'_, AppState>) -> Result<BrowserDetectionDto, IpcError> {
+    let fs = state.deps.fs.clone();
+    blocking(move || {
+        Ok(BrowserDetectionDto::from(&detect(
+            fs.as_ref(),
+            &DetectEnv::from_process(),
+        )))
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn profile_list(state: State<'_, AppState>) -> Result<ProfileListDto, IpcError> {
+    let current = Arc::clone(&state.current);
+    blocking(move || {
+        with_current(&current, |ws| {
+            let (profiles, default_profile) = ws.list_profiles();
+            Ok(ProfileListDto {
+                profiles: profiles
+                    .iter()
+                    .map(|(name, p)| NamedProfileDto {
+                        name: name.clone(),
+                        profile: ProfileDto::from(p),
+                    })
+                    .collect(),
+                default_profile,
+                read_only: ws.info().read_only.is_some(),
+            })
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn profile_save(
+    state: State<'_, AppState>,
+    name: String,
+    profile: ProfileDto,
+    make_default: bool,
+) -> Result<ProfileSaveDto, IpcError> {
+    let current = Arc::clone(&state.current);
+    blocking(move || {
+        with_current(&current, |ws| {
+            ws.save_profile(&name, profile.into_core(), make_default)
+        })
+        .map(|r| ProfileSaveDto {
+            saved: r.saved,
+            issues: r.issues,
+        })
+    })
+    .await
 }
 
 #[tauri::command]

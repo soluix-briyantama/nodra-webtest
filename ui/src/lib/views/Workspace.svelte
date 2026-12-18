@@ -1,6 +1,7 @@
 <script lang="ts">
   import Banner from '../components/Banner.svelte';
   import ConfirmDialog from '../components/ConfirmDialog.svelte';
+  import ProfileEditor from '../components/ProfileEditor.svelte';
   import { describeError } from '../ipc/errors';
   import TestEditor from './TestEditor.svelte';
   import TestList from '../components/TestList.svelte';
@@ -9,6 +10,7 @@
   import '../editor.css';
 
   let confirming = $state(false);
+  let editingProfiles = $state(false);
   const change = $derived(workspace.externalChanges[MANIFEST]);
   const info = $derived(workspace.info);
 
@@ -29,7 +31,8 @@
       <h1 tabindex="-1" data-focus-fallback>{info.name}</h1>
       <span class="muted">{info.root}</span>
     </div>
-    <button type="button" class="btn" style="margin-left:auto" onclick={() => workspace.close()} disabled={workspace.busy}>Close workspace</button>
+    <button type="button" class="btn" style="margin-left:auto" onclick={() => (editingProfiles = true)} disabled={workspace.busy}>Browser profiles</button>
+    <button type="button" class="btn" onclick={() => workspace.close()} disabled={workspace.busy}>Close workspace</button>
   </header>
 
     <div class="grid">
@@ -58,6 +61,7 @@
       <aside aria-label="Test settings"><TestSettings /></aside>
     </div>
   </div>
+  {#if editingProfiles}<ProfileEditor oncancel={() => (editingProfiles = false)} />{/if}
   {#if confirming}
     <ConfirmDialog message={`Discard your unsaved edits to ${MANIFEST}?`} confirmLabel="Discard edits" onconfirm={discard} oncancel={() => (confirming = false)} />
   {/if}

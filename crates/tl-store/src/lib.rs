@@ -27,7 +27,7 @@ pub use path::{WorkspacePath, WorkspaceRoot};
 pub use recent::{RecentEntry, RecentWorkspaces};
 pub use registry::{hash_bytes, FileRegistry};
 pub use session::{
-    Deps, HistoryStatus, OpenWorkspace, ReadOnly, RunSnapshot, TestView, WorkspaceInfo,
+    Deps, HistoryStatus, OpenWorkspace, ProfileSave, ReadOnly, RunSnapshot, TestView, WorkspaceInfo,
 };
 pub use state_dir::{ensure_state_dir, STATE_DIR};
 pub use test_files::{

@@ -245,7 +245,7 @@ impl Engine {
                 });
             }
             self.console_mark = self.ports.driver.diagnostics_mark();
-            // ponytail: retry reuses the browser session, E04 gives a fresh profile per attempt
+            // ponytail: retry reuses the browser session of the run; a fresh browser per attempt needs a driver factory port, add it when a test needs it
             let r = self
                 .run_steps(&test, &params, None, indices.to_vec(), &mut stack)
                 .await;

@@ -5,7 +5,8 @@
 //! `tl-agent`. A background task consumes protocol events (diagnostics, execution contexts,
 //! dialogs, targets, auto-attached frames) and stops when the driver is dropped or closed.
 
-use super::{input, CdpClient, CdpError, CdpEvent};
+use super::{input, CdpClient, CdpError, CdpEvent, Emulation};
+use crate::launch::BrowserProcess;
 use crate::port::{
     Actionability, BrowserDriver, CallCtx, Capabilities, ClickKind, Diagnostics, DriverError,
     ElementInfo, ElementRef, FrameTarget, KeyPress, Match, TabTarget,
@@ -152,6 +153,24 @@ struct Inner {
     children: Mutex<HashMap<String, String>>,
     dialog: Mutex<Option<(bool, Option<String>)>>,
     task: Mutex<Option<JoinHandle<()>>>,
+    emulation: Emulation,
+    /// Launched mode only: dropping it kills the browser tree.
+    process: Mutex<Option<BrowserProcess>>,
+}
+
+/// Removes the debugging endpoint (a secret, SEC-9) from an error text.
+fn redact(e: CdpError, endpoint: &str) -> CdpError {
+    let r = |m: String| m.replace(endpoint, "<endpoint>");
+    match e {
+        CdpError::Remote { code, message } => CdpError::Remote {
+            code,
+            message: r(message),
+        },
+        CdpError::NotLoopback(m) => CdpError::NotLoopback(r(m)),
+        CdpError::Io(m) => CdpError::Io(r(m)),
+        CdpError::Protocol(m) => CdpError::Protocol(r(m)),
+        other => other,
+    }
 }
 
 pub struct CdpDriver {
@@ -397,6 +416,25 @@ impl Inner {
         params: Value,
     ) -> Result<Value, DriverError> {
         self.raw(b, session, method, params).await.map_err(map_cdp)
+    }
+
+    /// Sends the calls in order; the first failure aborts.
+    async fn raw_all(
+        &self,
+        b: &Budget,
+        session: Option<&str>,
+        calls: Vec<(&'static str, Value)>,
+    ) -> Result<(), CdpError> {
+        for (method, params) in calls {
+            self.raw(b, session, method, params).await?;
+        }
+        Ok(())
+    }
+
+    /// Profile emulation of one page session (never an iframe).
+    async fn apply_page(&self, b: &Budget, session: &str) -> Result<(), CdpError> {
+        self.raw_all(b, Some(session), self.emulation.page_calls())
+            .await
     }
 
     /// Fallback when the load event may have been dropped: poll `document.readyState` in the main world.
@@ -728,7 +766,11 @@ impl Inner {
             let b = Budget::detached(EVENT_CALL);
             if kind == "iframe" || kind == "page" {
                 lock(&this.children).insert(target.clone(), session.clone());
-                if let Err(e) = this.bootstrap(&b, &session, &target, waiting).await {
+                let booted = match this.bootstrap(&b, &session, &target, waiting).await {
+                    Ok(()) if kind == "page" => this.apply_page(&b, &session).await,
+                    r => r,
+                };
+                if let Err(e) = booted {
                     // Never leave the page paused; the error surfaces on the next navigate/switch_frame.
                     if waiting {
                         let _ = this
@@ -796,12 +838,40 @@ fn spawn_events(
 impl CdpDriver {
     /// Resolves the endpoint, connects, creates and bootstraps the driver's own tab.
     pub async fn connect(cfg: CdpConfig) -> Result<Self, CdpError> {
-        let ws = super::endpoint::resolve(&cfg.endpoint).await?;
+        Self::connect_inner(
+            &cfg.endpoint,
+            &cfg.test_id_attribute,
+            Emulation::none(),
+            None,
+        )
+        .await
+    }
+
+    /// Launched mode: takes ownership of the browser process. `close()` (and Drop) kill the whole tree.
+    pub async fn connect_launched(
+        process: BrowserProcess,
+        test_id_attribute: String,
+        emulation: Emulation,
+    ) -> Result<Self, CdpError> {
+        let endpoint = process.endpoint().to_owned();
+        // On error `process` is dropped inside, which kills the tree.
+        Self::connect_inner(&endpoint, &test_id_attribute, emulation, Some(process))
+            .await
+            .map_err(|e| redact(e, &endpoint))
+    }
+
+    async fn connect_inner(
+        endpoint: &str,
+        test_id_attribute: &str,
+        emulation: Emulation,
+        process: Option<BrowserProcess>,
+    ) -> Result<Self, CdpError> {
+        let ws = super::endpoint::resolve(endpoint).await?;
         let client = CdpClient::connect(&ws).await?;
         let rx = client.subscribe();
         let inner = Arc::new(Inner {
             client,
-            source: agent_source(&cfg.test_id_attribute),
+            source: agent_source(test_id_attribute),
             state: Mutex::new(State {
                 tabs: Vec::new(),
                 current: String::new(),
@@ -818,9 +888,16 @@ impl CdpDriver {
             children: Mutex::new(HashMap::new()),
             dialog: Mutex::new(None),
             task: Mutex::new(None),
+            emulation,
+            process: Mutex::new(process),
         });
         *lock(&inner.task) = Some(spawn_events(&inner, rx));
         let driver = Self { inner };
+        let b = Budget::detached(CONNECT_BUDGET);
+        driver
+            .inner
+            .raw_all(&b, None, driver.inner.emulation.browser_calls())
+            .await?;
         driver.open_own_tab().await?;
         Ok(driver)
     }
@@ -859,6 +936,7 @@ impl CdpDriver {
                 .ok_or_else(|| CdpError::Protocol("no sessionId".into()))?
                 .to_owned();
             i.bootstrap(&b, &session, &target, false).await?;
+            i.apply_page(&b, &session).await?;
             Ok::<_, CdpError>(session)
         };
         match boot.await {
@@ -1284,6 +1362,7 @@ impl BrowserDriver for CdpDriver {
                     .ok_or_else(|| DriverError::Protocol("no sessionId".into()))?
                     .to_owned();
                 i.bootstrap(&b, &s, &target, false).await.map_err(map_cdp)?;
+                i.apply_page(&b, &s).await.map_err(map_cdp)?;
                 s
             }
         };
@@ -1354,6 +1433,15 @@ impl BrowserDriver for CdpDriver {
 
     async fn close(&self, cx: &CallCtx) -> Result<(), DriverError> {
         let (i, b) = (&self.inner, Budget::of(cx));
+        let process = lock(&i.process).take();
+        if let Some(p) = process {
+            // Launched: killing the tree closes every tab.
+            p.shutdown().await;
+            if let Some(h) = lock(&i.task).take() {
+                h.abort();
+            }
+            return Ok(());
+        }
         let ids: Vec<String> = lock(&i.state)
             .tabs
             .iter()
@@ -1382,6 +1470,16 @@ impl BrowserDriver for CdpDriver {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn redact_hides_the_endpoint() {
+        let e = redact(
+            CdpError::Io("connect ws://127.0.0.1:1/x failed".into()),
+            "ws://127.0.0.1:1/x",
+        );
+        assert_eq!(e, CdpError::Io("connect <endpoint> failed".into()));
+        assert_eq!(redact(CdpError::Timeout, "x"), CdpError::Timeout);
+    }
 
     fn remote(m: &str) -> CdpError {
         CdpError::Remote {
