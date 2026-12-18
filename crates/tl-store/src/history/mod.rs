@@ -1,9 +1,10 @@
 //! Per-workspace SQLite history: one writer thread, short-lived read-only readers.
 mod migrations;
 mod queries;
-mod recorder;
+pub mod recorder;
 pub mod types;
 
+pub use recorder::RunRecorder;
 pub use types::{
     HistoryCursor, HistoryFilter, HistoryPage, LaunchedFrom, RunDetail, RunKind, RunMeta, RunRow,
     RunTestDetail, RunTestRow,

@@ -3,7 +3,7 @@
   import '../icons.css';
   import '../table.css';
 
-  type Kind = StepStatus | 'running' | 'paused';
+  type Kind = StepStatus | 'running' | 'paused' | 'cancelled';
   let { kind, durationMs = null, soft = false }: { kind: Kind; durationMs?: number | null; soft?: boolean } = $props();
 
   const VIEW: Record<Kind, { icon: string; text: string }> = {
@@ -13,6 +13,7 @@
     skipped: { icon: 'ic-circle', text: 'Skipped' },
     running: { icon: 'ic-circle-dashed', text: 'Running' },
     paused: { icon: 'ic-pause', text: 'Paused' },
+    cancelled: { icon: 'ic-ban', text: 'Stopped' },
   };
   const view = $derived(VIEW[kind]);
 </script>

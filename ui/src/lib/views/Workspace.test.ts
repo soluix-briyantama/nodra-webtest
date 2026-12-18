@@ -11,8 +11,12 @@ vi.mock('../ipc', () => ({
   listProfiles: vi.fn().mockResolvedValue({ profiles: [], defaultProfile: null, readOnly: false }),
   saveProfile: vi.fn(),
   pickFolder: vi.fn(),
+  listHistory: vi.fn(),
+  getRun: vi.fn(),
+  deleteRun: vi.fn(),
 }));
 import * as ipc from '../ipc';
+import { view } from '../state/view.svelte';
 import { workspace } from '../state/workspace.svelte';
 import Workspace from './Workspace.svelte';
 
@@ -85,4 +89,21 @@ test('Browser profiles button opens the editor', () => {
   btn('Browser profiles')?.click();
   flushSync();
   expect(document.querySelector('[role=dialog][aria-label="Browser profiles"]')).not.toBeNull();
+});
+
+test('History button switches the main area; test list click returns to editor', async () => {
+  vi.mocked(ipc.listHistory).mockResolvedValue({ runs: [], nextCursor: null } as never);
+  show(base);
+  btn('History')?.click();
+  await tick();
+  flushSync();
+  expect(document.querySelector('section[aria-label="History"]')).not.toBeNull();
+  expect(document.body.textContent).toContain('No runs yet. Run a test to see its result here.');
+  workspace.busy = true;
+  flushSync();
+  expect(btn('History')?.disabled).toBe(true);
+  workspace.busy = false;
+  view.showEditor();
+  flushSync();
+  expect(document.querySelector('section[aria-label="History"]')).toBeNull();
 });
