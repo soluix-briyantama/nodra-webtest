@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { openFocus, trapTab } from './dialog';
+  import { openFocus } from './dialog';
   import * as ipc from '../ipc';
   import type { ProfileDto } from '../ipc';
   import { describeError } from '../ipc/errors';
@@ -66,9 +66,11 @@
     makeDefault = list?.defaultProfile === null || list?.defaultProfile === n;
     fieldErrors = {};
     saved = false;
+    profiles.reset();
   }
 
   onMount(() => {
+    profiles.reset();
     void profiles.load();
     if (browsers.detection === null) void browsers.detect();
     return openFocus(root, 'select');
@@ -80,12 +82,18 @@
     fill(list.defaultProfile ?? list.profiles[0]?.name ?? NEW);
   });
 
+  // A fieldset-disabled control keeps no `disabled` attribute and drops focus: move it to the dialog so Escape still works.
+  $effect(() => {
+    if (readOnly) root.focus();
+  });
+
   const pair = (a: number | null, b: number | null) => (a === null) !== (b === null);
 
   function build(): ProfileDto | null {
     const errs: Record<string, string> = {};
     if (pair(vw, vh)) errs.viewport = 'Enter both width and height';
     if (pair(lat, lon)) errs.geolocation = 'Enter both latitude and longitude';
+    if (persistent && !dir.trim()) errs.userDataDir = 'Enter a profile directory';
     fieldErrors = errs;
     if (Object.keys(errs).length) return null;
     const permissions: Record<string, string> = {};
@@ -124,14 +132,29 @@
     if (e.key === 'Escape') {
       e.preventDefault();
       oncancel();
-    } else trapTab(root, e);
+    } else if (e.key === 'Tab') {
+      const items = [...root.querySelectorAll<HTMLElement>('button, input, select, textarea')].filter((el) => !el.matches(':disabled'));
+      const first = items[0];
+      const last = items[items.length - 1];
+      const active = document.activeElement;
+      if (items.length === 0 || (active === root && !e.shiftKey)) {
+        e.preventDefault();
+        first?.focus();
+      } else if (e.shiftKey && (active === first || active === root)) {
+        e.preventDefault();
+        last?.focus();
+      } else if (!e.shiftKey && active === last) {
+        e.preventDefault();
+        first?.focus();
+      }
+    }
   }
 </script>
 
 <div class="backdrop">
   <div class="dialog" role="dialog" aria-modal="true" aria-label="Browser profiles" tabindex="-1" bind:this={root} {onkeydown}>
     <form onsubmit={submit} class="dialog" style="border:0;padding:0;min-width:0;max-height:80vh;overflow:auto">
-      {#if readOnly}<p class="muted">Opened read-only: profiles cannot be edited</p>{/if}
+      {#if readOnly}<p class="muted" role="status">Opened read-only: profiles cannot be edited</p>{/if}
       <fieldset disabled={readOnly} style="border:0;padding:0;margin:0">
         <label>Profile
           <select value={selected} onchange={(e) => fill(e.currentTarget.value)}>

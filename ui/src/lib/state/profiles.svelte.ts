@@ -7,6 +7,12 @@ class ProfilesState {
   busy = $state.raw(false);
   error = $state.raw<IpcError | null>(null);
 
+  /** Drops save results that belong to a previous form. */
+  reset(): void {
+    this.issues = [];
+    this.error = null;
+  }
+
   async load(): Promise<void> {
     try {
       this.list = await ipc.listProfiles();

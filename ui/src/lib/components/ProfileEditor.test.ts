@@ -124,3 +124,52 @@ test('Browse fills the directory', async () => {
   await tick();
   expect(q<HTMLInputElement>('Profile directory').value).toBe('D:\\picked');
 });
+
+const two = (): ProfileListDto => ({
+  profiles: [{ name: 'main', profile: full }, { name: 'other', profile: { ...full, userDataDir: null } }],
+  defaultProfile: 'main',
+  readOnly: false,
+});
+const errIssue = { saved: false, issues: [{ field: 'flags[0]', code: 'ForbiddenFlag', severity: 'error', message: 'bad' }] } as never;
+
+test('switching profile clears the previous save alert', async () => {
+  vi.mocked(ipc.saveProfile).mockResolvedValue(errIssue);
+  await open(two());
+  btn('Save profile').click();
+  await tick();
+  expect(document.querySelector('[role=alert]')).not.toBeNull();
+  set(q('Profile'), 'other');
+  expect(document.querySelector('[role=alert]')).toBeNull();
+});
+
+test('reopening clears the previous save alert', async () => {
+  vi.mocked(ipc.saveProfile).mockResolvedValue(errIssue);
+  await open();
+  btn('Save profile').click();
+  await tick();
+  expect(document.querySelector('[role=alert]')).not.toBeNull();
+  void unmount(app);
+  await open();
+  expect(document.querySelector('[role=alert]')).toBeNull();
+});
+
+test('Escape still closes when the list turns out read-only', async () => {
+  const oncancel = vi.fn();
+  vi.mocked(ipc.listProfiles).mockResolvedValue(mk(true));
+  app = mount(ProfileEditor, { target: document.body, props: { oncancel } });
+  await tick();
+  flushSync();
+  const target = document.activeElement ?? document.body;
+  target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  expect(oncancel).toHaveBeenCalled();
+  expect(document.querySelector('[role=status]')?.textContent).toContain('Opened read-only');
+});
+
+test('persistent with an empty directory shows a field error and does not save', async () => {
+  await open();
+  set(q('Profile directory'), '  ');
+  btn('Save profile').click();
+  await tick();
+  expect(document.querySelector('[role=alert]')?.textContent).toBe('Enter a profile directory');
+  expect(ipc.saveProfile).not.toHaveBeenCalled();
+});

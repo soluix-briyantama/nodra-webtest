@@ -301,6 +301,21 @@ fn kill_all_kills_every_live_browser() {
     });
 }
 
+#[test]
+fn kill_all_removes_the_temp_profile_dir() {
+    each(|exe| async move {
+        let p = launch(&exe, &headless()).await;
+        let dir: PathBuf = p.user_data_dir().to_path_buf();
+        assert!(kill_all() >= 1);
+        // Mimics process exit: no Drop runs, no cleanup thread survives.
+        std::mem::forget(p);
+        eventually("profile dir removed", || async {
+            (!dir.exists() && live_count() == 0).then_some(())
+        })
+        .await;
+    });
+}
+
 /// Child half of `killing_the_host_process_kills_the_browser`; does nothing unless re-run by it.
 #[test]
 #[ignore = "helper process of killing_the_host_process_kills_the_browser"]

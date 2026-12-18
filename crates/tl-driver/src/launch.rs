@@ -1,7 +1,7 @@
 //! Browser launch: fresh or persistent profile directory, debugging port from
 //! `DevToolsActivePort`, and process-tree lifetime (R6.4, SEC-7..13).
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -92,9 +92,10 @@ pub fn launch_args(profile: &Profile, user_data_dir: &Path) -> Vec<String> {
 
 // ---- live registry ----------------------------------------------------
 
-static LIVE: Mutex<BTreeSet<u32>> = Mutex::new(BTreeSet::new());
+/// pid -> temporary profile dir (removed by `kill_all`, SEC-11).
+static LIVE: Mutex<BTreeMap<u32, Option<PathBuf>>> = Mutex::new(BTreeMap::new());
 
-fn live() -> MutexGuard<'static, BTreeSet<u32>> {
+fn live() -> MutexGuard<'static, BTreeMap<u32, Option<PathBuf>>> {
     LIVE.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -105,11 +106,23 @@ pub fn live_count() -> usize {
 
 /// Kills every live launched browser tree; returns how many were registered.
 pub fn kill_all() -> usize {
-    let pids = std::mem::take(&mut *live());
-    for pid in &pids {
+    let entries = std::mem::take(&mut *live());
+    for pid in entries.keys() {
         kill_pid_tree(*pid);
     }
-    pids.len()
+    // The detached cleanup thread dies with the process, so remove temp dirs here.
+    // Files stay locked until the trees die: bounded retries, 3 s across all dirs.
+    let start = Instant::now();
+    for dir in entries.values().flatten() {
+        while dir.exists() && std::fs::remove_dir_all(dir).is_err() {
+            if start.elapsed() >= Duration::from_secs(3) {
+                break;
+            }
+            // Retry pause: the killed tree may still hold file locks.
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    }
+    entries.len()
 }
 
 #[cfg(windows)]
@@ -153,6 +166,13 @@ impl ProfileDir {
         }
     }
 
+    fn temp_path(&self) -> Option<PathBuf> {
+        match self {
+            Self::Temp(t) => Some(t.path().to_path_buf()),
+            Self::Persistent(_) => None,
+        }
+    }
+
     /// Temp dirs are removed by a detached retry loop: the browser tree may
     /// still hold files for a moment after the kill.
     fn release(self) {
@@ -175,10 +195,10 @@ impl ProfileDir {
 }
 
 fn norm(p: &Path) -> String {
-    p.to_string_lossy()
-        .replace('\\', "/")
-        .trim_end_matches('/')
-        .to_lowercase()
+    let s = p.to_string_lossy().replace('\\', "/");
+    // A verbatim prefix (`\\?\C:\..`) names the same directory.
+    let s = s.strip_prefix("//?/").unwrap_or(&s);
+    s.trim_end_matches('/').to_lowercase()
 }
 
 fn is_default_dir(p: &Path, env: &DetectEnv) -> bool {
@@ -298,7 +318,7 @@ impl BrowserProcess {
         // No await between spawn and registration: a cancelled future cannot
         // leak an unregistered browser.
         let pid = child.id();
-        live().insert(pid);
+        live().insert(pid, dir.temp_path());
         #[cfg(windows)]
         // ponytail: assignment happens just after spawn, a browser child spawned in that window escapes the job, the kill paths then sweep by pid tree
         let job = make_job(&child);
@@ -517,7 +537,8 @@ mod tests {
         let env = env_in(tmp.path());
         let d = default_user_data_dirs(&env)[0].clone();
         let shout = PathBuf::from(format!("{}/", d.to_string_lossy().to_uppercase()));
-        for p in [d.clone(), d.join("Default"), shout] {
+        let verbatim = PathBuf::from(format!(r"\\?\{}", d.to_string_lossy()));
+        for p in [d.clone(), d.join("Default"), shout, verbatim] {
             let prof = Profile {
                 user_data_dir: Some(p.to_string_lossy().into_owned()),
                 ..Profile::default()
@@ -611,7 +632,7 @@ mod tests {
     fn kill_all_kills_registered_trees() {
         let _g = serial();
         let mut child = sleeper();
-        live().insert(child.id());
+        live().insert(child.id(), None);
         assert!(live_count() >= 1);
         assert!(kill_all() >= 1);
         assert_eq!(live_count(), 0);
@@ -621,7 +642,7 @@ mod tests {
     #[test]
     fn registry_insert_and_remove() {
         let _g = serial();
-        live().insert(u32::MAX);
+        live().insert(u32::MAX, None);
         assert_eq!(live_count(), 1);
         live().remove(&u32::MAX);
         assert_eq!(live_count(), 0);

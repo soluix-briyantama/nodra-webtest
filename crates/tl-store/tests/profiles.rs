@@ -111,6 +111,40 @@ fn warnings_do_not_block_save() {
         .contains("defaultProfile"));
 }
 
+fn warns_for(t: &tempfile::TempDir, dir: String) -> bool {
+    let mut w = ws(t.path());
+    let p = Profile {
+        user_data_dir: Some(dir),
+        ..Profile::default()
+    };
+    let r = w.save_profile("w", p, false).unwrap();
+    r.issues
+        .iter()
+        .any(|i| i.code == ProfileIssueCode::ProfileDirInWorkspace)
+}
+
+#[test]
+fn non_canonical_inside_path_warns() {
+    let t = tempfile::tempdir().unwrap();
+    let d = t.path().join("prof").to_string_lossy().into_owned();
+    assert!(warns_for(&t, d));
+}
+
+#[cfg(windows)]
+#[test]
+fn uppercased_inside_path_warns_on_windows() {
+    let t = tempfile::tempdir().unwrap();
+    let d = t.path().join("prof").to_string_lossy().to_uppercase();
+    assert!(warns_for(&t, d));
+}
+
+#[test]
+fn sibling_with_same_prefix_does_not_warn() {
+    let t = tempfile::tempdir().unwrap();
+    let d = format!("{}2/prof", t.path().to_string_lossy());
+    assert!(!warns_for(&t, d));
+}
+
 #[test]
 fn unknown_keys_survive_edit_and_list_is_ordered() {
     let t = tempfile::tempdir().unwrap();

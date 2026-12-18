@@ -29,7 +29,7 @@ pub async fn resolve(endpoint: &str) -> Result<String, CdpError> {
         .ok_or_else(|| CdpError::Protocol("no webSocketDebuggerUrl".into()))?;
     let ws_rest = ws
         .strip_prefix("ws://")
-        .ok_or_else(|| CdpError::Protocol(format!("unexpected websocket url: {ws}")))?;
+        .ok_or_else(|| CdpError::Protocol("unexpected websocket url scheme".to_owned()))?;
     authority(ws_rest)?;
     Ok(ws.to_owned())
 }

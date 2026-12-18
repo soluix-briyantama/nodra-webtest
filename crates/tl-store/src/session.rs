@@ -74,6 +74,26 @@ pub struct RunSnapshot {
     pub profile_name: Option<String>,
 }
 
+/// Textual containment test: strips the verbatim prefix, unifies separators, ignores case on Windows.
+// ponytail: no symlink resolution, canonicalize the dir when profiles may point through links
+fn is_inside(dir: &str, root: &str) -> bool {
+    let norm = |s: &str| {
+        let s = s
+            .strip_prefix(r"\\?\")
+            .or_else(|| s.strip_prefix("//?/"))
+            .unwrap_or(s);
+        let s = s.replace('\\', "/");
+        let s = s.trim_end_matches('/').to_owned();
+        if cfg!(windows) {
+            s.to_lowercase()
+        } else {
+            s
+        }
+    };
+    let (d, r) = (norm(dir), norm(root));
+    d == r || d.strip_prefix(&r).is_some_and(|rest| rest.starts_with('/'))
+}
+
 /// Outcome of `save_profile`: `saved == false` means error issues blocked the write.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ProfileSave {
@@ -287,7 +307,7 @@ impl OpenWorkspace {
         let mut issues: Vec<ProfileIssue> = validate_profile_name(name).into_iter().collect();
         issues.extend(validate_profile(&profile));
         if let Some(dir) = &profile.user_data_dir {
-            if Path::new(dir).starts_with(self.root.canonical()) {
+            if is_inside(dir, &self.root.canonical().to_string_lossy()) {
                 issues.push(ProfileIssue {
                     field: "userDataDir".into(),
                     code: ProfileIssueCode::ProfileDirInWorkspace,

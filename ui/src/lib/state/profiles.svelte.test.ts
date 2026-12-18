@@ -49,3 +49,18 @@ test('rejection sets error and returns false', async () => {
   expect(profiles.error?.code).toBe('IO');
   expect(profiles.busy).toBe(false);
 });
+
+test('reset clears issues and error', () => {
+  profiles.issues = [warn];
+  profiles.error = { code: 'IO', message: 'x', details: null } as never;
+  profiles.reset();
+  expect(profiles.issues).toEqual([]);
+  expect(profiles.error).toBeNull();
+});
+
+test('load clears a previous error', async () => {
+  profiles.error = { code: 'IO', message: 'x', details: null } as never;
+  vi.mocked(ipc.listProfiles).mockResolvedValue(list);
+  await profiles.load();
+  expect(profiles.error).toBeNull();
+});
