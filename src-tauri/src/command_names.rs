@@ -24,4 +24,8 @@ pub const COMMANDS: &[&str] = &[
     "run_get",
     "history_list",
     "run_delete",
+    "app_settings_get",
+    "app_settings_set_update_check",
+    "update_check",
+    "update_install",
 ];

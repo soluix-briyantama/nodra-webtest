@@ -27,6 +27,7 @@
 </script>
 
 <script lang="ts">
+  import { PRODUCT_NAME } from '../product';
   import { ACTION_LABELS } from './ActionLabels';
   import RunPanel from './RunPanel.svelte';
   import StepBadge from './StepBadge.svelte';
@@ -42,7 +43,7 @@
   const run = $derived(detail?.run ?? null);
   const kind = $derived(run ? runKind(run.status) : 'running');
   const summaryText = $derived(
-    run ? `${statusLabel(kind)} · ${fmtDuration(run.durationMs)} · ${run.browserName} ${run.browserVersion} · Testlite ${run.appVersion}` : '',
+    run ? `${statusLabel(kind)} · ${fmtDuration(run.durationMs)} · ${run.browserName} ${run.browserVersion} · ${PRODUCT_NAME} ${run.appVersion}` : '',
   );
   const tests = $derived(detail?.tests ?? []);
   // Panel shows the selected step's test, else the last attempt.

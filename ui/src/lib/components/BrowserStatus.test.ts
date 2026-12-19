@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from '../product';
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, expect, test, vi } from 'vitest';
 
@@ -44,7 +45,7 @@ test('none found: exact text, links, copy', async () => {
   Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
   show();
   expect(document.querySelector('section[aria-label="No browser found"] [role=alert]')?.textContent).toBe(
-    'No Chrome or Edge found. Install one, then reopen Testlite',
+    `No Chrome or Edge found. Install one, then reopen ${PRODUCT_NAME}`,
   );
   const vals = [...document.querySelectorAll('input')].map((i) => [i.value, i.readOnly]);
   expect(vals).toEqual([

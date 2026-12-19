@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { PRODUCT_NAME } from '../product';
   import Banner from '../components/Banner.svelte';
   import ConfirmDialog from '../components/ConfirmDialog.svelte';
   import ProfileEditor from '../components/ProfileEditor.svelte';
@@ -59,7 +60,7 @@
       <Banner tone="warning" message={`History unavailable: ${info.history.message} (${info.history.code})`} />
     {/if}
     {#if info.readOnly}
-      <Banner tone="warning" message={`Opened read-only: this file was saved by a newer Testlite (schema ${info.readOnly.foundVersion})`} />
+      <Banner tone="warning" message={`Opened read-only: this file was saved by a newer ${PRODUCT_NAME} (schema ${info.readOnly.foundVersion})`} />
     {/if}
     {#if change}
       <Banner

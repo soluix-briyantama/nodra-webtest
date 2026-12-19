@@ -9,6 +9,10 @@ vi.mock('../ipc', () => ({
   listRecent: vi.fn().mockResolvedValue([]),
   detectBrowsers: vi.fn().mockResolvedValue({ browsers: [], noneFound: true }),
   listProfiles: vi.fn().mockResolvedValue({ profiles: [], defaultProfile: null, readOnly: false }),
+  appSettingsGet: vi.fn().mockResolvedValue({ updateCheck: false }),
+  appSettingsSetUpdateCheck: vi.fn(),
+  updateCheck: vi.fn(),
+  updateInstall: vi.fn(),
 }));
 import * as ipc from '../ipc';
 import { workspace } from '../state/workspace.svelte';
@@ -76,8 +80,8 @@ test('buttons disabled while busy', () => {
   workspace.busy = true;
   app = mount(Welcome, { target: document.body });
   flushSync();
-  const bs = [...document.querySelectorAll('button')].filter((b) => !b.textContent?.startsWith('Copy'));
-  expect(bs.length).toBe(3);
+  const bs = [...document.querySelectorAll<HTMLButtonElement>('main > .row button')];
+  expect(bs.length).toBe(2);
   expect(bs.every((b) => b.disabled)).toBe(true);
   workspace.busy = false;
 });

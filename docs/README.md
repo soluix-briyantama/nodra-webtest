@@ -1,6 +1,6 @@
 # Testlite documentation
 
-Testlite (placeholder name) is a light, offline desktop tool to record, edit, and run browser UI tests. It replaces the everyday use of Selenium and Katalon Studio for QA engineers, with an install under 15 MB and no bundled browser. These docs are the Phase 1 (Inception) set and mirror the layout of the Nodra docs.
+Nodra - NOJ (No Overthinking Just) Test (code name `testlite`) is a light, offline desktop tool to record, edit, and run browser UI tests. It replaces the everyday use of Selenium and Katalon Studio for QA engineers, with an install under 15 MB and no bundled browser. These docs are the Phase 1 (Inception) set and mirror the layout of the Nodra docs.
 
 **Status of this set:** Proposed. Nothing is built. Numeric targets are proposals until the Fase 0 prototype validates them (D11).
 
@@ -27,9 +27,11 @@ Testlite (placeholder name) is a light, offline desktop tool to record, edit, an
 | Architecture | [domain-model](architecture/domain-model.md) | Entities, invariants, file and SQLite shapes |
 | Architecture | [trd](architecture/trd.md) | Technical requirements index and budgets |
 | Architecture | [tech-stack](architecture/tech-stack.md) | Choices, versions policy, rejected alternatives, budgets |
-| Architecture | [adr/](architecture/adr/README.md) | ADR 0001-0008 |
+| Architecture | [adr/](architecture/adr/README.md) | ADR 0001-0016 |
 | Engineering | [testing-guide](engineering/testing-guide.md) | Contributor how-to for tests |
 | Engineering | [coding-standards](engineering/coding-standards.md), [testing-strategy](engineering/testing-strategy.md), [security-standards](engineering/security-standards.md), [database-standards](engineering/database-standards.md) | Conventions and gates |
+| Engineering | [release-guide](engineering/release-guide.md), [platforms](engineering/platforms.md) | How to ship a release; per-OS status |
+| Product | [privacy](product/privacy.md) | What the app sends over the network and what never leaves |
 | Design | [ui-guidelines](design/ui-guidelines.md) | Layout, flows, accessibility, microcopy |
 | Design | [design-system](design/design-system.md) | Tokens, files, component inventory, hand-off to /ui |
 | Design | [app-flow](design/app-flow.md) | Screen map and navigation flows |

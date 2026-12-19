@@ -21,6 +21,7 @@ ADRs capture decisions that are costly to reverse. Format: MADR-lite (Status, Co
 | [0013](0013-engine-driver-dispatch-and-attach.md) | Engine driver dispatch, attach-only browser and evidence in the event stream | Accepted |
 | [0014](0014-browser-launch-profiles-and-process-lifetime.md) | Browser launch, profiles and process lifetime | Accepted |
 | [0015](0015-run-recording-and-history-store.md) | Run recording and history store | Accepted |
+| [0016](0016-updater-from-rust-no-ui-network.md) | Updater runs in Rust; the UI gets no network permission | Accepted |
 
 ## Status values
 

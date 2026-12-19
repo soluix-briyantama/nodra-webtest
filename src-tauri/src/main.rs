@@ -6,15 +6,17 @@ mod command_names;
 mod commands;
 mod dto;
 mod state;
+mod update;
 
 use std::sync::{Arc, Mutex};
 
 use tauri::Manager;
-use tl_store::{Deps, RecentWorkspaces, StdFileSystem, SystemClock};
+use tl_store::{AppSettingsStore, Deps, RecentWorkspaces, StdFileSystem, SystemClock};
 
 fn main() {
     let result = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let fs = Arc::new(StdFileSystem);
             let clock = Arc::new(SystemClock);
@@ -22,6 +24,8 @@ fn main() {
             app.manage(state::AppState {
                 current: Arc::new(Mutex::new(None)),
                 recent: Arc::new(RecentWorkspaces::new(fs.clone(), clock.clone(), &dir)),
+                settings: Arc::new(AppSettingsStore::new(fs.clone(), &dir)),
+                pending_update: Arc::new(Mutex::new(None)),
                 deps: Deps { fs, clock },
                 op_lock: Arc::new(Mutex::new(())),
                 run: Arc::new(Mutex::new(None)),
@@ -52,6 +56,10 @@ fn main() {
             commands::run_get,
             commands::history_list,
             commands::run_delete,
+            update::app_settings_get,
+            update::app_settings_set_update_check,
+            update::update_check,
+            update::update_install,
         ])
         .build(tauri::generate_context!());
     match result {
@@ -78,7 +86,7 @@ mod tests {
             .unwrap();
         let names: Vec<&str> = body
             .split(',')
-            .filter_map(|s| s.trim().strip_prefix("commands::"))
+            .filter_map(|s| s.trim().rsplit("::").next().filter(|n| !n.is_empty()))
             .collect();
         assert_eq!(names, super::command_names::COMMANDS);
     }

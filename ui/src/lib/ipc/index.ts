@@ -41,6 +41,8 @@ import type { HistoryPageDto } from './generated/HistoryPageDto';
 import type { HistoryCursorDto } from './generated/HistoryCursorDto';
 import type { HistoryFilterDto } from './generated/HistoryFilterDto';
 import type { RunSummaryDto } from './generated/RunSummaryDto';
+import type { AppSettingsDto } from './generated/AppSettingsDto';
+import type { UpdateInfoDto } from './generated/UpdateInfoDto';
 
 export type {
   ActionKind,
@@ -54,6 +56,8 @@ export type {
   ProfileSaveDto,
   ProfileIssue,
   RunSummaryDto,
+  AppSettingsDto,
+  UpdateInfoDto,
   HistoryFilterDto,
   HistoryCursorDto,
   HistoryPageDto,
@@ -134,3 +138,9 @@ export const listHistory = (filter: HistoryFilterDto, cursor: HistoryCursorDto |
   call<HistoryPageDto>('history_list', { filter, cursor, limit: limit ?? null });
 export const getRun = (runId: string) => call<RunDetailDto>('run_get', { runId });
 export const deleteRun = (runId: string) => call<void>('run_delete', { runId });
+
+export const appSettingsGet = () => call<AppSettingsDto>('app_settings_get');
+export const appSettingsSetUpdateCheck = (enabled: boolean) =>
+  call<void>('app_settings_set_update_check', { enabled });
+export const updateCheck = (manual: boolean) => call<UpdateInfoDto | null>('update_check', { manual });
+export const updateInstall = () => call<void>('update_install');

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { PRODUCT_NAME } from '../product';
   import { describeError } from '../ipc/errors';
   import { browsers } from '../state/browsers.svelte';
 
@@ -28,7 +29,7 @@
   <p class="muted" role="status">Looking for Chrome and Edge</p>
 {:else if browsers.detection.noneFound}
   <section aria-label="No browser found">
-    <p class="error" role="alert">No Chrome or Edge found. Install one, then reopen Testlite</p>
+    <p class="error" role="alert">No Chrome or Edge found. Install one, then reopen {PRODUCT_NAME}</p>
     {#each links as l (l.label)}
       <div class="row">
         <label>{l.label} <input type="text" readonly value={l.url} /></label>

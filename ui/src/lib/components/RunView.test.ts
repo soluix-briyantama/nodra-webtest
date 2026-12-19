@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from '../product';
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { RunDetailDto, RunTestDto, StepResult } from '../ipc';
@@ -46,7 +47,7 @@ test('heading, summary, nested rows and failure screenshot', () => {
   });
   show(detail('failed', [rt('t1', 1, 'failed', [step(1), step(2), failing])]));
   expect(document.querySelector('h2')?.textContent).toBe('Run: Login');
-  expect(document.body.textContent).toContain('Failed · 2.5 s · Chrome 120 · Testlite 0.1.0');
+  expect(document.body.textContent).toContain(`Failed · 2.5 s · Chrome 120 · ${PRODUCT_NAME} 0.1.0`);
   const rows = document.querySelectorAll('table[aria-label="Steps"] tbody tr');
   expect(rows).toHaveLength(3);
   expect((rows[2]?.querySelectorAll('td')[2] as HTMLElement).style.paddingLeft).not.toBe('');

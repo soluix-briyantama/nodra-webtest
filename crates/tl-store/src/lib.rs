@@ -1,5 +1,6 @@
 //! Workspace files and SQLite persistence.
 
+pub mod app_settings;
 pub mod atomic;
 pub mod clock;
 pub mod error;
@@ -16,6 +17,7 @@ pub mod test_files;
 pub mod watch;
 pub mod yaml;
 
+pub use app_settings::{AppSettings, AppSettingsStore};
 pub use atomic::{atomic_write, clean_stale_temps, TEMP_SUFFIX};
 pub use clock::SystemClock;
 pub use error::StoreError;

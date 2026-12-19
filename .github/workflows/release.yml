@@ -1,0 +1,162 @@
+name: release
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    env:
+      WINDOWS_CERT_PFX: ${{ secrets.WINDOWS_CERT_PFX }}
+      WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - name: Tag matches crate version
+        run: |
+          VERSION=$(cargo metadata --no-deps --format-version 1 | node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{const p=JSON.parse(d).packages.find(p=>p.name==='testlite');console.log(p.version)})")
+          if [ "v$VERSION" != "$GITHUB_REF_NAME" ]; then
+            echo "tag $GITHUB_REF_NAME does not match testlite version v$VERSION"
+            exit 1
+          fi
+        shell: bash
+      - name: UI install + build
+        run: npm ci && npm run build
+        working-directory: ui
+      - name: Install tauri CLI
+        run: cargo install --locked tauri-cli --version "^2"
+        shell: bash
+      - name: Build installer (updater artifacts; signed when a key is set)
+        run: cargo tauri build --bundles nsis --config '{"bundle":{"createUpdaterArtifacts":true}}'
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        shell: bash
+      - name: Portable zip
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          powershell -Command "Compress-Archive -Path target/release/testlite.exe -DestinationPath Nodra-NOJ-Test_${VERSION}_x64_portable.zip"
+        shell: bash
+      - name: Rename installer
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          mv target/release/bundle/nsis/Nodra*-setup.exe "Nodra-NOJ-Test_${VERSION}_x64-setup.exe" 2>/dev/null || \
+          mv target/release/bundle/nsis/*-setup.exe "Nodra-NOJ-Test_${VERSION}_x64-setup.exe"
+        shell: bash
+      - name: Size gate (R12.1)
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          node scripts/check-bundle-size.mjs "Nodra-NOJ-Test_${VERSION}_x64-setup.exe" 15000000
+          node scripts/check-bundle-size.mjs "Nodra-NOJ-Test_${VERSION}_x64_portable.zip" 15000000
+        shell: bash
+      - name: Code signing (skipped until a certificate exists, OP-3)
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          if [ -z "$WINDOWS_CERT_PFX" ]; then
+            echo "signing skipped: no certificate (OP-3 accepted)"
+            exit 0
+          fi
+          printf '%s' "$WINDOWS_CERT_PFX" > cert.b64
+          certutil -decode cert.b64 cert.pfx
+          SIGNTOOL=$(find "/c/Program Files (x86)/Windows Kits" -name signtool.exe -path "*/x64/*" | head -1)
+          "$SIGNTOOL" sign /f cert.pfx /p "$WINDOWS_CERT_PASSWORD" /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 "Nodra-NOJ-Test_${VERSION}_x64-setup.exe"
+          "$SIGNTOOL" sign /f cert.pfx /p "$WINDOWS_CERT_PASSWORD" /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 target/release/testlite.exe
+          # ponytail: the exe inside the installer stays unsigned (NSIS packs before this step);
+          # move signing to bundle.windows.signCommand in tauri.conf.json when a cert exists.
+        shell: bash
+      - name: Network surface
+        run: node scripts/check-network-surface.mjs
+        shell: bash
+      - name: SBOM (rust)
+        run: |
+          cargo install --locked cargo-cyclonedx
+          cargo cyclonedx --format json
+        shell: bash
+      - name: SBOM (ui)
+        run: npx --yes @cyclonedx/cyclonedx-npm --output-file ui-sbom.json
+        working-directory: ui
+      - name: Publish draft release
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          gh release create "$GITHUB_REF_NAME" --draft --generate-notes \
+            "Nodra-NOJ-Test_${VERSION}_x64-setup.exe" \
+            "Nodra-NOJ-Test_${VERSION}_x64_portable.zip" \
+            target/release/bundle/nsis/latest.json \
+            target/release/bundle/nsis/*.sig \
+            $(find . -name '*.cdx.json') \
+            ui/ui-sbom.json
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - name: UI install + build
+        run: npm ci && npm run build
+        working-directory: ui
+      - name: Install tauri CLI
+        run: cargo install --locked tauri-cli --version "^2"
+        shell: bash
+      - name: Build dmg (no notarization, dry run only)
+        run: cargo tauri build --bundles dmg
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-bundles
+          path: target/release/bundle/dmg/*.dmg
+
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - name: System dependencies
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev patchelf
+      - name: UI install + build
+        run: npm ci && npm run build
+        working-directory: ui
+      - name: Install tauri CLI
+        run: cargo install --locked tauri-cli --version "^2"
+        shell: bash
+      - name: Build deb + appimage
+        run: cargo tauri build --bundles deb,appimage
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-bundles
+          path: |
+            target/release/bundle/deb/*.deb
+            target/release/bundle/appimage/*.AppImage*

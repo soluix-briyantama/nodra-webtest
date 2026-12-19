@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { PRODUCT_NAME } from '../product';
   import { onMount } from 'svelte';
   import { pickFolder } from '../ipc';
   import { describeError } from '../ipc/errors';
@@ -6,9 +7,12 @@
   import { browsers } from '../state/browsers.svelte';
   import BrowserStatus from '../components/BrowserStatus.svelte';
   import CreateWorkspaceDialog from '../components/CreateWorkspaceDialog.svelte';
+  import UpdatePanel from '../components/UpdatePanel.svelte';
+  import { update } from '../state/update.svelte';
 
   onMount(() => {
     void browsers.detect();
+    void update.init();
   });
 
   let createPath = $state<string | null>(null);
@@ -36,7 +40,7 @@
 </script>
 
 <main>
-  <h1>Testlite</h1>
+  <h1>{PRODUCT_NAME}</h1>
   <p>A workspace is a folder that holds your tests.</p>
   <BrowserStatus />
   <div class="row">
@@ -58,6 +62,7 @@
       {/each}
     </ul>
   {/if}
+  <UpdatePanel />
   {#if createPath !== null}
     <CreateWorkspaceDialog path={createPath} oncancel={() => {
         workspace.error = null;

@@ -8,9 +8,9 @@ use tl_core::{
 };
 use tl_driver::detect::{DetectedBrowser, Detection};
 use tl_store::{
-    ChangeKind, HistoryCursor, HistoryFilter, HistoryPage, HistoryStatus, ReadOnly, RecentEntry,
-    RunDetail, RunRow, RunTestDetail, StoreError, TestSummary, TestView, WorkspaceChange,
-    WorkspaceInfo,
+    AppSettings, ChangeKind, HistoryCursor, HistoryFilter, HistoryPage, HistoryStatus, ReadOnly,
+    RecentEntry, RunDetail, RunRow, RunTestDetail, StoreError, TestSummary, TestView,
+    WorkspaceChange, WorkspaceInfo,
 };
 use ts_rs::TS;
 
@@ -864,4 +864,27 @@ mod tests {
         assert_eq!(v["name"], "Future");
         assert!(v["raw"].as_str().unwrap().contains("schemaVersion: 9"));
     }
+}
+
+#[derive(Debug, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct AppSettingsDto {
+    pub update_check: bool,
+}
+
+impl From<AppSettings> for AppSettingsDto {
+    fn from(s: AppSettings) -> Self {
+        Self {
+            update_check: s.update_check,
+        }
+    }
+}
+
+#[derive(Debug, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct UpdateInfoDto {
+    pub version: String,
+    pub notes: Option<String>,
 }

@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from '../product';
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, expect, test, vi } from 'vitest';
 
@@ -36,7 +37,7 @@ test('empty state', () => {
 
 test('read-only banner and raw', () => {
   show({ readOnly: { foundVersion: 3, supportedVersion: 1 }, raw: 'garbage: [' });
-  expect(document.body.textContent).toContain('Opened read-only: this file was saved by a newer Testlite (schema 3)');
+  expect(document.body.textContent).toContain(`Opened read-only: this file was saved by a newer ${PRODUCT_NAME} (schema 3)`);
   expect(document.querySelector('pre')?.textContent).toBe('garbage: [');
   expect(document.querySelector('table')).toBeNull();
 });
@@ -208,6 +209,6 @@ test('BROWSER_UNAVAILABLE alert text', async () => {
   btn('Run')?.click();
   await tick();
   expect(document.querySelector('[role=alert]')?.textContent).toBe(
-    'Run failed: no Chrome or Edge was found (BROWSER_UNAVAILABLE). Install Chrome or Edge, then reopen Testlite, or pick another browser in the profile.',
+    `Run failed: no Chrome or Edge was found (BROWSER_UNAVAILABLE). Install Chrome or Edge, then reopen ${PRODUCT_NAME}, or pick another browser in the profile.`,
   );
 });

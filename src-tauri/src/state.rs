@@ -3,12 +3,15 @@ use std::sync::{Arc, Mutex};
 
 use tl_core::{ElementSource, Locator};
 use tl_engine::RunHandle;
-use tl_store::{Deps, OpenWorkspace, RecentWorkspaces};
+use tl_store::{AppSettingsStore, Deps, OpenWorkspace, RecentWorkspaces};
 
 #[derive(Clone)]
 pub struct AppState {
     pub current: Arc<Mutex<Option<OpenWorkspace>>>,
     pub recent: Arc<RecentWorkspaces>,
+    pub settings: Arc<AppSettingsStore>,
+    /// The update the user confirmed, waiting to be installed.
+    pub pending_update: Arc<Mutex<Option<tauri_plugin_updater::Update>>>,
     pub deps: Deps,
     /// Serializes open/create/close so build+install is atomic between them.
     pub op_lock: Arc<Mutex<()>>,

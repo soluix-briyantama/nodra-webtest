@@ -25,6 +25,7 @@ pub enum ErrorCode {
     BrowserUnavailable,
     RunInProgress,
     BrowserLaunchFailed,
+    UpdateFailed,
 }
 
 #[cfg(test)]

@@ -27,6 +27,10 @@
     "allow-profile-save",
     "allow-run-get",
     "allow-history-list",
-    "allow-run-delete"
+    "allow-run-delete",
+    "allow-app-settings-get",
+    "allow-app-settings-set-update-check",
+    "allow-update-check",
+    "allow-update-install"
   ]
 }

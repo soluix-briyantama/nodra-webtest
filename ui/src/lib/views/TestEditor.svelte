@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { PRODUCT_NAME } from '../product';
   import Banner from '../components/Banner.svelte';
   import ConfirmDialog from '../components/ConfirmDialog.svelte';
   import StepTable from '../components/StepTable.svelte';
@@ -104,7 +105,7 @@
   </div>
   <p role="status" class="sr-only">{tests.announcement}</p>
   {#if doc.readOnly}
-    <Banner tone="warning" message={`Opened read-only: this file was saved by a newer Testlite (schema ${doc.readOnly.foundVersion})`} />
+    <Banner tone="warning" message={`Opened read-only: this file was saved by a newer ${PRODUCT_NAME} (schema ${doc.readOnly.foundVersion})`} />
   {/if}
   {#if change}
     <Banner

@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from '../product';
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, expect, test, vi } from 'vitest';
 import type { WorkspaceInfoDto } from '../ipc';
@@ -38,7 +39,7 @@ const show = (info: WorkspaceInfoDto) => {
 
 test('read-only banner', () => {
   show({ ...base, readOnly: { foundVersion: 3, supportedVersion: 1 } });
-  expect(document.body.textContent).toContain('Opened read-only: this file was saved by a newer Testlite (schema 3)');
+  expect(document.body.textContent).toContain(`Opened read-only: this file was saved by a newer ${PRODUCT_NAME} (schema 3)`);
 });
 
 test('history unavailable banner', () => {
