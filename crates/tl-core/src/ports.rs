@@ -1,7 +1,7 @@
 //! Ports implemented by adapter crates.
 // ponytail: Store traits from clean-architecture CA-§3 are not added: the history recorder is a concrete `tl-store` type behind `RunObserver`; add Store traits with the first consumer that needs a fake.
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::ids::WorkspaceId;
 use crate::run::RunEvent;
@@ -32,6 +32,14 @@ pub trait FileSystem: Send + Sync {
     fn read_dir(&self, p: &Path) -> io::Result<Vec<DirEntryInfo>>;
     fn is_file(&self, p: &Path) -> bool;
     fn is_dir(&self, p: &Path) -> bool;
+    /// Byte length of a file; default reads the file for minimal test stubs.
+    fn len(&self, p: &Path) -> io::Result<u64> {
+        self.read(p).map(|b| b.len() as u64)
+    }
+    /// Canonical path resolving symlinks; default returns the input path for in-memory stubs.
+    fn canonicalize(&self, p: &Path) -> io::Result<PathBuf> {
+        Ok(p.to_path_buf())
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

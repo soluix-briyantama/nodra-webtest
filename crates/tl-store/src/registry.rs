@@ -1,6 +1,5 @@
 //! Per-file change-detection state shared by the session and the watcher.
 use std::collections::HashMap;
-use std::hash::Hasher;
 
 /// Hash of the bytes last read/written (`baseline`) and whether the editor has unsaved edits.
 #[derive(Debug, Default, Clone, Copy)]
@@ -15,11 +14,14 @@ pub struct FileRegistry {
     files: HashMap<String, Entry>,
 }
 
-/// ponytail: 64-bit in-process hash for change detection only, never persisted; DefaultHasher is not stable across Rust versions; use sha2 if hashes are ever stored
+/// Deterministic 64-bit FNV-1a hash (stable across Rust versions).
 pub fn hash_bytes(bytes: &[u8]) -> u64 {
-    let mut h = std::hash::DefaultHasher::new();
-    h.write(bytes);
-    h.finish()
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for &b in bytes {
+        h ^= u64::from(b);
+        h = h.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    h
 }
 
 impl FileRegistry {

@@ -1,6 +1,6 @@
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use tl_core::{DirEntryInfo, FileSystem};
 
 pub struct StdFileSystem;
@@ -39,5 +39,11 @@ impl FileSystem for StdFileSystem {
     }
     fn is_dir(&self, p: &Path) -> bool {
         p.is_dir()
+    }
+    fn len(&self, p: &Path) -> io::Result<u64> {
+        fs::metadata(p).map(|m| m.len())
+    }
+    fn canonicalize(&self, p: &Path) -> io::Result<PathBuf> {
+        fs::canonicalize(p)
     }
 }

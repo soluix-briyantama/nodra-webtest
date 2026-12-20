@@ -88,9 +88,30 @@ pub struct RunSnapshot {
     pub profile_name: Option<String>,
 }
 
-/// Textual containment test: strips the verbatim prefix, unifies separators, ignores case on Windows.
-// ponytail: no symlink resolution, canonicalize the dir when profiles may point through links
-fn is_inside(dir: &str, root: &str) -> bool {
+/// Resolves `dir` (or its deepest existing ancestor) through symlinks before containment check.
+fn resolve_for_containment(fs: &dyn FileSystem, path: &Path) -> PathBuf {
+    if let Ok(c) = fs.canonicalize(path) {
+        return c;
+    }
+    let mut tail = Vec::new();
+    let mut cur = path;
+    while let Some(parent) = cur.parent() {
+        if let Some(name) = cur.file_name() {
+            tail.push(name.to_os_string());
+        }
+        if let Ok(mut c) = fs.canonicalize(parent) {
+            for part in tail.into_iter().rev() {
+                c.push(part);
+            }
+            return c;
+        }
+        cur = parent;
+    }
+    path.to_path_buf()
+}
+
+/// Containment test with symlink resolution, verbatim-prefix stripping, and Windows case folding.
+fn is_inside(fs: &dyn FileSystem, dir: &str, root: &str) -> bool {
     let norm = |s: &str| {
         let s = s
             .strip_prefix(r"\\?\")
@@ -104,7 +125,8 @@ fn is_inside(dir: &str, root: &str) -> bool {
             s
         }
     };
-    let (d, r) = (norm(dir), norm(root));
+    let resolved = resolve_for_containment(fs, Path::new(dir));
+    let (d, r) = (norm(&resolved.to_string_lossy()), norm(root));
     d == r || d.strip_prefix(&r).is_some_and(|rest| rest.starts_with('/'))
 }
 
@@ -356,7 +378,11 @@ impl OpenWorkspace {
         let mut issues: Vec<ProfileIssue> = validate_profile_name(name).into_iter().collect();
         issues.extend(validate_profile(&profile));
         if let Some(dir) = &profile.user_data_dir {
-            if is_inside(dir, &self.root.canonical().to_string_lossy()) {
+            if is_inside(
+                self.deps.fs.as_ref(),
+                dir,
+                &self.root.canonical().to_string_lossy(),
+            ) {
                 issues.push(ProfileIssue {
                     field: "userDataDir".into(),
                     code: ProfileIssueCode::ProfileDirInWorkspace,

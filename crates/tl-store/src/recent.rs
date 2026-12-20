@@ -52,8 +52,7 @@ impl RecentWorkspaces {
         }
     }
 
-    /// Missing, unparsable or other-version file reads as empty.
-    // ponytail: recents are disposable (R1.2), corrupt file treated as empty; keep a .bak if users complain
+    /// Missing, unparsable, or newer-version file reads as empty; corrupt/newer files are backed up to `.bak`.
     fn load(&self) -> Result<Vec<RecentEntry>, StoreError> {
         let bytes = match self.fs.read(&self.file) {
             Ok(b) => b,
@@ -61,9 +60,12 @@ impl RecentWorkspaces {
             Err(e) => return Err(StoreError::io(&self.file, e)),
         };
         Ok(match serde_json::from_slice::<RecentFile>(&bytes) {
-            // ponytail: a recents file written by a newer build is treated as empty and overwritten on the next record; keep a .bak if downgrades matter
             Ok(f) if f.schema_version == SCHEMA => f.entries,
-            _ => Vec::new(),
+            _ => {
+                let bak = self.file.with_extension("json.bak");
+                let _ = atomic_write(self.fs.as_ref(), &bak, &bytes);
+                Vec::new()
+            }
         })
     }
 

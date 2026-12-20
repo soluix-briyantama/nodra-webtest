@@ -222,11 +222,22 @@ pub fn validate_test(test: &Test, ctx: &ValidationContext) -> Vec<ValidationIssu
                 }
             }
         }
-        // ponytail: storeValue semantics belong to E03/E08, revisit when they land
         if step.action == ActionKind::StoreValue {
             let n = step.value.as_deref().unwrap_or("").trim();
-            if is_ident(n) {
+            if n.is_empty() {
+                issues.push(issue(
+                    step,
+                    IssueCode::InvalidOption,
+                    "storeValue requires a variable name in value".into(),
+                ));
+            } else if is_ident(n) {
                 known.insert(n.to_owned());
+            } else {
+                issues.push(issue(
+                    step,
+                    IssueCode::InvalidOption,
+                    format!("storeValue variable name \"{n}\" must be an identifier"),
+                ));
             }
         }
     }

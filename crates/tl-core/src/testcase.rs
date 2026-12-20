@@ -145,7 +145,6 @@ impl ActionKind {
     }
 }
 
-// ponytail: locator kinds are typed in E06; here an opaque map keeps files round-tripping
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Locator {
     pub kind: String,

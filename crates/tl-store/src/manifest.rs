@@ -5,7 +5,6 @@ use tl_core::{
     classify_schema, FileSystem, SchemaStatus, Workspace, WorkspaceHeader, WORKSPACE_SCHEMA_VERSION,
 };
 
-use crate::atomic::atomic_write;
 use crate::error::StoreError;
 use crate::path::WorkspaceRoot;
 use crate::registry::hash_bytes;
@@ -76,7 +75,6 @@ pub fn create_layout(
     ws: &Workspace,
 ) -> Result<u64, StoreError> {
     let path = manifest_path(root)?;
-    // ponytail: is_file check then atomic rename can overwrite a manifest created in the window; use a no-replace link/rename (needs a FileSystem port method) if concurrent creates matter
     if fs.is_file(&path) {
         return Err(StoreError::WorkspaceExists {
             path: root.canonical().to_path_buf(),
@@ -88,6 +86,13 @@ pub fn create_layout(
     }
     ensure_state_dir(fs, root)?;
     let bytes = to_yaml(ws)?.into_bytes();
-    atomic_write(fs, &path, &bytes)?;
-    Ok(hash_bytes(&bytes))
+    match fs.create_new_synced(&path, &bytes) {
+        Ok(()) => Ok(hash_bytes(&bytes)),
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+            Err(StoreError::WorkspaceExists {
+                path: root.canonical().to_path_buf(),
+            })
+        }
+        Err(e) => Err(StoreError::io(path, e)),
+    }
 }

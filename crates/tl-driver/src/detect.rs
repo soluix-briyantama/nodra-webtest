@@ -180,6 +180,26 @@ fn mac_version(fs: &dyn FileSystem, exe: &Path) -> Option<String> {
     Some(rest[..rest.find("</string>")?].to_string())
 }
 
+#[cfg(target_os = "linux")]
+fn linux_version(exe: &Path) -> Option<String> {
+    let out = std::process::Command::new(exe)
+        .arg("--version")
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&out.stdout);
+    text.split_whitespace()
+        .find(|tok| tok.chars().next().is_some_and(|c| c.is_ascii_digit()) && tok.contains('.'))
+        .map(ToOwned::to_owned)
+}
+
+#[cfg(not(target_os = "linux"))]
+fn linux_version(_exe: &Path) -> Option<String> {
+    None
+}
+
 pub fn detect(fs: &dyn FileSystem, env: &DetectEnv) -> Detection {
     let browsers = BrowserKind::ALL
         .iter()
@@ -188,8 +208,7 @@ pub fn detect(fs: &dyn FileSystem, env: &DetectEnv) -> Detection {
             let version = match env.os {
                 Os::Windows => windows_version(fs, &path),
                 Os::MacOs => mac_version(fs, &path),
-                // ponytail: no version on Linux, add `--version` probing if the UI needs it
-                Os::Linux => None,
+                Os::Linux => linux_version(&path),
             };
             Some(DetectedBrowser {
                 kind,

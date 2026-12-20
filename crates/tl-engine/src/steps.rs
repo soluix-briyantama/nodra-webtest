@@ -202,7 +202,6 @@ fn upload_paths(rt: &RunState, value: &str) -> Result<Vec<String>, StepError> {
         if !stays_inside(raw_p) {
             return Err(invalid("uploadFile paths must stay inside the workspace"));
         }
-        // ponytail: symlinks inside the workspace are not resolved, add a canonicalize call to the FileSystem port
         let full = rt.workspace_root.join(raw_p);
         if !rt.fs.is_file(&full) {
             return Err(failed(
@@ -210,7 +209,15 @@ fn upload_paths(rt: &RunState, value: &str) -> Result<Vec<String>, StepError> {
                 format!("File not found: {}", full.display()),
             ));
         }
-        paths.push(full.to_string_lossy().into_owned());
+        let canon_root = rt
+            .fs
+            .canonicalize(&rt.workspace_root)
+            .unwrap_or_else(|_| rt.workspace_root.clone());
+        let canon_full = rt.fs.canonicalize(&full).unwrap_or_else(|_| full.clone());
+        if !canon_full.starts_with(&canon_root) {
+            return Err(invalid("uploadFile paths must stay inside the workspace"));
+        }
+        paths.push(canon_full.to_string_lossy().into_owned());
     }
     if paths.is_empty() {
         return Err(invalid("uploadFile needs at least one file path in value"));

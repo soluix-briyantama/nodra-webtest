@@ -298,8 +298,11 @@ fn on_network(method: &str, p: &Value, n: &mut NetState) -> Option<NetworkFailur
                 .and_then(Value::as_str)
                 .unwrap_or("");
             n.urls.insert(rid.clone(), url.to_owned());
-            n.inflight.insert(rid);
-            n.last = StdInstant::now();
+            let rtype = p.get("type").and_then(Value::as_str).unwrap_or("");
+            if !matches!(rtype, "WebSocket" | "EventSource") {
+                n.inflight.insert(rid);
+                n.last = StdInstant::now();
+            }
             None
         }
         "Network.responseReceived" => {
@@ -1509,8 +1512,6 @@ impl BrowserDriver for CdpDriver {
         Ok(())
     }
 
-    // ponytail: a request that never ends (websocket, long poll) keeps the page "busy"; the call then
-    // times out. Filter by resource type if a real page needs it.
     async fn wait_network_idle(&self, cx: &CallCtx, quiet: Duration) -> Result<(), DriverError> {
         let b = Budget::of(cx);
         loop {

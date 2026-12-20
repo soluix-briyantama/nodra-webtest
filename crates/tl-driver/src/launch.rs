@@ -201,7 +201,6 @@ impl ProfileDir {
     fn release(self) {
         let Self::Temp(t) = self else { return };
         let path = t.keep();
-        // ponytail: a dir still locked after 10 s stays in the OS temp folder, add a startup sweep of `testlite-profile-*` if it shows up
         let _ = std::thread::Builder::new()
             .name("testlite-profile-cleanup".to_owned())
             .spawn(move || {
@@ -236,8 +235,40 @@ fn dir_err(e: impl fmt::Display) -> LaunchError {
     LaunchError::Dir(e.to_string())
 }
 
+/// Best-effort one-time sweep of stale `testlite-profile-*` temp dirs older than 1 hour
+/// (left behind if a previous host process was terminated with `taskkill /F` / `SIGKILL`).
+fn sweep_stale_temp_profiles() {
+    static SWEPT: std::sync::Once = std::sync::Once::new();
+    SWEPT.call_once(|| {
+        let Ok(entries) = std::fs::read_dir(std::env::temp_dir()) else {
+            return;
+        };
+        let cutoff = Duration::from_secs(3600);
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            let Some(s) = name.to_str() else { continue };
+            if !s.starts_with(TEMP_PREFIX) {
+                continue;
+            }
+            let Ok(meta) = entry.metadata() else { continue };
+            if !meta.is_dir() {
+                continue;
+            }
+            let stale = meta
+                .modified()
+                .ok()
+                .and_then(|t| t.elapsed().ok())
+                .is_some_and(|age| age >= cutoff);
+            if stale {
+                let _ = std::fs::remove_dir_all(entry.path());
+            }
+        }
+    });
+}
+
 fn prepare_dir(profile: &Profile, env: &DetectEnv) -> Result<ProfileDir, LaunchError> {
     let Some(p) = &profile.user_data_dir else {
+        sweep_stale_temp_profiles();
         let t = tempfile::Builder::new()
             .prefix(TEMP_PREFIX)
             .tempdir()

@@ -437,8 +437,11 @@ impl OpenWorkspace {
             .workspace_root()
             .resolve(&format!("{ARTIFACT_DIR}/{rel}"))
             .ok()?;
+        let size = self.deps().fs.len(p.abs()).ok()?;
+        if size > super::recorder::MAX_SCREENSHOT_BYTES as u64 {
+            return None;
+        }
         let bytes = self.deps().fs.read(p.abs()).ok()?;
-        // ponytail: the file is read before the size check (the FileSystem port has no metadata); add `len` to the port if hostile artifacts matter.
         (bytes.len() <= super::recorder::MAX_SCREENSHOT_BYTES).then_some(bytes)
     }
 

@@ -258,12 +258,15 @@ pub fn create_test_file(
         let Ok(abs) = abs_of(root, &cand).map(|(_, a)| a) else {
             continue;
         };
-        // ponytail: is_file check then atomic rename can overwrite a file created in the window
-        if fs.is_file(&abs) {
-            continue;
+        if let Some(parent) = abs.parent() {
+            fs.create_dir_all(parent)
+                .map_err(|e| StoreError::io(parent, e))?;
         }
-        atomic_write(fs, &abs, &bytes)?;
-        return Ok((cand, test, hash_bytes(&bytes)));
+        match fs.create_new_synced(&abs, &bytes) {
+            Ok(()) => return Ok((cand, test, hash_bytes(&bytes))),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(StoreError::io(abs, e)),
+        }
     }
     Err(StoreError::InvalidArgument(
         "too many tests with this name".into(),
