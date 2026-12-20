@@ -51,6 +51,8 @@ jobs:
         shell: bash
       - name: Crate graph
         run: node scripts/check-crate-graph.mjs
+      - name: Release skill
+        run: node scripts/check-release-skill.mjs
       - name: UI gates
         working-directory: ui
         run: |

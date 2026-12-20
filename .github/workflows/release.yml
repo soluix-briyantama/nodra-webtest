@@ -46,10 +46,22 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         shell: bash
+      - name: Build CLI binary
+        run: cargo build -p tl-cli --release --locked
+        shell: bash
+      - name: Validate release skill
+        run: node scripts/check-release-skill.mjs
+        shell: bash
       - name: Portable zip
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
-          powershell -Command "Compress-Archive -Path target/release/testlite.exe -DestinationPath Nodra-NOJ-Test_${VERSION}_x64_portable.zip"
+          powershell -Command "Compress-Archive -Path target/release/testlite.exe,skills/nodra-webtest -DestinationPath Nodra-NOJ-Test_${VERSION}_x64_portable.zip"
+        shell: bash
+      - name: Package CLI and Agent Skill zips
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          powershell -Command "Compress-Archive -Path target/release/tl-cli.exe -DestinationPath tl-cli_${VERSION}_x64.zip"
+          powershell -Command "Compress-Archive -Path skills/nodra-webtest -DestinationPath nodra-webtest-skill_${VERSION}.zip"
         shell: bash
       - name: Rename installer
         run: |
@@ -75,6 +87,7 @@ jobs:
           SIGNTOOL=$(find "/c/Program Files (x86)/Windows Kits" -name signtool.exe -path "*/x64/*" | head -1)
           "$SIGNTOOL" sign /f cert.pfx /p "$WINDOWS_CERT_PASSWORD" /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 "Nodra-NOJ-Test_${VERSION}_x64-setup.exe"
           "$SIGNTOOL" sign /f cert.pfx /p "$WINDOWS_CERT_PASSWORD" /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 target/release/testlite.exe
+          "$SIGNTOOL" sign /f cert.pfx /p "$WINDOWS_CERT_PASSWORD" /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 target/release/tl-cli.exe
           # ponytail: the exe inside the installer stays unsigned (NSIS packs before this step);
           # move signing to bundle.windows.signCommand in tauri.conf.json when a cert exists.
         shell: bash
@@ -134,8 +147,17 @@ jobs:
               "|---|---|---|---|",
               `| **Windows** (x64) | Installer (\`.exe\`) | [Download Installer](${dl}/Nodra-NOJ-Test_${v}_x64-setup.exe) | Supported (per-user, no admin prompt) |`,
               `| **Windows** (x64) | Portable (\`.zip\`) | [Download Portable](${dl}/Nodra-NOJ-Test_${v}_x64_portable.zip) | Supported (unzip and run) |`,
+              `| **Windows** (x64) | Headless CLI (\`.zip\`) | [Download CLI](${dl}/tl-cli_${v}_x64.zip) | Supported (\`tl-cli.exe\` for CI & AI agents) |`,
+              `| **All** | AI Agent Skill (\`.zip\`) | [Download Skill](${dl}/nodra-webtest-skill_${v}.zip) | Claude Code, Codex, Cursor, OMP, OpenCode |`,
               `| **macOS** | Disk image (\`.dmg\`) | [Download via Actions](${runUrl}) | Build-only, unsigned (GitHub login required) |`,
               `| **Linux** | Package (\`.deb\` / \`.AppImage\`) | [Download via Actions](${runUrl}) | Build-only, unsigned (GitHub login required) |`,
+              "",
+              "### 🤖 First-Time Setup & AI Agent Skill",
+              "",
+              "Install the skill so your AI coding agent can author, validate, and run Nodra YAML test workspaces:",
+              "",
+              "- **CLI installer**: `npx skills add soluix-briyantama/nodra-webtest`",
+              "- **Manual unzip**: extract `nodra-webtest-skill_" + v + ".zip` into `~/.claude/skills/`, `~/.codex/skills/`, `~/.omp/agent/skills/`, or your repo's `.agents/skills/` (a copy is also bundled inside the Windows portable zip).",
               ""
             ];
             if (autoNotes) {
@@ -158,6 +180,8 @@ jobs:
           gh release create "$GITHUB_REF_NAME" --title "Release ${VERSION}" --draft --notes-file release-notes.md \
             "Nodra-NOJ-Test_${VERSION}_x64-setup.exe" \
             "Nodra-NOJ-Test_${VERSION}_x64_portable.zip" \
+            "tl-cli_${VERSION}_x64.zip" \
+            "nodra-webtest-skill_${VERSION}.zip" \
             latest.json \
             target/release/bundle/nsis/*.sig \
             $(find . -name '*.cdx.json') \

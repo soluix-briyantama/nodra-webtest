@@ -20,6 +20,8 @@ Generate a new updater keypair only if the old one is lost: `cargo tauri signer 
 3. The `windows` job builds the NSIS per-user installer (with updater artifacts), the portable zip, both size-gated at 15 MB (R12.1), runs the network-surface audit, generates SBOMs, and publishes a **draft** GitHub release with:
    - `Nodra-NOJ-Test_<ver>_x64-setup.exe`
    - `Nodra-NOJ-Test_<ver>_x64_portable.zip`
+   - `tl-cli_<ver>_x64.zip`
+   - `nodra-webtest-skill_<ver>.zip`
    - `latest.json` and the `*.sig` updater files
    - `*.cdx.json` SBOMs (Rust + UI)
 4. The `macos` and `linux` jobs build `dmg` and `deb`/`AppImage` as workflow artifacts only (no release assets, no notarization; see [platforms](platforms.md)).
