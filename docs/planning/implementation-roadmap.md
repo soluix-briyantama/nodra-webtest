@@ -35,6 +35,7 @@ Each phase from 1A on is usable standalone. A story never ships across phases; a
   - Budgets of R12.1-R12.5 hold on the reference machine in the release build.
   - Per-user installer and portable build are produced, signed, with an SBOM (R17.1, R17.2); the network audit shows no request other than test traffic (R17.4).
   - Open points OP-1 and OP-3 resolved or recorded as accepted for release (R17.5).
+  - **Completed** on `main` (see [implementation-plan](implementation-plan.md) §4).
 
 ### 1B - Record, locate, secrets, widgets
 - **Theme:** record the reference apps without hand-written code.
@@ -47,6 +48,7 @@ Each phase from 1A on is usable standalone. A story never ships across phases; a
   - Angular Material, PrimeNG, and React multi-date pickers, plus select dropdowns and dialogs in overlay portals, work and record "set date" as a value step (R18.4, R18.5).
   - Password fields are never recorded; secrets are stored in the OS credential store, masked, and absent from workspace files (R3.6, R7.5, R1.6).
   - Pausing on failure, fixing a locator, and resuming from that step works (R15.5).
+  - **Completed** on `main` (OP-7 & OP-9 decided; see [implementation-plan](implementation-plan.md) §4–§5).
 
 ### 2 - Automation
 - **Epics:** E08 (S02-S06), E07 (S04-S06), E09, E10, E15 (S03, S04, S06).
@@ -58,6 +60,7 @@ Each phase from 1A on is usable standalone. A story never ships across phases; a
   - HTML (opens offline), JUnit XML, and JSON reports export with secrets masked (R9.5, R9.6).
   - Upload, download assertion, login-once, rate-limit warning, and UAT CSV rows work on the reference apps (R18.6-R18.9).
   - Reference suites reach >= 95 percent pass rate over 20 consecutive runs on the reference machine within R12 budgets (R18.12) and contain no credentials (R18.13).
+  - **Completed** on `main` (`f57efe2`; OP-5 decided as Opsi B1).
 
 ### 3 - Resilience and reach
 - **Epics:** E12, E11, E04 (S06), E03 (S06), E15 (S05).
@@ -68,6 +71,7 @@ Each phase from 1A on is usable standalone. A story never ships across phases; a
   - `.side` import reports every unmapped command; Katalon import is documented with a supported-command table (R13.1, R13.2).
   - Screenshot comparison assertion works against a stored baseline (R8.6).
   - CRM Portal captcha routes work without bypassing the captcha: saved login state, test-key environment, or manual step (R18.10); softphone prompts dismissed through the profile (R18.11).
+  - **Completed** on `main` (`5af61bd`, `5b600a5`, `58de0d2`, `5eac09e`, `e8f4054`; OP-4, OP-6, OP-8 decided).
 
 ### 4 - Scripting
 - **Epics:** E13.
@@ -75,6 +79,7 @@ Each phase from 1A on is usable standalone. A story never ships across phases; a
 - **Exit:**
   - Script step runs in the QuickJS sandbox with no filesystem or network access; time and memory limits fail the step with a clear error (R14.1-R14.3).
   - A workspace with scripts opens in restricted mode until trusted; scripts are visible in editor and report (R14.4, R14.5).
+  - **Completed** on `main` (`61d6d44`; Q-02, SEC-57, and restricted-mode banner defaults recorded).
 
 ## Critical path
 

@@ -2,7 +2,7 @@
 
 Nodra - NOJ (No Overthinking Just) Test (code name `testlite`) is a light, offline desktop tool to record, edit, and run browser UI tests. It replaces the everyday use of Selenium and Katalon Studio for QA engineers, with an install under 15 MB and no bundled browser. These docs are the Phase 1 (Inception) set and mirror the layout of the Nodra docs.
 
-**Status of this set:** Proposed. Nothing is built. Numeric targets are proposals until the Fase 0 prototype validates them (D11).
+**Status of this set:** Implemented through Fase 4 (E00–E16) on `main`. See [implementation-plan](planning/implementation-plan.md) for phase checklists and recorded owner decisions.
 
 ## Reading order
 
@@ -38,3 +38,4 @@ Nodra - NOJ (No Overthinking Just) Test (code name `testlite`) is a light, offli
 | Planning | [implementation-plan](planning/implementation-plan.md) | Working order and per-phase checklist |
 | Planning | [epic-breakdown](planning/epic-breakdown.md), [implementation-roadmap](planning/implementation-roadmap.md), [risk-register](planning/risk-register.md) | Epics, Fase gates, risks |
 | Planning | [e00-signoff](planning/e00-signoff.md), [e00-budget-results](planning/e00-budget-results.md), [e00-cdp-spike](planning/e00-cdp-spike.md), [e00-injection-spike](planning/e00-injection-spike.md) | Fase 0 sign-off, R12 measurements, spike write-ups |
+| User guide | [captcha-routes](user-guide/captcha-routes.md), [import-export](user-guide/import-export.md) | Supported captcha/MFA routes (R18.10) and `.side`/Katalon/snippet/zip import-export |

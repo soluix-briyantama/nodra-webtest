@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (D2). The WebDriver adapter ships in Fase 3 (R6.5); Safari inclusion is open (OP-4).
+Accepted and implemented (D2). CDP shipped in Fase 1A; WebDriver adapter (Firefox `geckodriver` + Safari `safaridriver`, OP-4 decided) shipped in Fase 3 (`5b600a5`).
 
 ## Context
 
@@ -12,7 +12,7 @@ Chrome and Edge are best driven over CDP (fast, rich evidence such as console an
 
 - `tl-driver` defines one `BrowserDriver` port. `tl-engine` depends on the port only; no CDP or WebDriver type crosses it.
 - **Adapter 1, `cdp`** (Fase 1A): Chrome and Edge, own client on `tokio-tungstenite` ([TS-§5](../tech-stack.md)).
-- **Adapter 2, `webdriver`** (Fase 3): Firefox and Safari through `thirtyfour`, using the driver found on the machine; a missing driver produces a message saying where to get it (R6.5, [TS-§6](../tech-stack.md)). Behind a Cargo feature.
+- **Adapter 2, `webdriver`** (Fase 3): Firefox and Safari via a minimal loopback-only (`127.0.0.1`) HTTP/1.1 W3C WebDriver client over `tokio::net::TcpStream` + `serde_json` (chosen over `thirtyfour` so `tl-driver` stays compliant with `scripts/check-network-surface.mjs`, zero `reqwest`/`hyper`/`rustls`/`native-tls` deps), using the driver found on the machine; a missing driver produces a message saying where to get it (R6.5, [TS-§6](../tech-stack.md)). Behind Cargo feature `webdriver`.
 - The port is expressed in engine terms, not protocol terms: open page, resolve locator in frame or shadow context, act (click, type, press, scroll, upload), read state, evaluate, screenshot, capture dialogs and tabs, close.
 - Each adapter reports a **capability set** (for example console capture, network capture, injected recorder, storage state). The engine omits evidence an adapter cannot provide and says so in the result; it never fabricates it.
 - Locator resolution (D5, [ADR-0007](0007-multi-locator-and-healing.md)) and auto-wait live in `tl-engine` so they behave the same on both adapters. Adapters supply primitives, not policy.
