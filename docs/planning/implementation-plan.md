@@ -50,14 +50,14 @@ E00 → E01 → E02 → E03 (membutuhkan E04) → E08 secrets → E06 → E05 (b
 - [x] Suite referensi pada aplikasi referensi (E15 S01-S02); OP-7 & OP-9 diputuskan (lihat bagian 5)
 
 ### Fase 2
-- [ ] Environment, run berbasis data, precedence variabel (E08)
-- [ ] Laporan HTML / JUnit / JSON, retensi (E07 S04-S06); putuskan OP-5 terlebih dahulu
-- [ ] Suite, scheduler, batas worker `ResourceProbe` (E09)
-- [ ] `tl-cli` dengan exit code dan tanpa link ke Tauri (E10)
-- [ ] Upload, download, login-once, peringatan rate-limit (E15)
+- [x] Environment, run berbasis data, precedence variabel (E08)
+- [x] Laporan HTML / JUnit / JSON, retensi (E07 S04-S06); OP-5 diputuskan (Opsi B1)
+- [x] Suite, scheduler, batas worker `ResourceProbe` (E09)
+- [x] `tl-cli` dengan exit code dan tanpa link ke Tauri (E10)
+- [x] Upload, download, login-once, peringatan rate-limit (E15)
 
 ### Fase 3 / 4
-- [ ] Healing, adapter Firefox, impor `.side` dan Katalon, perbandingan screenshot (putuskan OP-4, OP-6, OP-8 terlebih dahulu)
+- [ ] Healing, adapter WebDriver (Firefox & Safari), impor `.side` dan Katalon (best-effort; OP-6 ditunda), perbandingan screenshot, `captcha-gate` (OP-4, OP-6, OP-8 diputuskan; lihat bagian 5)
 - [ ] Sandbox script, mode terbatas (E13)
 
 ## 5. Dependensi dan blocker
@@ -67,7 +67,9 @@ E00 → E01 → E02 → E03 (membutuhkan E04) → E08 secrets → E06 → E05 (b
 | OP-1, OP-3 | Rilis Fase 1A | Product owner |
 | OP-7, OP-9 | Awal Fase 1B | Diputuskan: target live `https://tujupan.vercel.app/` (`/menu`, `/admin/login` `admin@tujupan.com`, `/cashier/login` `kasir@tujupan.com`, password hanya di runtime via Secrets UI / `TESTLITE_SECRET_*`); `fixtures/site/` sebagai stand-in `ag-grid` & widget hingga UAT BCAF terjangkau; aplikasi referensi tidak memiliki `data-testid` (ranking mengandalkan `role`+`name`, `label`, `text`, `placeholder`, `css`, `xpath` + jumlah match) |
 | OP-5 | Awal Fase 2 | Diputuskan (Opsi B1): perekaman video opsional on-failure menggunakan ffmpeg lokal di PATH (default off; tanpa bundle encoder di installer; fallback mulus ke screenshot + DOM + console + network jika ffmpeg tidak terpasang; peringatan UI bahwa piksel video tidak dapat di-masking otomatis) |
-| OP-4, OP-6, OP-8 | Awal Fase 3 | Product owner, tim CRM Portal |
+| OP-4 | Awal Fase 3 | Diputuskan: Chrome & Edge (CDP) serta Firefox (`geckodriver`) dan Safari (`safaridriver`, macOS) via W3C WebDriver masuk lingkup; capability matrix eksplisit dan pesan jelas jika driver belum terpasang/aktif (tanpa auto-download) |
+| OP-6 | Awal Fase 3 | Ditunda (nanti saja): impor `.side` dibangun penuh; impor Katalon menggunakan best-effort dengan daftar command yang tidak terpetakan, fidelitas penuh menyusul setelah sampel export tersedia |
+| OP-8 | Awal Fase 3 | Diputuskan: target live `https://tujupan.vercel.app/` untuk uji `storageState` (login-once) & manual-step pause; `fixtures/site/captcha.html` sebagai stand-in deterministik `captcha-gate` di CI (tanpa bypass/evasion captcha sesuai R18.10 / SEC-82) |
 | Q-01..Q-03 (usulan batas fase) | Pemotongan story di 1A | Diselesaikan pada exit Fase 0 (OP-2) |
 
 ## 6. Pekerjaan awal berbasis risiko
