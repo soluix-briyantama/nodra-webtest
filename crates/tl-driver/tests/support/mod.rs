@@ -78,8 +78,13 @@ pub struct Launched {
     dir: tempfile::TempDir,
 }
 
+// Serialize browser cold-start so parallel tests do not stampede Chrome startup on CI.
+static LAUNCH_GATE: Mutex<()> = Mutex::new(());
+const LAUNCH_TIMEOUT: Duration = Duration::from_secs(60);
+
 impl Launched {
     pub fn launch(exe: &BrowserExe) -> Self {
+        let _gate = LAUNCH_GATE.lock().unwrap_or_else(|e| e.into_inner());
         let dir = tempfile::tempdir().expect("temp profile dir");
         let child = Command::new(&exe.path)
             .args([
@@ -113,9 +118,10 @@ impl Launched {
                 }
             }
             assert!(
-                start.elapsed() < Duration::from_secs(30),
-                "{}: DevToolsActivePort did not appear within 30 s",
-                exe.name
+                start.elapsed() < LAUNCH_TIMEOUT,
+                "{}: DevToolsActivePort did not appear within {} s",
+                exe.name,
+                LAUNCH_TIMEOUT.as_secs()
             );
             // Polling the file the browser writes once it listens; no event to wait on.
             std::thread::sleep(Duration::from_millis(5));
@@ -131,9 +137,10 @@ impl Launched {
                 break v;
             }
             assert!(
-                start.elapsed() < Duration::from_secs(30),
-                "{}: /json/version did not answer within 30 s (last body: {body:?})",
-                exe.name
+                start.elapsed() < LAUNCH_TIMEOUT,
+                "{}: /json/version did not answer within {} s (last body: {body:?})",
+                exe.name,
+                LAUNCH_TIMEOUT.as_secs()
             );
             // Polling the HTTP endpoint the browser opens right after writing the port file.
             std::thread::sleep(Duration::from_millis(20));
