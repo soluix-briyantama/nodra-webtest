@@ -64,9 +64,8 @@ impl ActionKind {
         Self::Script,
     ];
 
-    /// Actions offered when adding a step (R2.2). `Widget` is E16, `Script` is Fase 4:
-    /// both stay readable and writable.
-    pub const EDITOR: [ActionKind; 22] = [
+    /// Actions offered when adding a step (R2.2). `Widget` is E16 and stays readable/writable.
+    pub const EDITOR: [ActionKind; 23] = [
         Self::Navigate,
         Self::Click,
         Self::DoubleClick,
@@ -89,6 +88,7 @@ impl ActionKind {
         Self::Screenshot,
         Self::RunTest,
         Self::Pause,
+        Self::Script,
     ];
 
     /// The camelCase name used in files.
@@ -388,10 +388,10 @@ mod tests {
     }
 
     #[test]
-    fn editor_is_all_without_widget_and_script() {
+    fn editor_is_all_without_widget() {
         let expect: Vec<_> = ActionKind::ALL
             .into_iter()
-            .filter(|a| !matches!(a, ActionKind::Widget | ActionKind::Script))
+            .filter(|a| !matches!(a, ActionKind::Widget))
             .collect();
         assert_eq!(ActionKind::EDITOR.to_vec(), expect);
     }

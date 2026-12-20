@@ -194,6 +194,7 @@ async fn masks_secret_across_events_errors_and_evidence() {
         seed: None,
         locator_order: vec![],
         interactive: true,
+        allow_scripts: false,
         pause_on_failure: false,
         record_video_on_failure: false,
         default_timeout_ms: 500,

@@ -62,6 +62,7 @@ pub enum RunErrorCode {
     BrowserTimeout,
     BrowserGone,
     ProtocolError,
+    ScriptError,
     Internal,
 }
 

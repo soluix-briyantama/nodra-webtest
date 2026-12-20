@@ -10,6 +10,7 @@ mod resolve;
 pub mod resource;
 mod run;
 pub mod scheduler;
+mod script;
 mod steps;
 mod waits;
 pub mod widgets;
@@ -63,6 +64,7 @@ pub struct RunRequest {
     pub seed: Option<u64>,
     pub locator_order: Vec<LocatorKind>,
     pub interactive: bool,
+    pub allow_scripts: bool,
     pub pause_on_failure: bool,
     pub record_video_on_failure: bool,
     pub default_timeout_ms: u32,

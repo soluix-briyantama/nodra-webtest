@@ -23,6 +23,7 @@ pub mod session;
 pub mod state_dir;
 pub mod suites;
 pub mod test_files;
+pub mod trust;
 pub mod watch;
 pub mod yaml;
 
@@ -68,5 +69,6 @@ pub use test_files::{
     call_graph, callee_info, create_test_file, list_tests, read_test, write_test, FsTestSource,
     TestLoad, TestSummary, TESTS_DIR,
 };
+pub use trust::{scan_workspace_scripts, ScriptLocation, ScriptScan, WorkspaceTrustStore};
 pub use watch::{ChangeKind, ChangeSink, WorkspaceChange, WorkspaceWatcher};
 pub use yaml::{from_yaml, to_yaml};

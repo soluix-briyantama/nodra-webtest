@@ -12,7 +12,7 @@ vi.mock('../ipc', () => ({
 import * as ipc from '../ipc';
 import { workspace } from './workspace.svelte';
 
-const info: WorkspaceInfoDto = { root: 'C:\\w', name: 'W', id: null, readOnly: null, history: { kind: 'ready' } };
+const info: WorkspaceInfoDto = { root: 'C:\\w', name: 'W', id: null, readOnly: null, history: { kind: 'ready' }, restricted: false, scriptLocations: [] };
 
 beforeEach(() => vi.clearAllMocks());
 

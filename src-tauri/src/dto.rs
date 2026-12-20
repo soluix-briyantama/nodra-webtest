@@ -33,12 +33,41 @@ pub enum HistoryStatusDto {
 #[derive(Debug, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
+pub struct ScriptLocationDto {
+    pub test_path: String,
+    pub step_id: String,
+    pub preview: String,
+}
+
+impl From<tl_store::ScriptLocation> for ScriptLocationDto {
+    fn from(s: tl_store::ScriptLocation) -> Self {
+        Self {
+            test_path: s.test_path,
+            step_id: s.step_id,
+            preview: s.preview,
+        }
+    }
+}
+
+#[derive(Debug, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct WorkspaceTrustDto {
+    pub restricted: bool,
+    pub scripts: Vec<ScriptLocationDto>,
+}
+
+#[derive(Debug, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
 pub struct WorkspaceInfoDto {
     pub root: String,
     pub name: String,
     pub id: Option<String>,
     pub read_only: Option<ReadOnlyDto>,
     pub history: HistoryStatusDto,
+    pub restricted: bool,
+    pub script_locations: Vec<ScriptLocationDto>,
 }
 
 #[derive(Debug, Serialize, TS)]
@@ -295,6 +324,8 @@ impl From<WorkspaceInfo> for WorkspaceInfoDto {
             id: i.id.map(|id| id.to_string()),
             read_only: i.read_only.map(Into::into),
             history: i.history.into(),
+            restricted: false,
+            script_locations: Vec::new(),
         }
     }
 }

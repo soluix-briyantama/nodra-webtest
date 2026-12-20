@@ -205,6 +205,7 @@ fn launch(env: Env, test: Test, d: &Arc<FakeDriver>, selection: RunSelection) ->
         seed: None,
         locator_order: vec![],
         interactive: true,
+        allow_scripts: false,
         pause_on_failure: false,
         record_video_on_failure: false,
         default_timeout_ms: 10_000,
@@ -1347,11 +1348,11 @@ async fn navigate_scheme_check() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn script_is_unsupported() {
+async fn script_is_refused_in_restricted_mode() {
     let (s, r, _) = one(st("s1", A::Script).at(".x"), FakeDriver::new()).await;
     assert_eq!(s.status, RunStatus::Failed);
     assert_eq!(code(&r), C::UnsupportedAction);
-    assert_eq!(msg(&r), "Action script is not supported yet");
+    assert!(msg(&r).contains("restricted mode"));
 }
 
 #[tokio::test]

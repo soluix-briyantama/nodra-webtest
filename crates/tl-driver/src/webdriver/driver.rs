@@ -670,4 +670,32 @@ impl BrowserDriver for WebDriverDriver {
         let _ = self.delete(cx, "").await;
         Ok(())
     }
+
+    async fn evaluate_js(
+        &self,
+        cx: &CallCtx,
+        expr: &str,
+        arg: Option<Value>,
+    ) -> Result<Value, DriverError> {
+        const MAX_EVAL_BYTES: usize = 64 * 1024;
+        let script = "const __src = arguments[0]; const __arg = arguments[1]; const __fn = (0, eval)('(' + __src + ')'); const __res = typeof __fn === 'function' ? __fn(__arg) : __fn; return __res === undefined ? null : __res;";
+        let val = self
+            .post(
+                cx,
+                "/execute/sync",
+                json!({
+                    "script": script,
+                    "args": [expr, arg.unwrap_or(Value::Null)],
+                }),
+            )
+            .await?;
+        let bytes = serde_json::to_vec(&val).map(|v| v.len()).unwrap_or(0);
+        if bytes > MAX_EVAL_BYTES {
+            return Err(DriverError::Protocol(format!(
+                "page.evaluate return value exceeded {} byte cap (SEC-52)",
+                MAX_EVAL_BYTES
+            )));
+        }
+        Ok(val)
+    }
 }

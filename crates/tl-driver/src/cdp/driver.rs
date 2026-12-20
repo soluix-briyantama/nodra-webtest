@@ -1979,6 +1979,65 @@ impl BrowserDriver for CdpDriver {
             .unwrap_or(Value::Array(Vec::new()));
         Ok(serde_json::from_value(val).unwrap_or_default())
     }
+
+    async fn evaluate_js(
+        &self,
+        cx: &CallCtx,
+        expr: &str,
+        arg: Option<Value>,
+    ) -> Result<Value, DriverError> {
+        const MAX_EVAL_BYTES: usize = 64 * 1024;
+        let b = Budget::of(cx);
+        let sess = self.inner.tab_session()?;
+        let arg_json = serde_json::to_string(&arg.unwrap_or(Value::Null))
+            .map_err(|e| DriverError::Protocol(format!("serialize page.evaluate arg: {e}")))?;
+        let expr_json = serde_json::to_string(expr)
+            .map_err(|e| DriverError::Protocol(format!("serialize page.evaluate expr: {e}")))?;
+        let wrapped = format!(
+            "(async () => {{\
+                const __arg = {arg_json};\
+                const __src = {expr_json};\
+                const __fn = (0, eval)('(' + __src + ')');\
+                const __res = typeof __fn === 'function' ? await __fn(__arg) : await __fn;\
+                return __res === undefined ? null : __res;\
+            }})()"
+        );
+        let resp = self
+            .inner
+            .raw(
+                &b,
+                Some(&sess),
+                "Runtime.evaluate",
+                json!({
+                    "expression": wrapped,
+                    "returnByValue": true,
+                    "awaitPromise": true,
+                }),
+            )
+            .await
+            .map_err(map_cdp)?;
+        if let Some(desc) = resp
+            .pointer("/exceptionDetails/exception/description")
+            .or_else(|| resp.pointer("/exceptionDetails/text"))
+            .and_then(Value::as_str)
+        {
+            return Err(DriverError::Protocol(format!(
+                "page.evaluate threw: {desc}"
+            )));
+        }
+        let val = resp
+            .pointer("/result/value")
+            .cloned()
+            .unwrap_or(Value::Null);
+        let bytes = serde_json::to_vec(&val).map(|v| v.len()).unwrap_or(0);
+        if bytes > MAX_EVAL_BYTES {
+            return Err(DriverError::Protocol(format!(
+                "page.evaluate return value exceeded {} byte cap (SEC-52)",
+                MAX_EVAL_BYTES
+            )));
+        }
+        Ok(val)
+    }
 }
 
 #[cfg(test)]

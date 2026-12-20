@@ -63,6 +63,7 @@ struct Inner {
     rate_limit_hits: u32,
     screenshot_b64: Option<String>,
     dom_snapshot: Vec<tl_core::DomNodeSnapshot>,
+    eval_results: std::collections::VecDeque<serde_json::Value>,
 }
 
 pub struct FakeDriver {
@@ -101,6 +102,7 @@ impl FakeDriver {
                 rate_limit_hits: 0,
                 screenshot_b64: None,
                 dom_snapshot: Vec::new(),
+                eval_results: std::collections::VecDeque::new(),
             }),
         }
     }
@@ -112,6 +114,10 @@ impl FakeDriver {
 
     pub fn imported_storage_state(&self) -> Option<StorageState> {
         self.st().imported_storage.clone()
+    }
+
+    pub fn push_eval_result(&self, val: serde_json::Value) {
+        self.st().eval_results.push_back(val);
     }
 
     pub fn with_download(self, file: DownloadedFile) -> Self {
@@ -692,6 +698,19 @@ impl BrowserDriver for FakeDriver {
     ) -> Result<Vec<tl_core::DomNodeSnapshot>, DriverError> {
         self.begin(cx, "dom_snapshot", "").await?;
         Ok(self.st().dom_snapshot.clone())
+    }
+
+    async fn evaluate_js(
+        &self,
+        cx: &CallCtx,
+        expr: &str,
+        arg: Option<serde_json::Value>,
+    ) -> Result<serde_json::Value, DriverError> {
+        self.begin(cx, "evaluate_js", expr).await?;
+        if let Some(v) = self.st().eval_results.pop_front() {
+            return Ok(v);
+        }
+        Ok(arg.unwrap_or_else(|| serde_json::Value::String(expr.to_owned())))
     }
 }
 

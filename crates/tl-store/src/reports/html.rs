@@ -27,7 +27,7 @@ pub fn render(detail: &RunDetail) -> String {
         header{{border-bottom:1px solid #d0d7de;padding-bottom:12px;margin-bottom:20px}}\
         .meta{{display:flex;flex-wrap:wrap;gap:12px;font-size:13px;color:#57606a}}\
         .badge{{display:inline-block;padding:2px 8px;border-radius:12px;font-weight:600;font-size:12px;text-transform:uppercase}}\
-        .passed{{background:#dafbe1;color:#116329}}.failed,.errored{{background:#ffebe9;color:#cf222e}}.cancelled,.running,.skipped{{background:#eaeef2;color:#57606a}}\
+        .passed{{background:#dafbe1;color:#116329}}.failed,.errored{{background:#ffebe9;color:#cf222e}}.healed{{background:#fff8c5;color:#9a6700}}.script-tag{{background:#ddf4ff;color:#0969da;margin-left:6px}}.cancelled,.running,.skipped{{background:#eaeef2;color:#57606a}}\
         table{{border-collapse:collapse;width:100%;margin:12px 0;font-size:13px}}\
         th,td{{border:1px solid #d0d7de;padding:6px 8px;text-align:left;vertical-align:top}}\
         th{{background:#f6f8fa}}img.shot{{max-width:100%;border:1px solid #d0d7de;margin-top:8px}}\
@@ -98,12 +98,18 @@ pub fn render(detail: &RunDetail) -> String {
                 .ok()
                 .and_then(|v| v.as_str().map(str::to_owned))
                 .unwrap_or_else(|| "step".into());
+            let script_badge = if act_str == "script" {
+                "<span class=\"badge script-tag\">&lt;/&gt; script</span>"
+            } else {
+                ""
+            };
             let _ = write!(
                 out,
-                "<tr><td>{}</td><td><code>{}</code></td><td>{}</td><td><span class=\"badge {}\">{}</span></td><td>{} ms</td><td>",
+                "<tr><td>{}</td><td><code>{}</code></td><td>{}{}</td><td><span class=\"badge {}\">{}</span></td><td>{} ms</td><td>",
                 s.seq,
                 esc(&s.step_id),
                 esc(&act_str),
+                script_badge,
                 esc(&st_str),
                 esc(&st_str),
                 s.duration_ms,

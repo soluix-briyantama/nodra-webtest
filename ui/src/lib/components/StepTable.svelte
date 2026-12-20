@@ -345,7 +345,7 @@
                 {/if}
                 {#if editing.error}<span class="field-error" role="alert">{editing.error}</span>{/if}
               {:else if f === 'action'}
-                <span class="a-text">{text}</span>{#if !step.enabled}<span class="b"><i class="ic ic-ban" aria-hidden="true"></i>Disabled</span>{/if}{@const r = results[step.id]}{#if step.id === running}<StepBadge kind="running" />{:else if r}<StepBadge kind={r.status} soft={r.soft} durationMs={r.durationMs} />{/if}
+                {#if step.action === 'script'}<span class="b" title="Sandboxed JavaScript step" aria-label="Script step">&lt;/&gt;</span>{/if}<span class="a-text">{text}</span>{#if !step.enabled}<span class="b"><i class="ic ic-ban" aria-hidden="true"></i>Disabled</span>{/if}{@const r = results[step.id]}{#if step.id === running}<StepBadge kind="running" />{:else if r}<StepBadge kind={r.status} soft={r.soft} durationMs={r.durationMs} />{/if}
               {:else}
                 {text}
               {/if}

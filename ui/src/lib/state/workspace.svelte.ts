@@ -51,6 +51,19 @@ class WorkspaceState {
     });
   }
 
+  async trustWorkspace(): Promise<void> {
+    await this.#run('Trust workspace', async () => {
+      const res = await ipc.workspaceTrustAccept();
+      if (this.info) {
+        this.info = {
+          ...this.info,
+          restricted: res.restricted,
+          scriptLocations: res.scripts,
+        };
+      }
+    });
+  }
+
   async close(): Promise<void> {
     await this.#run('Close', async () => {
       await ipc.closeWorkspace();

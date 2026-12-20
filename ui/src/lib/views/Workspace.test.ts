@@ -28,7 +28,7 @@ import { view } from '../state/view.svelte';
 import { workspace } from '../state/workspace.svelte';
 import Workspace from './Workspace.svelte';
 
-const base: WorkspaceInfoDto = { root: 'C:\\w', name: 'W', id: null, readOnly: null, history: { kind: 'ready' } };
+const base: WorkspaceInfoDto = { root: 'C:\\w', name: 'W', id: null, readOnly: null, history: { kind: 'ready' }, restricted: false, scriptLocations: [] };
 const tick = () => new Promise((r) => setTimeout(r));
 const btn = (t: string) => [...document.querySelectorAll('button')].find((b) => b.textContent === t);
 let app: ReturnType<typeof mount>;

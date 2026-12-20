@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-workspace-trust-accept"
+description = "Enables the workspace_trust_accept command without any pre-configured scope."
+commands.allow = ["workspace_trust_accept"]
+
+[[permission]]
+identifier = "deny-workspace-trust-accept"
+description = "Denies the workspace_trust_accept command without any pre-configured scope."
+commands.deny = ["workspace_trust_accept"]

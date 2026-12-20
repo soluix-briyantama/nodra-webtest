@@ -133,6 +133,7 @@ fn engine_runs_a_test_through_cdp() {
             seed: None,
             locator_order: vec![],
             interactive: true,
+            allow_scripts: false,
             pause_on_failure: false,
             record_video_on_failure: false,
             default_timeout_ms: 10_000,

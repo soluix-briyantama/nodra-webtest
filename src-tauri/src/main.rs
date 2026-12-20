@@ -13,6 +13,7 @@ use std::sync::{Arc, Mutex};
 use tauri::Manager;
 use tl_store::{
     AppSettingsStore, Deps, KeyringSecretStore, RecentWorkspaces, StdFileSystem, SystemClock,
+    WorkspaceTrustStore,
 };
 
 fn main() {
@@ -27,6 +28,7 @@ fn main() {
                 current: Arc::new(Mutex::new(None)),
                 recent: Arc::new(RecentWorkspaces::new(fs.clone(), clock.clone(), &dir)),
                 settings: Arc::new(AppSettingsStore::new(fs.clone(), &dir)),
+                trust: Arc::new(WorkspaceTrustStore::new(fs.clone(), &dir)),
                 secrets: Arc::new(KeyringSecretStore::new()),
                 pending_update: Arc::new(Mutex::new(None)),
                 deps: Deps { fs, clock },
@@ -103,6 +105,8 @@ fn main() {
             commands::workspace_export_zip,
             commands::workspace_preview_zip,
             commands::workspace_import_zip,
+            commands::workspace_trust_status,
+            commands::workspace_trust_accept,
         ])
         .build(tauri::generate_context!());
     match result {

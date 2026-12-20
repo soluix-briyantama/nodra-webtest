@@ -126,6 +126,7 @@ async fn run_once(ws_root: PathBuf, screenshot_b64: String, test: Test) -> (RunS
         seed: None,
         locator_order: vec![],
         interactive: true,
+        allow_scripts: false,
         pause_on_failure: false,
         record_video_on_failure: false,
         default_timeout_ms: 2000,

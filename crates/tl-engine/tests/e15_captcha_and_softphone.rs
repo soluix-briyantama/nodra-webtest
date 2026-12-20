@@ -108,6 +108,7 @@ fn make_req(test: Test, interactive: bool) -> RunRequest {
         seed: None,
         locator_order: vec![],
         interactive,
+        allow_scripts: false,
         pause_on_failure: false,
         record_video_on_failure: false,
         default_timeout_ms: 2000,

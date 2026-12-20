@@ -67,4 +67,6 @@ pub const COMMANDS: &[&str] = &[
     "workspace_export_zip",
     "workspace_preview_zip",
     "workspace_import_zip",
+    "workspace_trust_status",
+    "workspace_trust_accept",
 ];

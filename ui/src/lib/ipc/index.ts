@@ -28,7 +28,9 @@ import type { TestMeta } from './generated/TestMeta';
 import type { TestSummaryDto } from './generated/TestSummaryDto';
 import type { ValidationIssueDto } from './generated/ValidationIssueDto';
 import type { WorkspaceChangedDto } from './generated/WorkspaceChangedDto';
+import type { ScriptLocationDto } from './generated/ScriptLocationDto';
 import type { WorkspaceInfoDto } from './generated/WorkspaceInfoDto';
+import type { WorkspaceTrustDto } from './generated/WorkspaceTrustDto';
 import type { BrowserDetectionDto } from './generated/BrowserDetectionDto';
 import type { DetectedBrowserDto } from './generated/DetectedBrowserDto';
 import type { ProfileDto } from './generated/ProfileDto';
@@ -131,7 +133,9 @@ export type {
   TestSummaryDto,
   ValidationIssueDto,
   WorkspaceChangedDto,
+  ScriptLocationDto,
   WorkspaceInfoDto,
+  WorkspaceTrustDto,
   ElementHealthDto,
   HealProposalDto,
   ImportCommitSummaryDto,
@@ -293,3 +297,5 @@ export const workspacePreviewZip = (zipPath: string) =>
   call<ZipPreviewDto>('workspace_preview_zip', { zipPath });
 export const workspaceImportZip = (zipPath: string, overwrite: Record<string, boolean>) =>
   call<ZipImportSummaryDto>('workspace_import_zip', { zipPath, overwrite });
+export const workspaceTrustStatus = () => call<WorkspaceTrustDto>('workspace_trust_status');
+export const workspaceTrustAccept = () => call<WorkspaceTrustDto>('workspace_trust_accept');

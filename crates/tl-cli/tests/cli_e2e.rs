@@ -95,7 +95,7 @@ fn cli_exits_2_on_invalid_args_missing_workspace_or_script_step() {
         .unwrap();
     assert_eq!(out2.status.code(), Some(2));
 
-    // Unsupported script step rejected by validate
+    // Script step validates cleanly in Fase 4, but `run` refuses without `--allow-scripts` (SEC-57).
     let test_file = tmp.path().join("tests/bad.yml");
     let mut bad = Test::new(tl_store::new_test_id().unwrap(), "bad-script".into());
     bad.steps = vec![Step {
@@ -103,7 +103,7 @@ fn cli_exits_2_on_invalid_args_missing_workspace_or_script_step() {
         action: ActionKind::Script,
         enabled: true,
         target: None,
-        value: Some("console.log(1)".into()),
+        value: Some("log('hi')".into()),
         options: None,
         extra: Default::default(),
     }];
@@ -113,7 +113,14 @@ fn cli_exits_2_on_invalid_args_missing_workspace_or_script_step() {
         .args(["validate", tmp.path().to_str().unwrap()])
         .output()
         .unwrap();
-    assert_eq!(val.status.code(), Some(2));
+    assert_eq!(val.status.code(), Some(0));
+
+    let run_refused = cli_bin()
+        .args(["run", tmp.path().to_str().unwrap(), "--test", "bad"])
+        .output()
+        .unwrap();
+    assert_eq!(run_refused.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&run_refused.stderr).contains("--allow-scripts"));
 }
 
 #[test]

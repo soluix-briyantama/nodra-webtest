@@ -10,7 +10,7 @@ workspace = true
 
 [dependencies]
 tl-core = { path = "../tl-core" }
-tl-engine = { path = "../tl-engine" }
+tl-engine = { path = "../tl-engine", features = ["scripting"] }
 tl-driver = { path = "../tl-driver", features = ["webdriver"] }
 tl-store = { path = "../tl-store" }
 async-trait = "0.1"

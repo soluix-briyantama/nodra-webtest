@@ -25,7 +25,7 @@ use crate::dto::{
     PruneReportDto, RecentEntryDto, RecordControlDto, RecorderDraftDto, RecorderEventDto,
     ReportFormatDto, RunDetailDto, RunStartedDto, SecretEntryDto, SecretListDto, SuiteDto,
     SuiteRunStartedDto, TestDocDto, TestSummaryDto, ValidationIssueDto, WorkspaceChangedDto,
-    WorkspaceInfoDto, ZipExportSummaryDto, ZipImportSummaryDto, ZipPreviewDto,
+    WorkspaceInfoDto, WorkspaceTrustDto, ZipExportSummaryDto, ZipImportSummaryDto, ZipPreviewDto,
 };
 use crate::state::{request_stop, ActiveRecorder, AppState, RunClaim};
 
@@ -73,12 +73,17 @@ fn install(
     stop_active_run(state);
     ws.watch(sink)?;
     let info = ws.info();
+    let scan = tl_store::scan_workspace_scripts(&mut ws);
+    let restricted = !state.trust.is_trusted(ws.canonical_root(), &scan);
     // ponytail: recents are disposable (R1.2); a failed record never fails the open.
     let _ = state.recent.record(&info.root, &info.name);
     let old = lock(&state.current)?.replace(ws);
     // Drop outside the guard: joins the writer thread and stops the watcher.
     drop(old);
-    Ok(info.into())
+    let mut dto: WorkspaceInfoDto = info.into();
+    dto.restricted = restricted;
+    dto.script_locations = scan.locations.into_iter().map(Into::into).collect();
+    Ok(dto)
 }
 
 /// Asks the active run, if any, to stop. A poisoned lock means no run can be reached.
@@ -232,8 +237,17 @@ pub async fn file_reload(
     discard_edits: bool,
 ) -> Result<WorkspaceInfoDto, IpcError> {
     let current = Arc::clone(&state.current);
+    let trust = Arc::clone(&state.trust);
     blocking(move || {
-        with_current(&current, |ws| ws.reload_file(&path, discard_edits)).map(Into::into)
+        with_current(&current, |ws| {
+            let info = ws.reload_file(&path, discard_edits)?;
+            let scan = tl_store::scan_workspace_scripts(ws);
+            let restricted = !trust.is_trusted(ws.canonical_root(), &scan);
+            let mut dto: WorkspaceInfoDto = info.into();
+            dto.restricted = restricted;
+            dto.script_locations = scan.locations.into_iter().map(Into::into).collect();
+            Ok::<WorkspaceInfoDto, tl_store::StoreError>(dto)
+        })
     })
     .await
 }
@@ -462,6 +476,11 @@ pub async fn run_start(
         seed: None,
         locator_order: snap.locator_order,
         interactive: true,
+        allow_scripts: with_current(&state.current, |ws| {
+            let scan = tl_store::scan_workspace_scripts(ws);
+            Ok::<bool, tl_store::StoreError>(state.trust.is_trusted(ws.canonical_root(), &scan))
+        })
+        .unwrap_or(false),
         pause_on_failure: false,
         record_video_on_failure: record_video.unwrap_or(false),
         default_timeout_ms: snap.default_timeout_ms,
@@ -1420,6 +1439,11 @@ pub async fn suite_run_start(
         seed: None,
         locator_order,
         interactive: true,
+        allow_scripts: with_current(&state.current, |ws| {
+            let scan = tl_store::scan_workspace_scripts(ws);
+            Ok::<bool, tl_store::StoreError>(state.trust.is_trusted(ws.canonical_root(), &scan))
+        })
+        .unwrap_or(false),
         pause_on_failure: false,
         record_video_on_failure: record_video.unwrap_or(false),
         default_timeout_ms,
@@ -1657,6 +1681,32 @@ pub fn workspace_import_zip(
         Ok(ZipImportSummaryDto {
             written: sum.written,
             skipped: sum.skipped,
+        })
+    })
+}
+
+#[tauri::command]
+pub fn workspace_trust_status(state: State<'_, AppState>) -> Result<WorkspaceTrustDto, IpcError> {
+    with_current(&state.current, |ws| {
+        let scan = tl_store::scan_workspace_scripts(ws);
+        let restricted = !state.trust.is_trusted(ws.canonical_root(), &scan);
+        Ok::<WorkspaceTrustDto, tl_store::StoreError>(WorkspaceTrustDto {
+            restricted,
+            scripts: scan.locations.into_iter().map(Into::into).collect(),
+        })
+    })
+}
+
+#[tauri::command]
+pub fn workspace_trust_accept(state: State<'_, AppState>) -> Result<WorkspaceTrustDto, IpcError> {
+    with_current(&state.current, |ws| {
+        let scan = tl_store::scan_workspace_scripts(ws);
+        if scan.has_scripts() {
+            state.trust.trust(ws.canonical_root(), &scan.fingerprint)?;
+        }
+        Ok::<WorkspaceTrustDto, tl_store::StoreError>(WorkspaceTrustDto {
+            restricted: false,
+            scripts: scan.locations.into_iter().map(Into::into).collect(),
         })
     })
 }

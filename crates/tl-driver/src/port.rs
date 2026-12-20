@@ -335,4 +335,17 @@ pub trait BrowserDriver: Send + Sync {
     ) -> Result<Vec<tl_core::DomNodeSnapshot>, DriverError> {
         Ok(Vec::new())
     }
+
+    /// Evaluates a JavaScript expression in the active page context for `page.evaluate` (R14.2, SEC-52).
+    /// Arguments are serialized JSON data; return value is JSON data capped at 64 KiB.
+    async fn evaluate_js(
+        &self,
+        _cx: &CallCtx,
+        _expr: &str,
+        _arg: Option<serde_json::Value>,
+    ) -> Result<serde_json::Value, DriverError> {
+        Err(DriverError::Unsupported(
+            "page.evaluate not supported by this browser adapter".into(),
+        ))
+    }
 }

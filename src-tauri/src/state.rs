@@ -4,13 +4,14 @@ use std::sync::{Arc, Mutex};
 use tl_core::SecretStore;
 use tl_driver::port::BrowserDriver;
 use tl_engine::{RecorderHandle, RunHandle};
-use tl_store::{AppSettingsStore, Deps, OpenWorkspace, RecentWorkspaces};
+use tl_store::{AppSettingsStore, Deps, OpenWorkspace, RecentWorkspaces, WorkspaceTrustStore};
 
 #[derive(Clone)]
 pub struct AppState {
     pub current: Arc<Mutex<Option<OpenWorkspace>>>,
     pub recent: Arc<RecentWorkspaces>,
     pub settings: Arc<AppSettingsStore>,
+    pub trust: Arc<WorkspaceTrustStore>,
     pub secrets: Arc<dyn SecretStore>,
     /// The update the user confirmed, waiting to be installed.
     pub pending_update: Arc<Mutex<Option<tauri_plugin_updater::Update>>>,

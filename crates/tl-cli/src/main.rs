@@ -105,6 +105,12 @@ fn build_cli() -> Command {
                         .help("Record video on failure via local ffmpeg"),
                 )
                 .arg(
+                    Arg::new("allow-scripts")
+                        .long("allow-scripts")
+                        .action(ArgAction::SetTrue)
+                        .help("Allow executing sandboxed script steps (SEC-57)"),
+                )
+                .arg(
                     Arg::new("report-html")
                         .long("report-html")
                         .value_name("PATH")
@@ -290,12 +296,6 @@ fn cmd_validate(workspace_path: &str) -> u8 {
                     errors += 1;
                     continue;
                 }
-                if let Some(test) = &view.test {
-                    if test.steps.iter().any(|s| s.action == ActionKind::Script) {
-                        eprintln!("error: test '{}' contains unsupported script step", t.path);
-                        errors += 1;
-                    }
-                }
                 match ws.validate_test(&t.path) {
                     Ok(issues) => {
                         for issue in issues {
@@ -384,6 +384,7 @@ async fn cmd_run(matches: &clap::ArgMatches) -> u8 {
     let data_arg = matches.get_one::<String>("data");
     let workers_arg = matches.get_one::<u32>("workers").copied();
     let record_video = matches.get_flag("record-video");
+    let allow_scripts = matches.get_flag("allow-scripts");
     let verbose = matches.get_flag("verbose");
     let report_html = matches.get_one::<String>("report-html");
     let report_junit = matches.get_one::<String>("report-junit");
@@ -488,8 +489,10 @@ async fn cmd_run(matches: &clap::ArgMatches) -> u8 {
             return 2;
         }
         if let Some(t) = &view.test {
-            if t.steps.iter().any(|s| s.action == ActionKind::Script) {
-                eprintln!("error: test '{test_path}' contains unsupported script step");
+            if !allow_scripts && t.steps.iter().any(|s| s.action == ActionKind::Script) {
+                eprintln!(
+                    "error: test '{test_path}' contains script step(s); pass --allow-scripts to allow script execution"
+                );
                 return 2;
             }
         }
@@ -591,6 +594,7 @@ async fn cmd_run(matches: &clap::ArgMatches) -> u8 {
             seed: None,
             locator_order: snap.locator_order,
             interactive: false,
+            allow_scripts,
             pause_on_failure: false,
             record_video_on_failure: record_video,
             default_timeout_ms: snap.default_timeout_ms,
@@ -773,6 +777,7 @@ async fn cmd_run(matches: &clap::ArgMatches) -> u8 {
         seed: None,
         locator_order,
         interactive: false,
+        allow_scripts,
         pause_on_failure: false,
         record_video_on_failure: record_video,
         default_timeout_ms,

@@ -779,6 +779,9 @@ impl Engine {
         seq: u32,
         stack: &mut Vec<String>,
     ) -> Result<StepOutcome, StepError> {
+        if step.action == ActionKind::Script {
+            return self.run_script_step(step, params).await;
+        }
         self.load_referenced_secrets(step, params)?;
         self.dyn_ctx.now_utc_millis = self.ports.clock.now_utc_millis();
         let scope = VarScope {
@@ -845,6 +848,103 @@ impl Engine {
             self.state.element = cx.take_seen();
         }
         out
+    }
+
+    async fn run_script_step(
+        &mut self,
+        step: &Step,
+        params: &BTreeMap<String, String>,
+    ) -> Result<StepOutcome, StepError> {
+        if !self.req.allow_scripts {
+            return Err(failed(
+                RunErrorCode::UnsupportedAction,
+                "Workspace is in restricted mode: script execution is disabled until trusted (or pass --allow-scripts in CLI)",
+            ));
+        }
+
+        // Build readable variable map (lowest -> highest precedence); secrets only if explicitly declared in options.secrets (SEC-53).
+        let mut readable: BTreeMap<String, String> = BTreeMap::new();
+        for (k, v) in &self.req.workspace_vars {
+            readable.insert(k.clone(), v.clone());
+        }
+        for (k, v) in &self.req.env_vars {
+            readable.insert(k.clone(), v.clone());
+        }
+        for (k, v) in params {
+            readable.insert(k.clone(), v.clone());
+        }
+        for (k, v) in &self.current_data_row {
+            readable.insert(k.clone(), v.clone());
+        }
+        for (k, v) in &self.state.vars {
+            readable.insert(k.clone(), v.clone());
+        }
+        for (k, v) in &self.req.cli_overrides {
+            readable.insert(k.clone(), v.clone());
+        }
+
+        if let Some(arr) = step
+            .options
+            .as_ref()
+            .and_then(|o| o.get("secrets"))
+            .and_then(serde_json::Value::as_array)
+        {
+            if let Some(ws_id) = &self.req.workspace_id {
+                for item in arr {
+                    let Some(name) = item.as_str() else { continue };
+                    let mut val: Option<String> = None;
+                    if self.req.secret_env != DEFAULT_SECRET_ENV {
+                        if let Ok(Some(sec)) =
+                            self.ports.secrets.get(ws_id, &self.req.secret_env, name)
+                        {
+                            self.masker.register(&sec);
+                            val = Some(sec.expose().to_owned());
+                        }
+                    }
+                    if val.is_none() {
+                        let env_key = if self.req.secret_env != DEFAULT_SECRET_ENV {
+                            DEFAULT_SECRET_ENV
+                        } else {
+                            self.req.secret_env.as_str()
+                        };
+                        if let Ok(Some(sec)) = self.ports.secrets.get(ws_id, env_key, name) {
+                            self.masker.register(&sec);
+                            val = Some(sec.expose().to_owned());
+                        }
+                    }
+                    if let Some(v) = val {
+                        readable.insert(name.to_owned(), v);
+                    }
+                }
+            }
+        }
+
+        let timeout_ms = step
+            .option_u32("timeoutMs")
+            .map(u64::from)
+            .unwrap_or(crate::script::DEFAULT_SCRIPT_TIMEOUT_MS)
+            .clamp(10, crate::script::MAX_SCRIPT_TIMEOUT_MS);
+        let mem_mb = step
+            .option_u32("memoryLimitMb")
+            .map(u64::from)
+            .unwrap_or(crate::script::DEFAULT_SCRIPT_MEMORY_MB)
+            .clamp(1, crate::script::MAX_SCRIPT_MEMORY_MB);
+
+        let out = crate::script::execute_script(crate::script::ScriptInput {
+            code: step.value.as_deref().unwrap_or_default(),
+            timeout: Duration::from_millis(timeout_ms),
+            memory_limit_bytes: (mem_mb as usize) * 1024 * 1024,
+            readable_vars: readable,
+            driver: Arc::clone(&self.ports.driver),
+            cancel: &self.cancel,
+            masker: Arc::clone(&self.masker),
+        })
+        .await?;
+
+        for (k, v) in out.var_writes {
+            self.state.vars.insert(k, v);
+        }
+        Ok(out.outcome)
     }
 
     async fn call_test(
@@ -1005,6 +1105,7 @@ mod tests {
             seed: None,
             locator_order: vec![],
             interactive: true,
+            allow_scripts: false,
             pause_on_failure: false,
             record_video_on_failure: false,
             default_timeout_ms: 2000,

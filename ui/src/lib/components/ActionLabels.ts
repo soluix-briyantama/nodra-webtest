@@ -27,5 +27,5 @@ export const ACTION_LABELS = {
   script: 'script',
 } satisfies Record<ActionKind, string>;
 
-/** Actions offered when adding or editing; `widget` (E16) and `script` (Fase 4) stay readable only. */
-export const EDITOR_ACTIONS: ActionKind[] = (Object.keys(ACTION_LABELS) as ActionKind[]).filter((a) => a !== 'widget' && a !== 'script');
+/** Actions offered when adding or editing; `widget` (E16) stays readable only. */
+export const EDITOR_ACTIONS: ActionKind[] = (Object.keys(ACTION_LABELS) as ActionKind[]).filter((a) => a !== 'widget');

@@ -130,6 +130,14 @@
     {#if info.readOnly}
       <Banner tone="warning" message={`Opened read-only: this file was saved by a newer ${PRODUCT_NAME} (schema ${info.readOnly.foundVersion})`} />
     {/if}
+    {#if info.restricted}
+      <Banner
+        tone="warning"
+        message={`This workspace contains ${info.scriptLocations.length} script step(s) (${info.scriptLocations.map((s) => `${s.testPath}#${s.stepId}`).join(', ')}) and opened in restricted mode. Scripts are disabled until you trust it.`}
+        disabled={workspace.busy}
+        actions={[{ label: 'Trust workspace', onclick: () => void workspace.trustWorkspace() }]}
+      />
+    {/if}
     {#if change}
       <Banner
         tone="warning"

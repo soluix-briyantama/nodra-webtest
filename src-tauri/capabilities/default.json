@@ -70,6 +70,8 @@
     "allow-export-snippet",
     "allow-workspace-export-zip",
     "allow-workspace-preview-zip",
-    "allow-workspace-import-zip"
+    "allow-workspace-import-zip",
+    "allow-workspace-trust-status",
+    "allow-workspace-trust-accept"
   ]
 }

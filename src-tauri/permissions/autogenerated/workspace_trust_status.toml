@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-workspace-trust-status"
+description = "Enables the workspace_trust_status command without any pre-configured scope."
+commands.allow = ["workspace_trust_status"]
+
+[[permission]]
+identifier = "deny-workspace-trust-status"
+description = "Denies the workspace_trust_status command without any pre-configured scope."
+commands.deny = ["workspace_trust_status"]

@@ -181,6 +181,7 @@ fn base_req() -> RunRequest {
         seed: Some(1),
         locator_order: vec![],
         interactive: true,
+        allow_scripts: false,
         pause_on_failure: false,
         record_video_on_failure: false,
         default_timeout_ms: 150,

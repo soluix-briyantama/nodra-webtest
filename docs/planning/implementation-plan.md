@@ -57,8 +57,8 @@ E00 → E01 → E02 → E03 (membutuhkan E04) → E08 secrets → E06 → E05 (b
 - [x] Upload, download, login-once, peringatan rate-limit (E15)
 
 ### Fase 3 / 4
-- [ ] Healing, adapter WebDriver (Firefox & Safari), impor `.side` dan Katalon (best-effort; OP-6 ditunda), perbandingan screenshot, `captcha-gate` (OP-4, OP-6, OP-8 diputuskan; lihat bagian 5)
-- [ ] Sandbox script, mode terbatas (E13)
+- [x] Healing, adapter WebDriver (Firefox & Safari), impor `.side` dan Katalon (best-effort; OP-6 ditunda), perbandingan screenshot, `captcha-gate` (OP-4, OP-6, OP-8 diputuskan; lihat bagian 5)
+- [x] Sandbox script (`rquickjs` di balik feature `scripting`), mode terbatas & trust fingerprint, `--allow-scripts` CLI, visibilitas editor & laporan (E13; Q-02, SEC-57, banner copy diputuskan)
 
 ## 5. Dependensi dan blocker
 
@@ -71,6 +71,7 @@ E00 → E01 → E02 → E03 (membutuhkan E04) → E08 secrets → E06 → E05 (b
 | OP-6 | Awal Fase 3 | Ditunda (nanti saja): impor `.side` dibangun penuh; impor Katalon menggunakan best-effort dengan daftar command yang tidak terpetakan, fidelitas penuh menyusul setelah sampel export tersedia |
 | OP-8 | Awal Fase 3 | Diputuskan: target live `https://tujupan.vercel.app/` untuk uji `storageState` (login-once) & manual-step pause; `fixtures/site/captcha.html` sebagai stand-in deterministik `captcha-gate` di CI (tanpa bypass/evasion captcha sesuai R18.10 / SEC-82) |
 | Q-01..Q-03 (usulan batas fase) | Pemotongan story di 1A | Diselesaikan pada exit Fase 0 (OP-2) |
+| Q-02, SEC-57, Banner copy | Fase 4 (E13) | Diputuskan (default): restricted mode fokus ke `script` step (R14.4) dengan trust berbasis fingerprint per workspace di app data dir (reset saat script berubah); CLI opt-in flag `--allow-scripts` (exit code 2 bila ditolak); banner UI menampilkan daftar lokasi script + tombol `Trust workspace` |
 
 ## 6. Pekerjaan awal berbasis risiko
 
