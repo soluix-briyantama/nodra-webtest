@@ -19,14 +19,19 @@ class RunState {
   #stepIds: string[] = [];
 
   /** `stepIds`: ordered root step ids, used to number the failing step. */
-  async start(path: string, selection: RunSelection, stepIds: string[]): Promise<void> {
+  async start(
+    path: string,
+    selection: RunSelection,
+    stepIds: string[],
+    opts?: { environment?: string | null; dataPath?: string | null; recordVideo?: boolean },
+  ): Promise<void> {
     if (this.phase === 'running' || this.phase === 'paused') return;
     this.reset();
     this.phase = 'running';
     this.path = path;
     this.#stepIds = stepIds;
     try {
-      const { runId } = await ipc.runStart(path, selection, (e) => this.apply(e));
+      const { runId } = await ipc.runStart(path, selection, (e) => this.apply(e), opts);
       this.runId ??= runId;
     } catch (e) {
       this.error = ipc.normalize(e);
@@ -96,6 +101,7 @@ class RunState {
         this.results = { ...this.results, [e.result.stepId]: e.result };
         break;
       case 'diagnosticsUpdated':
+      case 'artifactRecorded':
         break;
       case 'finished':
         this.phase = 'finished';

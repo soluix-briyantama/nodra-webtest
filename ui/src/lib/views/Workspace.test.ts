@@ -15,6 +15,13 @@ vi.mock('../ipc', () => ({
   listHistory: vi.fn(),
   getRun: vi.fn(),
   deleteRun: vi.fn(),
+  listEnvironments: vi.fn().mockResolvedValue([]),
+  saveEnvironment: vi.fn(),
+  deleteEnvironment: vi.fn(),
+  detectFfmpeg: vi.fn().mockResolvedValue({ available: false, path: null, version: null }),
+  listSuites: vi.fn().mockResolvedValue([]),
+  pruneRetention: vi.fn().mockResolvedValue({ runsDeleted: 0, filesDeleted: 0 }),
+  exportReport: vi.fn().mockResolvedValue('report.html'),
 }));
 import * as ipc from '../ipc';
 import { view } from '../state/view.svelte';

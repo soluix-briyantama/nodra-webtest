@@ -1,4 +1,5 @@
 //! Plain data crossing the history API.
+use serde::Serialize;
 use tl_core::run::StepResult;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -49,7 +50,8 @@ pub struct RunMeta {
     pub test_name: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct RunRow {
     pub id: String,
     pub kind: String,
@@ -70,12 +72,15 @@ pub struct RunRow {
     pub duration_ms: Option<i64>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct RunTestRow {
     pub id: String,
     pub test_path: String,
     pub test_id: String,
     pub test_name: String,
+    pub data_row: u32,
+    pub data_label: Option<String>,
     pub attempt: u32,
     pub status: String,
     pub error: Option<String>,
@@ -84,17 +89,21 @@ pub struct RunTestRow {
     pub duration_ms: Option<i64>,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct RunTestDetail {
     pub row: RunTestRow,
     /// Evidence is rebuilt, including the screenshot from its artifact file.
     pub steps: Vec<StepResult>,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct RunDetail {
     pub run: RunRow,
     pub tests: Vec<RunTestDetail>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub video_rel_path: Option<String>,
 }
 
 /// Empty strings count as absent.

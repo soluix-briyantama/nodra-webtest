@@ -5,20 +5,23 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use tl_core::{
     callee_paths, compute_element_usage, find_cycle, has_errors, resolve_locator_order,
-    validate_profile, validate_profile_name, validate_secret_name, Applied, Clock, EditCommand,
-    ElementEntry, ElementUsage, ErrorCode, FileSystem, IssueSeverity, LocatorKind, Profile,
-    ProfileIssue, ProfileIssueCode, Test, ValidationContext, ValidationIssue, Workspace,
-    WorkspaceId, TEST_SCHEMA_VERSION, WORKSPACE_SCHEMA_VERSION,
+    validate_profile, validate_profile_name, validate_secret_name, Applied, Clock, DataRow,
+    EditCommand, ElementEntry, ElementUsage, EnvironmentFile, ErrorCode, FileSystem, IssueSeverity,
+    LocatorKind, LoginRateLimit, Profile, ProfileIssue, ProfileIssueCode, Test, ValidationContext,
+    ValidationIssue, Workspace, WorkspaceId, TEST_SCHEMA_VERSION, WORKSPACE_SCHEMA_VERSION,
 };
 
 use crate::atomic::{atomic_write, clean_stale_temps};
+use crate::data;
 use crate::elements::{self, FsElementSource, StoredElement};
+use crate::environments;
 use crate::error::StoreError;
 use crate::history::SqliteHistoryStore;
 use crate::manifest::{create_layout, manifest_path, read_manifest, ManifestLoad, MANIFEST_FILE};
 use crate::path::WorkspaceRoot;
 use crate::registry::{hash_bytes, FileRegistry};
 use crate::state_dir::ensure_state_dir;
+use crate::suites;
 use crate::test_files::{self, test_rel, FsTestSource, TestLoad, TestSummary};
 use crate::watch::{ChangeSink, WorkspaceWatcher};
 use crate::yaml::to_yaml;
@@ -69,6 +72,10 @@ pub struct RunSnapshot {
     pub workspace_id: Option<WorkspaceId>,
     pub variables: BTreeMap<String, String>,
     pub secret_names: BTreeSet<String>,
+    pub environment: Option<String>,
+    pub env_vars: BTreeMap<String, String>,
+    pub env_secret_names: BTreeSet<String>,
+    pub login_rate_limit: Option<LoginRateLimit>,
     pub default_timeout_ms: u32,
     pub test_id_attribute: String,
     pub locator_order: Vec<LocatorKind>,
@@ -241,10 +248,19 @@ impl OpenWorkspace {
                     self.history = h;
                     self.info.history = status;
                 }
+                let keep = ws
+                    .settings
+                    .as_ref()
+                    .and_then(|s| s.retention.as_ref())
+                    .and_then(|r| r.keep_runs)
+                    .unwrap_or(crate::history::DEFAULT_KEEP_RUNS);
                 self.info.read_only = None;
                 self.info.name = ws.name.clone();
                 self.info.id = Some(ws.id.clone());
                 self.ws = Some(*ws);
+                if self.history.is_some() {
+                    let _ = self.prune_runs(keep);
+                }
             }
         }
     }
@@ -292,12 +308,16 @@ impl OpenWorkspace {
         self.root.canonical()
     }
 
-    pub(crate) fn deps(&self) -> &Deps {
+    pub fn deps(&self) -> &Deps {
         &self.deps
     }
 
-    pub(crate) fn workspace_root(&self) -> &WorkspaceRoot {
+    pub fn workspace_root(&self) -> &WorkspaceRoot {
         &self.root
+    }
+
+    pub fn manifest(&self) -> Option<&Workspace> {
+        self.ws.as_ref()
     }
 
     fn manifest_loaded(&self) -> Result<&Workspace, StoreError> {
@@ -698,13 +718,29 @@ impl OpenWorkspace {
             })
             .collect();
         let known_elements = elements::element_keys(&*self.deps.fs, &self.root).ok();
+        let default_env_name = self
+            .ws
+            .as_ref()
+            .and_then(|w| w.settings.as_ref())
+            .and_then(|s| s.default_environment.as_deref());
+        let default_env = default_env_name
+            .and_then(|name| environments::read_environment(&self.root, &*self.deps.fs, name).ok());
         let ctx = ValidationContext {
             variables: self.ws.as_ref().map(|w| {
-                w.variables
+                let mut vars: BTreeSet<String> = w
+                    .variables
                     .keys()
                     .chain(w.secrets.iter())
                     .cloned()
-                    .collect()
+                    .collect();
+                if let Some(env) = &default_env {
+                    vars.extend(env.variables.keys().cloned());
+                    vars.extend(env.secrets.iter().cloned());
+                    if env.base_url.is_some() {
+                        vars.insert("base_url".to_owned());
+                    }
+                }
+                vars
             }),
             elements: known_elements,
             callees,
@@ -712,7 +748,83 @@ impl OpenWorkspace {
         Ok(tl_core::validate_test(test, &ctx))
     }
 
+    pub fn list_environments(&self) -> Result<Vec<EnvironmentFile>, StoreError> {
+        environments::list_environments(&self.root, &*self.deps.fs)
+    }
+
+    pub fn read_environment(&self, name: &str) -> Result<EnvironmentFile, StoreError> {
+        environments::read_environment(&self.root, &*self.deps.fs, name)
+    }
+
+    pub fn save_environment(&self, env: &EnvironmentFile) -> Result<(), StoreError> {
+        if let Some(ro) = &self.info.read_only {
+            return Err(Self::newer_err(MANIFEST_FILE, ro));
+        }
+        environments::save_environment(&self.root, &*self.deps.fs, env)
+    }
+
+    pub fn delete_environment(&self, name: &str) -> Result<(), StoreError> {
+        if let Some(ro) = &self.info.read_only {
+            return Err(Self::newer_err(MANIFEST_FILE, ro));
+        }
+        environments::delete_environment(&self.root, &*self.deps.fs, name)
+    }
+
+    pub fn list_suites(&self) -> Result<Vec<tl_core::SuiteFile>, StoreError> {
+        suites::list_suites(&self.root, &*self.deps.fs)
+    }
+
+    pub fn read_suite(&self, name: &str) -> Result<tl_core::SuiteFile, StoreError> {
+        suites::read_suite(&self.root, &*self.deps.fs, name)
+    }
+
+    pub fn save_suite(&self, suite: &tl_core::SuiteFile) -> Result<(), StoreError> {
+        if let Some(ro) = &self.info.read_only {
+            return Err(Self::newer_err(MANIFEST_FILE, ro));
+        }
+        suites::save_suite(&self.root, &*self.deps.fs, suite)
+    }
+
+    pub fn delete_suite(&self, name: &str) -> Result<(), StoreError> {
+        if let Some(ro) = &self.info.read_only {
+            return Err(Self::newer_err(MANIFEST_FILE, ro));
+        }
+        suites::delete_suite(&self.root, &*self.deps.fs, name)
+    }
+
+    pub fn resolve_suite_tests(
+        &self,
+        suite: &tl_core::SuiteFile,
+    ) -> Result<Vec<String>, StoreError> {
+        suites::resolve_suite_tests(&self.root, &*self.deps.fs, suite)
+    }
+
+    pub fn load_data_file(&self, rel_path: &str) -> Result<Vec<DataRow>, StoreError> {
+        data::load_data_file(&self.root, &*self.deps.fs, rel_path)
+    }
+
+    pub fn keep_runs_limit(&self) -> u32 {
+        self.ws
+            .as_ref()
+            .and_then(|w| w.settings.as_ref())
+            .and_then(|s| s.retention.as_ref())
+            .and_then(|r| r.keep_runs)
+            .unwrap_or(crate::history::DEFAULT_KEEP_RUNS)
+    }
+
+    pub fn prune_configured_runs(&self) -> Result<crate::history::PruneReport, StoreError> {
+        self.prune_runs(self.keep_runs_limit())
+    }
+
     pub fn run_snapshot(&self, path: &str) -> Result<RunSnapshot, StoreError> {
+        self.run_snapshot_with_env(path, None)
+    }
+
+    pub fn run_snapshot_with_env(
+        &self,
+        path: &str,
+        env_name: Option<&str>,
+    ) -> Result<RunSnapshot, StoreError> {
         let rel = self.test_key(path)?;
         let open = self.open_state(path)?;
         if let Some(ro) = &open.read_only {
@@ -732,6 +844,19 @@ impl OpenWorkspace {
             })?,
             _ => Profile::default(),
         };
+        let active_env_name = env_name
+            .map(str::to_owned)
+            .or_else(|| settings.and_then(|s| s.default_environment.clone()));
+        let (env_vars, env_secret_names, login_rate_limit) = if let Some(name) = &active_env_name {
+            let env = environments::read_environment(&self.root, &*self.deps.fs, name)?;
+            let mut vars = env.variables;
+            if let Some(base_url) = env.base_url {
+                vars.entry("base_url".to_owned()).or_insert(base_url);
+            }
+            (vars, env.secrets, env.login_rate_limit)
+        } else {
+            (BTreeMap::new(), BTreeSet::new(), None)
+        };
         Ok(RunSnapshot {
             profile,
             profile_name,
@@ -739,6 +864,10 @@ impl OpenWorkspace {
             workspace_id: ws.map(|w| w.id.clone()),
             variables: ws.map(|w| w.variables.clone()).unwrap_or_default(),
             secret_names: ws.map(|w| w.secrets.clone()).unwrap_or_default(),
+            environment: active_env_name,
+            env_vars,
+            env_secret_names,
+            login_rate_limit,
             default_timeout_ms: settings.and_then(|s| s.timeout_ms).unwrap_or(10_000),
             test_id_attribute: settings
                 .and_then(|s| s.test_id_attribute.clone())

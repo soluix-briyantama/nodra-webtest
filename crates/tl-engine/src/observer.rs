@@ -66,7 +66,12 @@ mod tests {
                 reason: PauseReason::StepOver,
             },
             RunEvent::Resumed,
-            RunEvent::AttemptStarted { attempt: 2, of: 2 },
+            RunEvent::AttemptStarted {
+                attempt: 2,
+                of: 2,
+                data_row: None,
+                data_label: None,
+            },
         ];
         for e in evs.clone() {
             tee.on_event(e);

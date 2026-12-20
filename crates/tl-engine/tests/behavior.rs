@@ -195,11 +195,17 @@ fn launch(env: Env, test: Test, d: &Arc<FakeDriver>, selection: RunSelection) ->
         test,
         selection,
         workspace_id: None,
+        cli_overrides: BTreeMap::new(),
         workspace_vars: BTreeMap::new(),
+        env_vars: BTreeMap::new(),
         secret_env: tl_core::DEFAULT_SECRET_ENV.into(),
         secret_names: Default::default(),
+        env_secret_names: Default::default(),
+        data_rows: Vec::new(),
+        seed: None,
         locator_order: vec![],
         pause_on_failure: false,
+        record_video_on_failure: false,
         default_timeout_ms: 10_000,
         workspace_root: PathBuf::from("/ws"),
     };
@@ -1045,7 +1051,7 @@ async fn retry_reruns_the_whole_test_and_passes_on_attempt_2() {
     let attempts: Vec<_> = ev
         .iter()
         .filter_map(|e| match e {
-            RunEvent::AttemptStarted { attempt, of } => Some((*attempt, *of)),
+            RunEvent::AttemptStarted { attempt, of, .. } => Some((*attempt, *of)),
             _ => None,
         })
         .collect();

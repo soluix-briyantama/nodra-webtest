@@ -2,9 +2,11 @@
 pub(crate) mod migrations;
 mod queries;
 pub mod recorder;
+pub mod retention;
 pub mod types;
 
 pub use recorder::RunRecorder;
+pub use retention::{PruneReport, DEFAULT_KEEP_RUNS};
 pub use types::{
     HistoryCursor, HistoryFilter, HistoryPage, LaunchedFrom, RunDetail, RunKind, RunMeta, RunRow,
     RunTestDetail, RunTestRow,

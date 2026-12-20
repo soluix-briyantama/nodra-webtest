@@ -82,6 +82,16 @@ fn main() {
             update::app_settings_set_update_check,
             update::update_check,
             update::update_install,
+            commands::env_list,
+            commands::env_save,
+            commands::env_delete,
+            commands::report_export,
+            commands::retention_prune,
+            commands::ffmpeg_detect,
+            commands::suite_list,
+            commands::suite_save,
+            commands::suite_delete,
+            commands::suite_run_start,
         ])
         .build(tauri::generate_context!());
     match result {

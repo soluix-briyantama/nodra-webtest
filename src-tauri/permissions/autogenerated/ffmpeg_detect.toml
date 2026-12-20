@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ffmpeg-detect"
+description = "Enables the ffmpeg_detect command without any pre-configured scope."
+commands.allow = ["ffmpeg_detect"]
+
+[[permission]]
+identifier = "deny-ffmpeg-detect"
+description = "Denies the ffmpeg_detect command without any pre-configured scope."
+commands.deny = ["ffmpeg_detect"]

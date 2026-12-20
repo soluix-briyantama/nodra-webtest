@@ -125,7 +125,7 @@ test('Run, Run from here, Run selected step send selections', async () => {
   expect(btn('Run from here')?.disabled).toBe(true);
   btn('Run')?.click();
   await tick();
-  expect(ipc.runStart).toHaveBeenLastCalledWith('a', { kind: 'all' }, expect.any(Function));
+  expect(ipc.runStart).toHaveBeenLastCalledWith('a', { kind: 'all' }, expect.any(Function), { environment: null, dataPath: null, recordVideo: false });
   run.reset();
   tests.selectedId = 's2';
   flushSync();
@@ -136,7 +136,7 @@ test('Run, Run from here, Run selected step send selections', async () => {
   run.reset();
   btn('Run selected step')?.click();
   await tick();
-  expect(ipc.runStart).toHaveBeenLastCalledWith('a', { kind: 'steps', stepIds: ['s2'] }, expect.any(Function));
+  expect(ipc.runStart).toHaveBeenLastCalledWith('a', { kind: 'steps', stepIds: ['s2'] }, expect.any(Function), { environment: null, dataPath: null, recordVideo: false });
 });
 
 test('F5, Shift+F5, F10 map to run controls; edit buttons locked while running', async () => {
@@ -169,7 +169,7 @@ test('Ctrl+Shift+Enter on a gridcell runs the step and opens no editor', async (
   flushSync();
   await tick();
   expect(document.querySelector('.cell-edit')).toBeNull();
-  expect(ipc.runStart).toHaveBeenCalledWith('a', { kind: 'steps', stepIds: [expect.any(String)] }, expect.any(Function));
+  expect(ipc.runStart).toHaveBeenCalledWith('a', { kind: 'steps', stepIds: [expect.any(String)] }, expect.any(Function), { environment: null, dataPath: null, recordVideo: false });
 });
 
 test('focus moves to Stop after Run and back to Run after finish', async () => {

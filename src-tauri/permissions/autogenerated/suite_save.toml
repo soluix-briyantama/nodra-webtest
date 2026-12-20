@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-suite-save"
+description = "Enables the suite_save command without any pre-configured scope."
+commands.allow = ["suite_save"]
+
+[[permission]]
+identifier = "deny-suite-save"
+description = "Denies the suite_save command without any pre-configured scope."
+commands.deny = ["suite_save"]

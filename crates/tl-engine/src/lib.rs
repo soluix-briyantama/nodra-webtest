@@ -7,7 +7,9 @@ pub mod mask;
 mod observer;
 pub mod recorder;
 mod resolve;
+pub mod resource;
 mod run;
+pub mod scheduler;
 mod steps;
 mod waits;
 pub mod widgets;
@@ -21,7 +23,7 @@ use std::time::Duration;
 use tl_core::run::{DriverError, RunError, RunSelection, RunStatus};
 use tl_core::testcase::{Locator, Test};
 use tl_core::{
-    Clock, ElementSource, FileSystem, LocatorKind, SecretStore, TestSource, WorkspaceId,
+    Clock, DataRow, ElementSource, FileSystem, LocatorKind, SecretStore, TestSource, WorkspaceId,
 };
 use tl_driver::port::{BrowserDriver, CallCtx, LocatorTestResult};
 use tokio_util::sync::CancellationToken;
@@ -44,17 +46,24 @@ pub struct EnginePorts {
     pub secrets: Arc<dyn SecretStore>,
 }
 
+#[derive(Clone)]
 pub struct RunRequest {
     pub run_id: String,
     pub test_path: String,
     pub test: Test,
     pub selection: RunSelection,
     pub workspace_id: Option<WorkspaceId>,
+    pub cli_overrides: BTreeMap<String, String>,
     pub workspace_vars: BTreeMap<String, String>,
+    pub env_vars: BTreeMap<String, String>,
     pub secret_env: String,
     pub secret_names: BTreeSet<String>,
+    pub env_secret_names: BTreeSet<String>,
+    pub data_rows: Vec<DataRow>,
+    pub seed: Option<u64>,
     pub locator_order: Vec<LocatorKind>,
     pub pause_on_failure: bool,
+    pub record_video_on_failure: bool,
     pub default_timeout_ms: u32,
     pub workspace_root: PathBuf,
 }
@@ -81,4 +90,5 @@ pub async fn test_locator(
 pub struct RunSummary {
     pub status: RunStatus,
     pub error: Option<RunError>,
+    pub video_rel_path: Option<String>,
 }

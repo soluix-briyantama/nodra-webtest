@@ -110,6 +110,9 @@ impl OpenWorkspace {
 struct OpenTest {
     id: String,
     attempt: u32,
+    data_row: u32,
+    has_steps: bool,
+    failed: bool,
     started: Instant,
 }
 
@@ -198,24 +201,70 @@ impl Worker {
                 if self.active && !self.broken {
                     self.names = (test_path.clone(), test_name.clone());
                     let test_id = self.meta.test_id.clone();
-                    self.insert_test(test_path, test_id, test_name, started_at, 1)?;
+                    self.insert_test(test_path, test_id, test_name, started_at, 1, 0, None)?;
                 }
             }
             _ if !self.active => {}
             // After a failed write only the final status is still tried: it must not turn into `interrupted`.
             _ if self.broken && !matches!(ev, RunEvent::Finished { .. }) => {}
-            RunEvent::AttemptStarted { attempt, .. } => {
-                let same = self.open.as_ref().is_some_and(|o| o.attempt == attempt);
-                if !same {
-                    self.flush()?;
-                    self.close_test("failed", None)?;
-                    let (path, name) = self.names.clone();
-                    let test_id = self.meta.test_id.clone();
-                    let at = self.now();
-                    self.insert_test(path, test_id, name, at, attempt)?;
+            RunEvent::AttemptStarted {
+                attempt,
+                data_row,
+                data_label,
+                ..
+            } => {
+                let row_idx = data_row.unwrap_or(0);
+                // If Started just created a placeholder (data_row=0, no steps yet), label it in place.
+                if row_idx > 0
+                    && self
+                        .open
+                        .as_ref()
+                        .is_some_and(|o| o.data_row == 0 && !o.has_steps && o.attempt == attempt)
+                {
+                    if let Some(o) = self.open.as_mut() {
+                        o.data_row = row_idx;
+                        let id = o.id.clone();
+                        let label = data_label.clone();
+                        self.writer.with_writer(move |c| {
+                            c.execute(
+                                "UPDATE run_tests SET data_row=?1, data_label=?2 WHERE id=?3",
+                                params![row_idx, label, id],
+                            )
+                            .map(|_| ())
+                        })?;
+                    }
+                } else {
+                    let same = self
+                        .open
+                        .as_ref()
+                        .is_some_and(|o| o.attempt == attempt && o.data_row == row_idx);
+                    if !same {
+                        self.flush()?;
+                        let prev_status = if self.open.as_ref().is_some_and(|o| o.failed) {
+                            "failed"
+                        } else if self.open.as_ref().is_some_and(|o| o.data_row != row_idx) {
+                            "passed"
+                        } else {
+                            "failed"
+                        };
+                        self.close_test(prev_status, None)?;
+                        let (path, name) = self.names.clone();
+                        let test_id = self.meta.test_id.clone();
+                        let at = self.now();
+                        self.insert_test(path, test_id, name, at, attempt, row_idx, data_label)?;
+                    }
                 }
             }
             RunEvent::StepFinished { result } => {
+                if let Some(o) = self.open.as_mut() {
+                    o.has_steps = true;
+                    if matches!(
+                        result.status,
+                        tl_core::run::StepStatus::Failed | tl_core::run::StepStatus::Errored
+                    ) {
+                        o.failed = true;
+                    }
+                }
                 self.buffer(result);
                 if self.last_flush.elapsed() >= FLUSH_EVERY {
                     self.flush()?;
@@ -239,6 +288,28 @@ impl Worker {
                 })?;
                 self.finished = true;
             }
+            RunEvent::ArtifactRecorded {
+                artifact_kind,
+                rel_path,
+                byte_size,
+                ..
+            } => {
+                if let Some(o) = self.open.as_ref() {
+                    if matches!(artifact_kind.as_str(), "screenshot" | "video" | "download") {
+                        let art_id = new_run_id()?;
+                        let run_test_id = o.id.clone();
+                        let created_at = self.now();
+                        let bytes = i64::try_from(byte_size).unwrap_or(i64::MAX);
+                        self.writer.with_writer(move |c| {
+                            c.execute(
+                                "INSERT OR IGNORE INTO artifacts (id, run_test_id, step_result_id, kind, rel_path, bytes, created_at) VALUES (?1, ?2, NULL, ?3, ?4, ?5, ?6)",
+                                params![art_id, run_test_id, artifact_kind, rel_path, bytes, created_at],
+                            )
+                            .map(|_| ())
+                        })?;
+                    }
+                }
+            }
             RunEvent::StepStarted { .. }
             | RunEvent::Paused { .. }
             | RunEvent::Resumed
@@ -248,6 +319,7 @@ impl Worker {
         Ok(())
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn insert_test(
         &mut self,
         test_path: String,
@@ -255,19 +327,24 @@ impl Worker {
         test_name: String,
         started_at: String,
         attempt: u32,
+        data_row: u32,
+        data_label: Option<String>,
     ) -> Result<(), StoreError> {
         let id = new_run_id()?;
         let (rid, tid) = (self.meta.run_id.clone(), id.clone());
         self.writer.with_writer(move |c| {
             c.execute(
-                "INSERT INTO run_tests (id,run_id,test_path,test_id,test_name,attempt,status,started_at) VALUES (?1,?2,?3,?4,?5,?6,'running',?7)",
-                params![tid, rid, test_path, test_id, test_name, attempt, started_at],
+                "INSERT INTO run_tests (id,run_id,test_path,test_id,test_name,data_row,data_label,attempt,status,started_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,'running',?9)",
+                params![tid, rid, test_path, test_id, test_name, data_row, data_label, attempt, started_at],
             )
             .map(|_| ())
         })?;
         self.open = Some(OpenTest {
             id,
             attempt,
+            data_row,
+            has_steps: false,
+            failed: false,
             started: Instant::now(),
         });
         Ok(())

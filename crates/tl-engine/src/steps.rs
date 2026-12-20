@@ -376,8 +376,40 @@ pub(crate) async fn execute(
                 .map(out)
         }
         A::Assert => {
+            if step.option_str("check") == Some("download") {
+                let c = cx.call_ctx();
+                let dl = cx
+                    .guard(&c, cx.driver.wait_download(&c, cx.remaining()))
+                    .await?;
+                let contains = step
+                    .option_str("filenameContains")
+                    .or_else(|| (!value.is_empty()).then_some(value));
+                if let Some(needle) = contains {
+                    if !dl.suggested_name.contains(needle) {
+                        return Err(failed(
+                            RunErrorCode::AssertionFailed,
+                            format!(
+                                "Downloaded file '{}' does not contain '{needle}'",
+                                dl.suggested_name
+                            ),
+                        ));
+                    }
+                }
+                if let Some(min_bytes) = step.option_u32("minBytes") {
+                    if dl.byte_size < u64::from(min_bytes) {
+                        return Err(failed(
+                            RunErrorCode::AssertionFailed,
+                            format!(
+                                "Downloaded file '{}' is {} bytes, expected at least {min_bytes}",
+                                dl.suggested_name, dl.byte_size
+                            ),
+                        ));
+                    }
+                }
+                return Ok(StepOutcome::default());
+            }
             let check = step.option_str("check").and_then(AssertCheck::from_name).ok_or_else(|| {
-                invalid("Assert needs options.check, one of: exists, notExists, visible, hidden, enabled, disabled, textEquals, textContains, valueEquals, attributeEquals, checked, count, urlEquals, urlMatches, titleEquals, titleContains, noConsoleErrors")
+                invalid("Assert needs options.check, one of: exists, notExists, visible, hidden, enabled, disabled, textEquals, textContains, valueEquals, attributeEquals, checked, count, urlEquals, urlMatches, titleEquals, titleContains, noConsoleErrors, download")
             })?;
             let locators = if check.needs_target() {
                 locators_of(cx, step)?

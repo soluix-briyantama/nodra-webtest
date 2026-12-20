@@ -10,8 +10,8 @@ use tl_core::testcase::Locator;
 use tokio::time::{sleep, Instant};
 
 use crate::port::{
-    Actionability, BrowserDriver, CallCtx, Capabilities, ClickKind, Diagnostics, ElementInfo,
-    ElementRef, FrameTarget, KeyPress, Match, TabTarget,
+    Actionability, BrowserDriver, CallCtx, Capabilities, ClickKind, Diagnostics, DownloadedFile,
+    ElementInfo, ElementRef, FrameTarget, KeyPress, Match, StorageState, TabTarget,
 };
 
 #[derive(Debug, Clone, PartialEq)]
@@ -57,6 +57,10 @@ struct Inner {
     calls: Vec<String>,
     strict_deadline: bool,
     recorder_tx: Option<tokio::sync::mpsc::UnboundedSender<crate::recorder::RawEvent>>,
+    storage_state: StorageState,
+    imported_storage: Option<StorageState>,
+    download: Option<DownloadedFile>,
+    rate_limit_hits: u32,
 }
 
 pub struct FakeDriver {
@@ -89,8 +93,31 @@ impl FakeDriver {
                 calls: Vec::new(),
                 strict_deadline: false,
                 recorder_tx: None,
+                storage_state: StorageState::default(),
+                imported_storage: None,
+                download: None,
+                rate_limit_hits: 0,
             }),
         }
+    }
+
+    pub fn with_storage_state(self, state: StorageState) -> Self {
+        self.st().storage_state = state;
+        self
+    }
+
+    pub fn imported_storage_state(&self) -> Option<StorageState> {
+        self.st().imported_storage.clone()
+    }
+
+    pub fn with_download(self, file: DownloadedFile) -> Self {
+        self.st().download = Some(file);
+        self
+    }
+
+    pub fn with_rate_limit_hits(self, hits: u32) -> Self {
+        self.st().rate_limit_hits = hits;
+        self
     }
 
     fn st(&self) -> MutexGuard<'_, Inner> {
@@ -613,6 +640,34 @@ impl BrowserDriver for FakeDriver {
             sleep(need).await;
         }
         Ok(())
+    }
+
+    async fn wait_download(
+        &self,
+        cx: &CallCtx,
+        _timeout: Duration,
+    ) -> Result<DownloadedFile, DriverError> {
+        self.begin(cx, "wait_download", "").await?;
+        self.st().download.clone().ok_or(DriverError::Timeout)
+    }
+
+    async fn export_storage_state(&self, cx: &CallCtx) -> Result<StorageState, DriverError> {
+        self.begin(cx, "export_storage_state", "").await?;
+        Ok(self.st().storage_state.clone())
+    }
+
+    async fn import_storage_state(
+        &self,
+        cx: &CallCtx,
+        state: &StorageState,
+    ) -> Result<(), DriverError> {
+        self.begin(cx, "import_storage_state", "").await?;
+        self.st().imported_storage = Some(state.clone());
+        Ok(())
+    }
+
+    fn rate_limit_hits(&self) -> u32 {
+        self.st().rate_limit_hits
     }
 }
 

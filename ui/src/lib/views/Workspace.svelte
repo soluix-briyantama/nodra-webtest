@@ -5,7 +5,10 @@
   import ProfileEditor from '../components/ProfileEditor.svelte';
   import ElementRepository from '../components/ElementRepository.svelte';
   import RecorderPanel from '../components/RecorderPanel.svelte';
+  import EnvironmentManager from '../components/EnvironmentManager.svelte';
   import SecretManager from '../components/SecretManager.svelte';
+  import SuiteManager from '../components/SuiteManager.svelte';
+  import { environments } from '../state/environments.svelte';
   import { describeError } from '../ipc/errors';
   import TestEditor from './TestEditor.svelte';
   import TestList from '../components/TestList.svelte';
@@ -15,7 +18,7 @@
   import { history } from '../state/history.svelte';
   import { view } from '../state/view.svelte';
   import { MANIFEST, workspace } from '../state/workspace.svelte';
-  import { onDestroy } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
   import '../editor.css';
 
   function enterHistory() {
@@ -27,12 +30,19 @@
     const b = (e.target as Element).closest<HTMLButtonElement>('.test-list button');
     if (b && !b.disabled) view.showEditor();
   }
-  onDestroy(() => view.showEditor());
+  onMount(() => {
+    void environments.refresh();
+  });
+  onDestroy(() => {
+    environments.reset();
+    view.showEditor();
+  });
   let confirming = $state(false);
   let editingProfiles = $state(false);
+  let editingEnvironments = $state(false);
   let editingSecrets = $state(false);
   let recording = $state(false);
-  let sidebarTab = $state<'tests' | 'elements'>('tests');
+  let sidebarTab = $state<'tests' | 'elements' | 'suites'>('tests');
   const change = $derived(workspace.externalChanges[MANIFEST]);
   const info = $derived(workspace.info);
 
@@ -53,7 +63,17 @@
       <h1 tabindex="-1" data-focus-fallback>{info.name}</h1>
       <span class="muted">{info.root}</span>
     </div>
-    <button type="button" class="btn" style="margin-left:auto" onclick={enterHistory} disabled={workspace.busy}>History</button>
+    <label style="margin-left:auto">
+      <span class="sr-only">Active environment</span>
+      <select aria-label="Active environment" bind:value={environments.active} disabled={workspace.busy}>
+        <option value="">Default env</option>
+        {#each environments.items as env (env.name)}
+          <option value={env.name}>{env.name}</option>
+        {/each}
+      </select>
+    </label>
+    <button type="button" class="btn" onclick={() => (editingEnvironments = true)} disabled={workspace.busy}>Environments</button>
+    <button type="button" class="btn" onclick={enterHistory} disabled={workspace.busy}>History</button>
     <button type="button" class="btn" onclick={() => (recording = true)} disabled={workspace.busy}>Record</button>
     <button type="button" class="btn" onclick={() => (editingSecrets = true)} disabled={workspace.busy}>Secrets</button>
     <button type="button" class="btn" onclick={() => (editingProfiles = true)} disabled={workspace.busy}>Browser profiles</button>
@@ -82,11 +102,22 @@
           >
             Elements
           </button>
+          <button
+            type="button"
+            role="tab"
+            class="btn"
+            aria-selected={sidebarTab === 'suites'}
+            onclick={() => (sidebarTab = 'suites')}
+          >
+            Suites
+          </button>
         </div>
         {#if sidebarTab === 'tests'}
           <TestList />
-        {:else}
+        {:else if sidebarTab === 'elements'}
           <ElementRepository />
+        {:else}
+          <SuiteManager />
         {/if}
       </nav>
       <main class="wide">
@@ -120,6 +151,7 @@
     </div>
   </div>
   {#if editingProfiles}<ProfileEditor oncancel={() => (editingProfiles = false)} />{/if}
+  {#if editingEnvironments}<EnvironmentManager oncancel={() => (editingEnvironments = false)} />{/if}
   {#if editingSecrets}<SecretManager oncancel={() => (editingSecrets = false)} />{/if}
   {#if recording}<RecorderPanel oncancel={() => (recording = false)} />{/if}
   {#if confirming}

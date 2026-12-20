@@ -1,0 +1,4 @@
+label,role,route,expected_url
+Public Menu,guest,/menu,/menu
+Admin Login Page,admin,/admin/login,/admin/login
+Cashier Login Page,cashier,/cashier/login,/cashier/login

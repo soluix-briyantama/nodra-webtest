@@ -1,6 +1,9 @@
 //! The `BrowserDriver` port (CA-§3.1). One action per call, no polling, every call returns at
 //! `cx.deadline` or on `cx.cancel`.
 
+use std::collections::BTreeMap;
+use std::fmt;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -104,6 +107,31 @@ pub struct Diagnostics {
 pub struct LocatorTestResult {
     pub count: usize,
     pub samples: Vec<String>,
+}
+
+/// Completed browser file download metadata (E15-S03).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DownloadedFile {
+    pub path: PathBuf,
+    pub suggested_name: String,
+    pub byte_size: u64,
+}
+
+/// In-memory browser auth state (cookies + origin localStorage) for login-once suite setup (E15-S04).
+/// `Debug` redacts cookie and storage values so auth tokens never leak into logs.
+#[derive(Clone, Default, PartialEq)]
+pub struct StorageState {
+    pub cookies: serde_json::Value,
+    pub origins: BTreeMap<String, BTreeMap<String, String>>,
+}
+
+impl fmt::Debug for StorageState {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("StorageState")
+            .field("cookies", &"<redacted>")
+            .field("origins_count", &self.origins.len())
+            .finish()
+    }
 }
 
 #[async_trait]
@@ -253,5 +281,50 @@ pub trait BrowserDriver: Send + Sync {
     /// Waits for finite CSS/Web animations on `el` to settle before acting (E16-S05).
     async fn wait_settled(&self, _cx: &CallCtx, _el: &ElementRef) -> Result<(), DriverError> {
         Ok(())
+    }
+
+    /// Starts capturing screencast JPEG frames in memory (OP-5 = B1).
+    async fn start_screencast(&self, _cx: &CallCtx) -> Result<(), DriverError> {
+        Ok(())
+    }
+
+    /// Stops screencast capture and returns buffered JPEG frames (OP-5 = B1).
+    async fn stop_screencast(&self, _cx: &CallCtx) -> Result<Vec<Vec<u8>>, DriverError> {
+        Ok(Vec::new())
+    }
+
+    /// Configures the browser download directory (E15-S03).
+    async fn set_download_dir(&self, _cx: &CallCtx, _dir: &Path) -> Result<(), DriverError> {
+        Ok(())
+    }
+
+    /// Waits for a download to complete within `timeout` (E15-S03).
+    async fn wait_download(
+        &self,
+        _cx: &CallCtx,
+        _timeout: Duration,
+    ) -> Result<DownloadedFile, DriverError> {
+        Err(DriverError::Unsupported(
+            "wait_download not supported".into(),
+        ))
+    }
+
+    /// Exports cookies and `localStorage` in memory after a login-once setup test (E15-S04).
+    async fn export_storage_state(&self, _cx: &CallCtx) -> Result<StorageState, DriverError> {
+        Ok(StorageState::default())
+    }
+
+    /// Imports cookies and `localStorage` into a worker browser before running suite tests (E15-S04).
+    async fn import_storage_state(
+        &self,
+        _cx: &CallCtx,
+        _state: &StorageState,
+    ) -> Result<(), DriverError> {
+        Ok(())
+    }
+
+    /// Count of HTTP 429 rate-limit responses observed during this browser session (E15-S04).
+    fn rate_limit_hits(&self) -> u32 {
+        0
     }
 }

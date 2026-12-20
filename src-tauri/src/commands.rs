@@ -6,8 +6,8 @@ use tauri::ipc::Channel;
 use tauri::{AppHandle, Emitter, State};
 use tauri_plugin_dialog::DialogExt;
 use tl_core::{
-    validate_secret_name, BrowserKind, EditCommand, ErrorCode, RunControl, RunError, RunErrorCode,
-    RunEvent, RunObserver, RunSelection, RunStatus, Secret, DEFAULT_SECRET_ENV,
+    validate_secret_name, BrowserKind, EditCommand, ErrorCode, ResourceProbe, RunControl, RunError,
+    RunErrorCode, RunEvent, RunObserver, RunSelection, RunStatus, Secret, DEFAULT_SECRET_ENV,
 };
 use tl_driver::cdp::{CdpDriver, Emulation};
 use tl_driver::detect::{detect, DetectEnv};
@@ -18,11 +18,13 @@ use tl_store::{
 };
 
 use crate::dto::{
-    BrowserDetectionDto, EditResultDto, ElementEntryDto, ElementUsageDto, HistoryCursorDto,
-    HistoryFilterDto, HistoryPageDto, IpcError, LocatorTestResultDto, NamedProfileDto, ProfileDto,
-    ProfileListDto, ProfileSaveDto, RecentEntryDto, RecordControlDto, RecorderDraftDto,
-    RecorderEventDto, RunDetailDto, RunStartedDto, SecretEntryDto, SecretListDto, TestDocDto,
-    TestSummaryDto, ValidationIssueDto, WorkspaceChangedDto, WorkspaceInfoDto,
+    BrowserDetectionDto, EditResultDto, ElementEntryDto, ElementUsageDto, EnvironmentDto,
+    FfmpegStatusDto, HistoryCursorDto, HistoryFilterDto, HistoryPageDto, IpcError,
+    LocatorTestResultDto, NamedProfileDto, ProfileDto, ProfileListDto, ProfileSaveDto,
+    PruneReportDto, RecentEntryDto, RecordControlDto, RecorderDraftDto, RecorderEventDto,
+    ReportFormatDto, RunDetailDto, RunStartedDto, SecretEntryDto, SecretListDto, SuiteDto,
+    SuiteRunStartedDto, TestDocDto, TestSummaryDto, ValidationIssueDto, WorkspaceChangedDto,
+    WorkspaceInfoDto,
 };
 use crate::state::{request_stop, ActiveRecorder, AppState, RunClaim};
 
@@ -320,6 +322,9 @@ pub async fn run_start(
     state: State<'_, AppState>,
     path: String,
     selection: RunSelection,
+    environment: Option<String>,
+    data_path: Option<String>,
+    record_video: Option<bool>,
     on_event: Channel<RunEvent>,
 ) -> Result<RunStartedDto, IpcError> {
     let state = state.inner().clone();
@@ -329,7 +334,19 @@ pub async fn run_start(
         .ok_or_else(|| IpcError::new(ErrorCode::RunInProgress, "a run is already active"))?;
     let current = Arc::clone(&state.current);
     let test_path = path.clone();
-    let snap = blocking(move || with_current(&current, |ws| ws.run_snapshot(&path))).await?;
+    let env_opt = environment.filter(|s| !s.trim().is_empty());
+    let data_opt = data_path.filter(|s| !s.trim().is_empty());
+    let (snap, data_rows) = blocking(move || {
+        with_current(&current, |ws| {
+            let snap = ws.run_snapshot_with_env(&path, env_opt.as_deref())?;
+            let rows = match data_opt.as_deref() {
+                Some(dp) => ws.load_data_file(dp)?,
+                None => Vec::new(),
+            };
+            Ok((snap, rows))
+        })
+    })
+    .await?;
     let env = DetectEnv::from_process();
     let fs = state.deps.fs.clone();
     let detect_env = env.clone();
@@ -366,7 +383,7 @@ pub async fn run_start(
         kind: RunKind::Test,
         target: test_path.clone(),
         launched_from: LaunchedFrom::Gui,
-        environment: None,
+        environment: snap.environment.clone(),
         profile: snap.profile_name.clone(),
         app_version: env!("CARGO_PKG_VERSION").to_owned(),
         browser_name: found.name.clone(),
@@ -410,11 +427,19 @@ pub async fn run_start(
         test: snap.test,
         selection,
         workspace_id: snap.workspace_id,
+        cli_overrides: Default::default(),
         workspace_vars: snap.variables,
-        secret_env: DEFAULT_SECRET_ENV.into(),
+        env_vars: snap.env_vars,
+        secret_env: snap
+            .environment
+            .unwrap_or_else(|| DEFAULT_SECRET_ENV.into()),
         secret_names: snap.secret_names,
+        env_secret_names: snap.env_secret_names,
+        data_rows,
+        seed: None,
         locator_order: snap.locator_order,
         pause_on_failure: false,
+        record_video_on_failure: record_video.unwrap_or(false),
         default_timeout_ms: snap.default_timeout_ms,
         workspace_root: snap.workspace_root,
     };
@@ -1058,4 +1083,343 @@ pub async fn draft_commit(
 pub async fn draft_discard(state: State<'_, AppState>, draft_id: String) -> Result<(), IpcError> {
     let current = Arc::clone(&state.current);
     blocking(move || with_current(&current, |ws| ws.delete_draft(&draft_id))).await
+}
+
+#[tauri::command]
+pub async fn env_list(state: State<'_, AppState>) -> Result<Vec<EnvironmentDto>, IpcError> {
+    let current = Arc::clone(&state.current);
+    blocking(move || {
+        let envs = with_current(&current, |ws| ws.list_environments())?;
+        Ok(envs.into_iter().map(Into::into).collect())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn env_save(
+    state: State<'_, AppState>,
+    env: EnvironmentDto,
+) -> Result<EnvironmentDto, IpcError> {
+    let current = Arc::clone(&state.current);
+    blocking(move || {
+        let model: tl_core::EnvironmentFile = env.into();
+        with_current(&current, |ws| ws.save_environment(&model))?;
+        Ok(model.into())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn env_delete(state: State<'_, AppState>, name: String) -> Result<(), IpcError> {
+    let current = Arc::clone(&state.current);
+    blocking(move || with_current(&current, |ws| ws.delete_environment(&name))).await
+}
+
+#[tauri::command]
+pub async fn report_export(
+    state: State<'_, AppState>,
+    run_id: String,
+    format: ReportFormatDto,
+    dest_path: Option<String>,
+) -> Result<String, IpcError> {
+    let current = Arc::clone(&state.current);
+    let fs = state.deps.fs.clone();
+    blocking(move || {
+        with_current(&current, |ws| {
+            let detail = ws.get_run(&run_id)?;
+            let ext = match format {
+                ReportFormatDto::Html => "html",
+                ReportFormatDto::Junit => "xml",
+                ReportFormatDto::Json => "json",
+            };
+            let dest = match dest_path.filter(|s| !s.trim().is_empty()) {
+                Some(p) => std::path::PathBuf::from(p),
+                None => ws
+                    .canonical_root()
+                    .join(".testlite")
+                    .join("reports")
+                    .join(format!("{run_id}.{ext}")),
+            };
+            tl_store::export_report(&detail, format.into(), &dest, fs.as_ref())?;
+            Ok(dest.to_string_lossy().into_owned())
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn retention_prune(state: State<'_, AppState>) -> Result<PruneReportDto, IpcError> {
+    let current = Arc::clone(&state.current);
+    blocking(move || {
+        let rep = with_current(&current, |ws| ws.prune_configured_runs())?;
+        Ok(PruneReportDto {
+            runs_deleted: rep.runs_deleted,
+            files_deleted: rep.files_deleted,
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn ffmpeg_detect() -> Result<FfmpegStatusDto, IpcError> {
+    blocking(move || Ok(tl_driver::video::detect_ffmpeg().into())).await
+}
+
+#[tauri::command]
+pub async fn suite_list(state: State<'_, AppState>) -> Result<Vec<SuiteDto>, IpcError> {
+    let current = Arc::clone(&state.current);
+    blocking(move || {
+        let suites = with_current(&current, |ws| ws.list_suites())?;
+        Ok(suites.into_iter().map(Into::into).collect())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn suite_save(state: State<'_, AppState>, suite: SuiteDto) -> Result<SuiteDto, IpcError> {
+    let current = Arc::clone(&state.current);
+    blocking(move || {
+        let model: tl_core::SuiteFile = suite.into();
+        with_current(&current, |ws| ws.save_suite(&model))?;
+        Ok(model.into())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn suite_delete(state: State<'_, AppState>, name: String) -> Result<(), IpcError> {
+    let current = Arc::clone(&state.current);
+    blocking(move || with_current(&current, |ws| ws.delete_suite(&name))).await
+}
+
+struct CdpDriverFactory {
+    browser: tl_driver::detect::DetectedBrowser,
+    profile: tl_core::Profile,
+    env: DetectEnv,
+    test_id_attribute: String,
+}
+
+#[async_trait::async_trait]
+impl tl_engine::scheduler::DriverFactory for CdpDriverFactory {
+    async fn create(
+        &self,
+    ) -> Result<Arc<dyn tl_driver::port::BrowserDriver>, tl_core::DriverError> {
+        let process = BrowserProcess::launch(&self.browser, &self.profile, &self.env)
+            .await
+            .map_err(|e| tl_core::DriverError::Protocol(e.to_string()))?;
+        let driver = CdpDriver::connect_launched(
+            process,
+            self.test_id_attribute.clone(),
+            Emulation::from_profile(&self.profile),
+        )
+        .await
+        .map_err(|e| tl_core::DriverError::Protocol(e.to_string()))?;
+        Ok(Arc::new(driver))
+    }
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn suite_run_start(
+    state: State<'_, AppState>,
+    name: String,
+    environment: Option<String>,
+    profile: Option<String>,
+    workers: Option<u32>,
+    record_video: Option<bool>,
+    on_event: Channel<RunEvent>,
+) -> Result<SuiteRunStartedDto, IpcError> {
+    let state = state.inner().clone();
+    let run_id = tl_store::new_run_id()?;
+    let claim = RunClaim::try_claim(&state.run, &run_id)
+        .ok_or_else(|| IpcError::new(ErrorCode::RunInProgress, "a run is already active"))?;
+    let current = Arc::clone(&state.current);
+    let suite_name = name.clone();
+    let env_override = environment.filter(|s| !s.trim().is_empty());
+    let profile_override = profile.filter(|s| !s.trim().is_empty());
+
+    let (
+        suite,
+        test_paths,
+        ws_id,
+        ws_vars,
+        ws_secrets,
+        env_name,
+        env_vars,
+        env_secrets,
+        rate_limit,
+        chosen_profile,
+        default_timeout_ms,
+        test_id_attribute,
+        locator_order,
+        test_source,
+        element_source,
+        workspace_root,
+    ) = blocking(move || {
+        with_current(&current, |ws| {
+            let suite = ws.read_suite(&name)?;
+            let test_paths = ws.resolve_suite_tests(&suite)?;
+            if test_paths.is_empty() {
+                return Err(tl_store::StoreError::InvalidArgument(format!(
+                    "suite '{}' matched zero tests",
+                    suite.name
+                )));
+            }
+            let eff_env = env_override.or_else(|| suite.environment.clone());
+            let (env_vars, env_secrets, rate_limit) = if let Some(en) = &eff_env {
+                let ef = ws.read_environment(en)?;
+                let mut v = ef.variables;
+                if let Some(bu) = ef.base_url {
+                    v.entry("base_url".to_owned()).or_insert(bu);
+                }
+                (v, ef.secrets, ef.login_rate_limit)
+            } else {
+                (Default::default(), Default::default(), None)
+            };
+            let (profiles, default_prof) = ws.list_profiles();
+            let prof_name = profile_override
+                .or_else(|| suite.profile.clone())
+                .or(default_prof);
+            let chosen_profile = prof_name
+                .as_deref()
+                .and_then(|n| {
+                    profiles
+                        .iter()
+                        .find(|(k, _)| k == n)
+                        .map(|(_, p)| p.clone())
+                })
+                .unwrap_or_default();
+            let manifest = ws.manifest();
+            let settings = manifest.and_then(|w| w.settings.as_ref());
+            let default_timeout_ms = settings.and_then(|s| s.timeout_ms).unwrap_or(10_000);
+            let test_id_attribute = settings
+                .and_then(|s| s.test_id_attribute.clone())
+                .unwrap_or_else(|| "data-testid".to_owned());
+            let locator_order =
+                tl_core::resolve_locator_order(settings.and_then(|s| s.locator_order.as_deref()));
+            let ws_id = manifest.map(|w| w.id.clone());
+            let ws_vars = manifest.map(|w| w.variables.clone()).unwrap_or_default();
+            let ws_secrets = manifest.map(|w| w.secrets.clone()).unwrap_or_default();
+            let test_source = tl_store::FsTestSource {
+                fs: ws.deps().fs.clone(),
+                root: ws.workspace_root().clone(),
+            };
+            let element_source =
+                tl_store::FsElementSource::load(&*ws.deps().fs, ws.workspace_root())?;
+            let workspace_root = ws.canonical_root().to_path_buf();
+            Ok((
+                suite,
+                test_paths,
+                ws_id,
+                ws_vars,
+                ws_secrets,
+                eff_env,
+                env_vars,
+                env_secrets,
+                rate_limit,
+                chosen_profile,
+                default_timeout_ms,
+                test_id_attribute,
+                locator_order,
+                test_source,
+                element_source,
+                workspace_root,
+            ))
+        })
+    })
+    .await?;
+
+    let env = DetectEnv::from_process();
+    let fs = state.deps.fs.clone();
+    let detect_env = env.clone();
+    let det = blocking(move || Ok(detect(fs.as_ref(), &detect_env))).await?;
+    let wanted = chosen_profile
+        .browser
+        .as_deref()
+        .and_then(BrowserKind::from_name);
+    let Some(found) = det.choose(wanted).cloned() else {
+        return Err(IpcError::new(
+            ErrorCode::BrowserUnavailable,
+            "no Chrome or Edge was found",
+        ));
+    };
+
+    let probe = Arc::new(tl_engine::resource::SysResourceProbe);
+    let req_workers = workers.or_else(|| suite.workers.as_ref().and_then(|w| w.requested_count()));
+    let cap =
+        tl_engine::resource::compute_worker_cap(req_workers, probe.probe(), rate_limit.as_ref());
+    let mut warnings = Vec::new();
+    if let Some(r) = &cap.capped_reason {
+        warnings.push(r.clone());
+    }
+
+    let factory = Arc::new(CdpDriverFactory {
+        browser: found,
+        profile: chosen_profile,
+        env,
+        test_id_attribute,
+    });
+    let suite_ports = tl_engine::scheduler::SuitePorts {
+        clock: state.deps.clock.clone(),
+        tests: Arc::new(test_source),
+        elements: Arc::new(element_source),
+        fs: state.deps.fs.clone(),
+        secrets: state.secrets.clone(),
+        resource_probe: probe,
+    };
+    let placeholder_test = tl_core::Test::new(tl_store::new_test_id()?, suite_name.clone());
+    let base_request = RunRequest {
+        run_id: run_id.clone(),
+        test_path: String::new(),
+        test: placeholder_test,
+        selection: RunSelection::All,
+        workspace_id: ws_id,
+        cli_overrides: Default::default(),
+        workspace_vars: ws_vars,
+        env_vars,
+        secret_env: env_name.unwrap_or_else(|| DEFAULT_SECRET_ENV.into()),
+        secret_names: ws_secrets,
+        env_secret_names: env_secrets,
+        data_rows: Vec::new(),
+        seed: None,
+        locator_order,
+        pause_on_failure: false,
+        record_video_on_failure: record_video.unwrap_or(false),
+        default_timeout_ms,
+        workspace_root,
+    };
+    let suite_req = tl_engine::scheduler::SuiteRequest {
+        run_id: run_id.clone(),
+        suite_name,
+        test_paths,
+        setup: suite.setup,
+        teardown: suite.teardown,
+        requested_workers: req_workers,
+        fail_fast: suite.fail_fast.unwrap_or(false),
+        retries: suite.retries.unwrap_or(0),
+        login_rate_limit: rate_limit,
+        base_request,
+    };
+
+    let observer: Arc<dyn RunObserver> = Arc::new(ChannelObserver(on_event.clone()));
+    let cancel = tokio_util::sync::CancellationToken::new();
+    tauri::async_runtime::spawn(async move {
+        let _claim = claim;
+        let summary =
+            tl_engine::scheduler::run_suite(factory, suite_ports, suite_req, observer, cancel)
+                .await;
+        let _ = on_event.send(RunEvent::Finished {
+            status: summary.status,
+            error: None,
+            attempts: 1,
+            duration_ms: 0,
+        });
+    });
+
+    Ok(SuiteRunStartedDto {
+        run_id,
+        effective_workers: cap.effective,
+        workers_capped_reason: cap.capped_reason,
+        warnings,
+    })
 }

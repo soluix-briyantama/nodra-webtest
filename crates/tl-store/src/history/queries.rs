@@ -39,20 +39,38 @@ fn is_utc_millis(s: &str) -> bool {
         })
 }
 
-/// `^[0-9A-Z]{26}-[0-9]+\.png$`
-fn is_artifact_name(s: &str) -> bool {
-    let Some(stem) = s.strip_suffix(".png") else {
+/// Accepts `<26-char-ulid>-<seq>.png`, `<26-char-ulid>-video.mp4`, and `<26-char-ulid>-dl-<seq>.<ext>`.
+/// Rejects path traversal (`/`, `\`, `..`).
+pub(super) fn is_artifact_name(s: &str) -> bool {
+    if s.contains('/') || s.contains('\\') || s.contains("..") {
+        return false;
+    }
+    let Some((id, rest)) = s.split_once('-') else {
         return false;
     };
-    let Some((id, seq)) = stem.split_once('-') else {
-        return false;
-    };
-    id.len() == 26
+    let valid_id = id.len() == 26
         && id
             .bytes()
-            .all(|b| b.is_ascii_digit() || b.is_ascii_uppercase())
-        && !seq.is_empty()
-        && seq.bytes().all(|b| b.is_ascii_digit())
+            .all(|b| b.is_ascii_digit() || b.is_ascii_uppercase());
+    if !valid_id {
+        return false;
+    }
+    if rest == "video.mp4" {
+        return true;
+    }
+    if let Some(seq) = rest.strip_suffix(".png") {
+        return !seq.is_empty() && seq.bytes().all(|b| b.is_ascii_digit());
+    }
+    if let Some(dl_rest) = rest.strip_prefix("dl-") {
+        if let Some((seq, ext)) = dl_rest.split_once('.') {
+            return !seq.is_empty()
+                && seq.bytes().all(|b| b.is_ascii_digit())
+                && !ext.is_empty()
+                && ext.len() <= 16
+                && ext.bytes().all(|b| b.is_ascii_alphanumeric());
+        }
+    }
+    false
 }
 
 fn present(v: &Option<String>) -> Option<&str> {
@@ -184,8 +202,8 @@ impl OpenWorkspace {
             .ok_or_else(|| invalid(format!("run not found: {run_id}")))?;
         let mut stmt = conn
             .prepare(
-                "SELECT id, test_path, test_id, test_name, attempt, status, error, started_at, \
-                 finished_at, duration_ms FROM run_tests WHERE run_id = ? ORDER BY started_at, attempt",
+                "SELECT id, test_path, test_id, test_name, data_row, data_label, attempt, status, error, started_at, \
+                 finished_at, duration_ms FROM run_tests WHERE run_id = ? ORDER BY started_at, data_row, attempt",
             )
             .map_err(db)?;
         let rows = stmt
@@ -195,12 +213,14 @@ impl OpenWorkspace {
                     test_path: r.get(1)?,
                     test_id: r.get(2)?,
                     test_name: r.get(3)?,
-                    attempt: r.get(4)?,
-                    status: r.get(5)?,
-                    error: r.get(6)?,
-                    started_at: r.get(7)?,
-                    finished_at: r.get(8)?,
-                    duration_ms: r.get(9)?,
+                    data_row: r.get(4)?,
+                    data_label: r.get(5)?,
+                    attempt: r.get(6)?,
+                    status: r.get(7)?,
+                    error: r.get(8)?,
+                    started_at: r.get(9)?,
+                    finished_at: r.get(10)?,
+                    duration_ms: r.get(11)?,
                 })
             })
             .map_err(db)?
@@ -211,7 +231,21 @@ impl OpenWorkspace {
             let steps = self.load_steps(&conn, &row)?;
             tests.push(RunTestDetail { row, steps });
         }
-        Ok(RunDetail { run, tests })
+        let video_rel_path: Option<String> = conn
+            .query_row(
+                "SELECT a.rel_path FROM artifacts a \
+                 JOIN run_tests t ON t.id = a.run_test_id \
+                 WHERE t.run_id = ? AND a.kind = 'video' LIMIT 1",
+                [run_id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(db)?;
+        Ok(RunDetail {
+            run,
+            tests,
+            video_rel_path,
+        })
     }
 
     fn load_steps(&self, conn: &Connection, t: &RunTestRow) -> Result<Vec<StepResult>, StoreError> {

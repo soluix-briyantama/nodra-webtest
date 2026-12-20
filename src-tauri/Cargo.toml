@@ -20,5 +20,7 @@ tl-store = { path = "../crates/tl-store" }
 tauri-plugin-dialog = "2"
 tauri-plugin-updater = "2"
 serde = { version = "1", features = ["derive"] }
+async-trait = "0.1"
 serde_json = "1"
+tokio-util = "0.7"
 ts-rs = "12"

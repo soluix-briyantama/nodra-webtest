@@ -8,6 +8,7 @@ vi.mock('../ipc', () => ({
   listHistory: vi.fn(),
   getRun: vi.fn(),
   deleteRun: vi.fn(),
+  exportReport: vi.fn(),
 }));
 import { history } from '../state/history.svelte';
 import { view } from '../state/view.svelte';
@@ -23,6 +24,7 @@ const rt = (id: string, attempt: number, status: string, steps: StepResult[]): R
 const detail = (status: string, tests: RunTestDto[]): RunDetailDto => ({
   run: { id: 'r', kind: 'test', target: 'tests/a.yml', title: 'Login', status, error: null, environment: null, profile: null, browserName: 'Chrome', browserVersion: '120', appVersion: '0.1.0', startedAt: '', finishedAt: null, durationMs: status === 'running' ? null : 2500 },
   tests,
+  videoRelPath: null,
 });
 let app: ReturnType<typeof mount>;
 const show = (d: RunDetailDto | null) => {

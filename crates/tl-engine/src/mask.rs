@@ -164,7 +164,8 @@ impl Masker {
             | RunEvent::AttemptStarted { .. }
             | RunEvent::StepStarted { .. }
             | RunEvent::Paused { .. }
-            | RunEvent::Resumed => {}
+            | RunEvent::Resumed
+            | RunEvent::ArtifactRecorded { .. } => {}
         }
     }
 }

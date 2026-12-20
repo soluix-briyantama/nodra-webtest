@@ -216,11 +216,21 @@ fn retries_make_one_run_test_per_attempt() {
         t.path(),
         vec![
             started(RUN),
-            RunEvent::AttemptStarted { attempt: 1, of: 2 },
+            RunEvent::AttemptStarted {
+                attempt: 1,
+                of: 2,
+                data_row: None,
+                data_label: None,
+            },
             RunEvent::StepFinished {
                 result: step(1, StepStatus::Failed),
             },
-            RunEvent::AttemptStarted { attempt: 2, of: 2 },
+            RunEvent::AttemptStarted {
+                attempt: 2,
+                of: 2,
+                data_row: None,
+                data_label: None,
+            },
             RunEvent::StepFinished { result: s2 },
             finished(RunStatus::Passed, None),
         ],

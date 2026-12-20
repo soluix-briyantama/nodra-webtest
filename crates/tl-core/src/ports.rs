@@ -75,3 +75,14 @@ pub trait SecretStore: Send + Sync {
         Ok(self.get(workspace_id, env, name)?.is_some())
     }
 }
+
+/// Snapshot of host CPU and RAM used to cap parallel browser workers (E09).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HostResources {
+    pub cpu_cores: u32,
+    pub available_ram_mb: u64,
+}
+
+pub trait ResourceProbe: Send + Sync {
+    fn probe(&self) -> HostResources;
+}

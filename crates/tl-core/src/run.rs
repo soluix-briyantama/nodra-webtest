@@ -152,6 +152,10 @@ pub enum RunEvent {
     AttemptStarted {
         attempt: u32,
         of: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        data_row: Option<u32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        data_label: Option<String>,
     },
     StepStarted {
         seq: u32,
@@ -175,6 +179,12 @@ pub enum RunEvent {
         url: Option<String>,
         console_errors: Vec<ConsoleEntry>,
         network_failures: Vec<NetworkFailure>,
+    },
+    ArtifactRecorded {
+        artifact_kind: String,
+        rel_path: String,
+        mime: String,
+        byte_size: u64,
     },
     Finished {
         status: RunStatus,

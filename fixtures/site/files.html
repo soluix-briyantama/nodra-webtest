@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Testlite Files Fixture (E15-S03)</title>
+</head>
+<body>
+  <h1>File Upload &amp; Download Fixture</h1>
+  <label for="file-upload">Upload document</label>
+  <input id="file-upload" type="file" />
+  <div id="upload-status">No file selected</div>
+
+  <button id="download-btn" type="button">Download CSV Report</button>
+  <script>
+    const input = document.getElementById('file-upload');
+    const status = document.getElementById('upload-status');
+    input.addEventListener('change', () => {
+      const f = input.files && input.files[0];
+      status.textContent = f ? `Uploaded: ${f.name} (${f.size} bytes)` : 'No file selected';
+    });
+
+    document.getElementById('download-btn').addEventListener('click', () => {
+      const blob = new Blob(['id,status\n1,ok\n2,ok\n'], { type: 'text/csv' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'report.csv';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    });
+  </script>
+</body>
+</html>

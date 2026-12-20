@@ -5,11 +5,21 @@
   import StepTable from '../components/StepTable.svelte';
   import { describeError } from '../ipc/errors';
   import RunPanel from '../components/RunPanel.svelte';
+  import { onMount } from 'svelte';
+  import * as ipc from '../ipc';
+  import type { FfmpegStatusDto } from '../ipc';
+  import { environments } from '../state/environments.svelte';
   import { run as runState } from '../state/run.svelte';
   import { tests } from '../state/tests.svelte';
   import '../icons.css';
 
   let confirming = $state(false);
+  let dataPath = $state('');
+  let recordVideo = $state(false);
+  let ffmpeg = $state<FfmpegStatusDto | null>(null);
+  onMount(() => {
+    void ipc.detectFfmpeg().then((s) => (ffmpeg = s)).catch(() => {});
+  });
   const path = $derived(tests.activePath);
   const doc = $derived(path ? tests.docs[path] : undefined);
   const file = $derived(path ? tests.fileOf(path) : '');
@@ -28,7 +38,14 @@
   const phaseLabel = $derived({ idle: 'Idle', running: 'Running', paused: 'Paused', finished: 'Finished' }[runState.phase]);
   const canRun = $derived(!!doc && !ro && !active);
   const ids = () => (doc ? doc.steps.map((s) => s.id) : []);
-  const go = (selection: Parameters<typeof runState.start>[1]) => path && canRun && void runState.start(path, selection, ids());
+  const go = (selection: Parameters<typeof runState.start>[1]) =>
+    path &&
+    canRun &&
+    void runState.start(path, selection, ids(), {
+      environment: environments.active || null,
+      dataPath: dataPath.trim() || null,
+      recordVideo,
+    });
   const runAll = () => go({ kind: 'all' });
   const runFrom = () => sel && go({ kind: 'from', stepId: sel.id });
   const runOne = () => sel && go({ kind: 'steps', stepIds: [sel.id] });
@@ -133,6 +150,22 @@
       <button type="button" class="btn" disabled={runState.phase !== 'paused'} aria-keyshortcuts="F5" onclick={() => ctl('resume')}>Resume</button>
       <button type="button" class="btn" disabled={runState.phase !== 'paused'} aria-keyshortcuts="F10" onclick={() => ctl('stepOver')}>Step over</button>
       <button type="button" class="btn" bind:this={stopBtn} disabled={!active} aria-keyshortcuts="Shift+F5" onclick={() => ctl('stop')}>Stop</button>
+      <input
+        type="text"
+        aria-label="Data file path"
+        placeholder="data/rows.csv"
+        bind:value={dataPath}
+        disabled={active}
+      />
+      <label title="Video pixels cannot be auto-masked">
+        <input
+          type="checkbox"
+          bind:checked={recordVideo}
+          disabled={active || (ffmpeg !== null && !ffmpeg.available)}
+        />
+        Video on failure ({ffmpeg ? (ffmpeg.available ? 'ffmpeg ready' : 'install ffmpeg') : 'checking'})
+      </label>
+      {#if recordVideo}<span class="muted">Note: video pixels cannot be auto-masked</span>{/if}
     </div>
     <div class="toolbar" role="toolbar" aria-label="Step actions">
       <button type="button" class="btn" disabled={locked} onclick={() => run({ kind: 'addStep', after: sel?.id ?? null, action: 'click' })}>Add step</button>

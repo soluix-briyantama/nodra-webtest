@@ -52,6 +52,13 @@ import type { RecorderDraftDto } from './generated/RecorderDraftDto';
 import type { RecorderEventDto } from './generated/RecorderEventDto';
 import type { SecretEntryDto } from './generated/SecretEntryDto';
 import type { SecretListDto } from './generated/SecretListDto';
+import type { EnvironmentDto } from './generated/EnvironmentDto';
+import type { FfmpegStatusDto } from './generated/FfmpegStatusDto';
+import type { LoginRateLimitDto } from './generated/LoginRateLimitDto';
+import type { PruneReportDto } from './generated/PruneReportDto';
+import type { ReportFormatDto } from './generated/ReportFormatDto';
+import type { SuiteDto } from './generated/SuiteDto';
+import type { SuiteRunStartedDto } from './generated/SuiteRunStartedDto';
 import type { UpdateInfoDto } from './generated/UpdateInfoDto';
 
 export type {
@@ -69,6 +76,13 @@ export type {
   AppSettingsDto,
   ElementEntryDto,
   ElementUsageDto,
+  EnvironmentDto,
+  FfmpegStatusDto,
+  LoginRateLimitDto,
+  PruneReportDto,
+  ReportFormatDto,
+  SuiteDto,
+  SuiteRunStartedDto,
   LocatorTestResultDto,
   RecordControlDto,
   RecorderDraftDto,
@@ -142,10 +156,22 @@ export const keepTestEdits = (path: string) => call<void>('test_keep_edits', { p
 export const onWorkspaceChanged = (cb: (c: WorkspaceChangedDto) => void): Promise<() => void> =>
   listen<WorkspaceChangedDto>('workspace-changed', (e) => cb(e.payload));
 
-export const runStart = (path: string, selection: RunSelection, onEvent: (e: RunEvent) => void) => {
+export const runStart = (
+  path: string,
+  selection: RunSelection,
+  onEvent: (e: RunEvent) => void,
+  opts?: { environment?: string | null; dataPath?: string | null; recordVideo?: boolean },
+) => {
   const channel = new Channel<RunEvent>();
   channel.onmessage = onEvent;
-  return call<RunStartedDto>('run_start', { path, selection, onEvent: channel });
+  return call<RunStartedDto>('run_start', {
+    path,
+    selection,
+    environment: opts?.environment ?? null,
+    dataPath: opts?.dataPath ?? null,
+    recordVideo: opts?.recordVideo ?? false,
+    onEvent: channel,
+  });
 };
 export const runControl = (runId: string, control: RunControl) => call<void>('run_control', { runId, control });
 
@@ -196,3 +222,30 @@ export const appSettingsSetUpdateCheck = (enabled: boolean) =>
   call<void>('app_settings_set_update_check', { enabled });
 export const updateCheck = (manual: boolean) => call<UpdateInfoDto | null>('update_check', { manual });
 export const updateInstall = () => call<void>('update_install');
+
+export const listEnvironments = () => call<EnvironmentDto[]>('env_list');
+export const saveEnvironment = (env: EnvironmentDto) => call<EnvironmentDto>('env_save', { env });
+export const deleteEnvironment = (name: string) => call<void>('env_delete', { name });
+export const exportReport = (runId: string, format: ReportFormatDto, destPath?: string | null) =>
+  call<string>('report_export', { runId, format, destPath: destPath ?? null });
+export const pruneRetention = () => call<PruneReportDto>('retention_prune');
+export const detectFfmpeg = () => call<FfmpegStatusDto>('ffmpeg_detect');
+export const listSuites = () => call<SuiteDto[]>('suite_list');
+export const saveSuite = (suite: SuiteDto) => call<SuiteDto>('suite_save', { suite });
+export const deleteSuite = (name: string) => call<void>('suite_delete', { name });
+export const suiteRunStart = (
+  name: string,
+  onEvent: (e: RunEvent) => void,
+  opts?: { environment?: string | null; profile?: string | null; workers?: number | null; recordVideo?: boolean },
+) => {
+  const channel = new Channel<RunEvent>();
+  channel.onmessage = onEvent;
+  return call<SuiteRunStartedDto>('suite_run_start', {
+    name,
+    environment: opts?.environment ?? null,
+    profile: opts?.profile ?? null,
+    workers: opts?.workers ?? null,
+    recordVideo: opts?.recordVideo ?? false,
+    onEvent: channel,
+  });
+};

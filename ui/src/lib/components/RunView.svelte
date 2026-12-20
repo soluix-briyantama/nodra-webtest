@@ -32,6 +32,8 @@
   import RunPanel from './RunPanel.svelte';
   import StepBadge from './StepBadge.svelte';
   import { onMount } from 'svelte';
+  import * as ipc from '../ipc';
+  import type { ReportFormatDto } from '../ipc';
   import { describeError } from '../ipc/errors';
   import { history } from '../state/history.svelte';
   import { view } from '../state/view.svelte';
@@ -39,6 +41,18 @@
 
   const detail = $derived(history.detail);
   let selected = $state.raw<{ test: string; stepId: string } | null>(null);
+  let exportMsg = $state<string | null>(null);
+  async function exportAs(format: ReportFormatDto) {
+    if (!run) return;
+    exportMsg = null;
+    try {
+      const saved = await ipc.exportReport(run.id, format);
+      exportMsg = `Exported ${format.toUpperCase()} to ${saved}`;
+    } catch (e) {
+      history.error = ipc.normalize(e);
+      history.errorOp = 'Export report';
+    }
+  }
 
   const run = $derived(detail?.run ?? null);
   const kind = $derived(run ? runKind(run.status) : 'running');
@@ -71,7 +85,13 @@
 <section aria-label="Run">
   <div class="row">
     <button type="button" class="btn" bind:this={backBtn} onclick={back}>Back to history</button>
+    {#if run}
+      <button type="button" class="btn" style="margin-left:auto" onclick={() => void exportAs('html')}>Export HTML</button>
+      <button type="button" class="btn" onclick={() => void exportAs('junit')}>Export JUnit</button>
+      <button type="button" class="btn" onclick={() => void exportAs('json')}>Export JSON</button>
+    {/if}
   </div>
+  {#if exportMsg}<p role="status">{exportMsg}</p>{/if}
   {#if history.error}<p class="error" role="alert">{describeError(history.error, history.errorOp)}</p>{/if}
   {#if history.detailLoading}
     <p class="muted" role="status">Loading run…</p>
@@ -79,6 +99,9 @@
     <h2>Run: {run.title ?? run.target}</h2>
     <p>{summaryText}</p>
     {#if run.status === 'running'}<p role="status">This run is still running.</p>{/if}
+    {#if detail?.videoRelPath}
+      <p>Failure video: <code>{detail.videoRelPath}</code></p>
+    {/if}
     {#each tests as t, ti (t.id)}
       {#if tests.length > 1}<h3>Attempt {ti + 1} of {tests.length}</h3>{/if}
       <div class="table-wrap">

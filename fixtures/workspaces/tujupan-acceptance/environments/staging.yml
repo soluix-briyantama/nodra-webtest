@@ -1,0 +1,12 @@
+schemaVersion: 1
+name: staging
+baseUrl: https://tujupan.vercel.app
+variables:
+  admin_email: admin@tujupan.com
+  cashier_email: kasir@tujupan.com
+secrets:
+  - tujupan_admin_password
+  - tujupan_cashier_password
+loginRateLimit:
+  maxLogins: 10
+  windowSeconds: 60

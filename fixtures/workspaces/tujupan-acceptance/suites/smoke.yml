@@ -1,0 +1,7 @@
+schemaVersion: 1
+name: smoke
+tagExpression: smoke
+environment: staging
+workers: 2
+retries: 1
+failFast: false

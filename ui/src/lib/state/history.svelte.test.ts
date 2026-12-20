@@ -59,7 +59,7 @@ test('slow earlier load never overwrites a later one', async () => {
 });
 
 test('open stores detail; failure sets error', async () => {
-  const d = { run: run('r1'), tests: [] } as RunDetailDto;
+  const d: RunDetailDto = { run: run('r1'), tests: [], videoRelPath: null };
   vi.mocked(ipc.getRun).mockResolvedValueOnce(d);
   await history.open('r1');
   expect(history.detail).toEqual(d);
@@ -72,7 +72,7 @@ test('open stores detail; failure sets error', async () => {
 test('remove drops row and matching detail', async () => {
   vi.mocked(ipc.listHistory).mockResolvedValue(page(['a', 'b'], null));
   await history.load();
-  history.detail = { run: run('a'), tests: [] } as RunDetailDto;
+  history.detail = { run: run('a'), tests: [], videoRelPath: null };
   vi.mocked(ipc.deleteRun).mockResolvedValueOnce();
   expect(await history.remove('a')).toBe(true);
   expect(ids()).toEqual(['b']);
@@ -97,7 +97,7 @@ test('failed load sets error', async () => {
 });
 
 test('failed open clears the previous detail', async () => {
-  history.detail = { run: {} as never, tests: [] };
+  history.detail = { run: {} as never, tests: [], videoRelPath: null };
   vi.mocked(ipc.getRun).mockRejectedValue(new Error('x'));
   await history.open('r9');
   expect(history.detail).toBeNull();

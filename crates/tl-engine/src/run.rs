@@ -11,7 +11,8 @@ use tl_core::run::{
 use tl_core::testcase::{ActionKind, Step, Test};
 use tl_core::vars::placeholders;
 use tl_core::{
-    format_utc_millis, resolve_json, resolve_text, RunObserver, TestLoadError, VarError, VarScope,
+    format_utc_millis, resolve_json_with_dynamic, resolve_text_with_dynamic, DynamicCtx,
+    RunObserver, TestLoadError, VarError, VarScope, DEFAULT_SECRET_ENV,
 };
 use tl_driver::port::CallCtx;
 use tokio::time::{Duration, Instant};
@@ -74,7 +75,10 @@ struct Engine {
     ctl: Controller,
     cancel: CancellationToken,
     state: RunState,
-    resolved_secrets: BTreeMap<String, String>,
+    resolved_env_secrets: BTreeMap<String, String>,
+    resolved_workspace_secrets: BTreeMap<String, String>,
+    current_data_row: BTreeMap<String, String>,
+    dyn_ctx: DynamicCtx,
     seq: u32,
     attempt: u32,
     console_mark: u64,
@@ -144,25 +148,30 @@ fn step_placeholders(step: &Step) -> Vec<String> {
 }
 
 /// Placeholders in `value`, `target.element`, locator string leaves and `options.args`.
-fn resolve_step(step: &Step, scope: &VarScope) -> Result<Step, StepError> {
+fn resolve_step(
+    step: &Step,
+    scope: &VarScope<'_>,
+    dyn_ctx: &mut DynamicCtx,
+) -> Result<Step, StepError> {
     let mut s = step.clone();
     if let Some(v) = &step.value {
-        s.value = Some(resolve_text(v, scope).map_err(unresolved)?);
+        s.value = Some(resolve_text_with_dynamic(v, scope, dyn_ctx).map_err(unresolved)?);
     }
     if let Some(t) = s.target.as_mut() {
         if let Some(e) = &t.element {
-            t.element = Some(resolve_text(e, scope).map_err(unresolved)?);
+            t.element = Some(resolve_text_with_dynamic(e, scope, dyn_ctx).map_err(unresolved)?);
         }
         for l in t.locators.iter_mut().flatten() {
             if let Value::Object(m) =
-                resolve_json(&Value::Object(l.extra.clone()), scope).map_err(unresolved)?
+                resolve_json_with_dynamic(&Value::Object(l.extra.clone()), scope, dyn_ctx)
+                    .map_err(unresolved)?
             {
                 l.extra = m;
             }
         }
     }
     if let Some(args) = s.options.as_mut().and_then(|o| o.get_mut("args")) {
-        *args = resolve_json(args, scope).map_err(unresolved)?;
+        *args = resolve_json_with_dynamic(args, scope, dyn_ctx).map_err(unresolved)?;
     }
     Ok(s)
 }
@@ -183,6 +192,8 @@ impl Engine {
             workspace_root: req.workspace_root.clone(),
             element: None,
         };
+        let now_ms = ports.clock.now_utc_millis();
+        let seed = req.seed.unwrap_or(now_ms as u64);
         Self {
             cancel: ctl.cancel_token(),
             ports,
@@ -191,7 +202,10 @@ impl Engine {
             observer,
             ctl,
             state,
-            resolved_secrets: BTreeMap::new(),
+            resolved_env_secrets: BTreeMap::new(),
+            resolved_workspace_secrets: BTreeMap::new(),
+            current_data_row: BTreeMap::new(),
+            dyn_ctx: DynamicCtx::new(now_ms, seed),
             seq: 0,
             attempt: 0,
             console_mark: 0,
@@ -244,6 +258,16 @@ impl Engine {
                 .map_or(0, |v| u32::try_from(v.len()).unwrap_or(u32::MAX)),
         });
         let launched = selected.is_ok();
+        let video_active = launched
+            && self.req.record_video_on_failure
+            && tl_driver::video::detect_ffmpeg().available;
+        if video_active {
+            let cx = CallCtx {
+                deadline: Duration::from_secs(3),
+                cancel: CancellationToken::new(),
+            };
+            let _ = self.ports.driver.start_screencast(&cx).await;
+        }
         let (status, mut error) = match selected {
             Err(id) => (
                 RunStatus::Errored,
@@ -252,8 +276,41 @@ impl Engine {
                     format!("step {id} is not in the test"),
                 )),
             ),
-            Ok(indices) => self.attempts(&indices).await,
+            Ok(indices) => self.run_all_rows(&indices).await,
         };
+        let mut video_rel_path: Option<String> = None;
+        if video_active {
+            let cx = CallCtx {
+                deadline: Duration::from_secs(3),
+                cancel: CancellationToken::new(),
+            };
+            if let Ok(frames) = self.ports.driver.stop_screencast(&cx).await {
+                if status != RunStatus::Passed && !frames.is_empty() {
+                    let rel = format!(".testlite/artifacts/{}-video.mp4", self.req.run_id);
+                    let dest = self.req.workspace_root.join(&rel);
+                    if let Some(parent) = dest.parent() {
+                        let _ = self.ports.fs.create_dir_all(parent);
+                    }
+                    let encode_res = tokio::task::spawn_blocking(move || {
+                        tl_driver::video::encode_frames_to_mp4(&frames, 5, &dest).and_then(|_| {
+                            std::fs::metadata(&dest)
+                                .map(|m| m.len())
+                                .map_err(|e| e.to_string())
+                        })
+                    })
+                    .await;
+                    if let Ok(Ok(byte_size)) = encode_res {
+                        self.emit(RunEvent::ArtifactRecorded {
+                            artifact_kind: "video".to_owned(),
+                            rel_path: rel.clone(),
+                            mime: "video/mp4".to_owned(),
+                            byte_size,
+                        });
+                        video_rel_path = Some(rel);
+                    }
+                }
+            }
+        }
         if let Some(err) = error.as_mut() {
             self.masker.mask_error(err);
         }
@@ -266,8 +323,13 @@ impl Engine {
             attempts: self.attempt,
             duration_ms: millis_u32(t0.elapsed()),
         });
-        self.resolved_secrets.clear();
-        RunSummary { status, error }
+        self.resolved_env_secrets.clear();
+        self.resolved_workspace_secrets.clear();
+        RunSummary {
+            status,
+            error,
+            video_rel_path,
+        }
     }
 
     async fn close_driver(&self) {
@@ -280,21 +342,66 @@ impl Engine {
         let _ = tokio::time::timeout(CLOSE_TIMEOUT, self.ports.driver.close(&c)).await;
     }
 
-    async fn attempts(&mut self, indices: &[usize]) -> (RunStatus, Option<RunError>) {
+    async fn run_all_rows(&mut self, indices: &[usize]) -> (RunStatus, Option<RunError>) {
+        if self.req.data_rows.is_empty() {
+            self.current_data_row.clear();
+            return self.attempts(indices, None, None).await;
+        }
+        let rows = self.req.data_rows.clone();
+        let mut overall_status = RunStatus::Passed;
+        let mut first_error: Option<RunError> = None;
+        for row in rows {
+            self.current_data_row = row.values;
+            let (st, err) = self
+                .attempts(indices, Some(row.index), row.label.clone())
+                .await;
+            match st {
+                RunStatus::Cancelled => return (RunStatus::Cancelled, None),
+                RunStatus::Errored => {
+                    overall_status = RunStatus::Errored;
+                    if first_error.is_none() {
+                        first_error = err;
+                    }
+                }
+                RunStatus::Failed => {
+                    if overall_status == RunStatus::Passed {
+                        overall_status = RunStatus::Failed;
+                    }
+                    if first_error.is_none() {
+                        first_error = err;
+                    }
+                }
+                RunStatus::Passed => {}
+            }
+        }
+        self.current_data_row.clear();
+        (overall_status, first_error)
+    }
+
+    async fn attempts(
+        &mut self,
+        indices: &[usize],
+        data_row: Option<u32>,
+        data_label: Option<String>,
+    ) -> (RunStatus, Option<RunError>) {
         let retries = self.req.test.retries.unwrap_or(0);
         let of = retries.saturating_add(1);
         let test = self.req.test.clone();
         let mut stack = vec![self.req.test_path.clone()];
         let params = param_defaults(&test);
+        let mut row_attempt = 0u32;
         loop {
+            row_attempt += 1;
             self.attempt += 1;
             self.seq = 0;
             self.soft_failed = false;
             self.state.vars.clear();
-            if retries > 0 {
+            if retries > 0 || data_row.is_some() {
                 self.emit(RunEvent::AttemptStarted {
-                    attempt: self.attempt,
+                    attempt: row_attempt,
                     of,
+                    data_row,
+                    data_label: data_label.clone(),
                 });
             }
             self.console_mark = self.ports.driver.diagnostics_mark();
@@ -310,7 +417,7 @@ impl Engine {
                 Ok(()) if self.soft_failed => {}
                 Ok(()) => return (RunStatus::Passed, None),
             }
-            if self.attempt >= of {
+            if row_attempt >= of {
                 return (RunStatus::Failed, None);
             }
         }
@@ -540,29 +647,67 @@ impl Engine {
             return Ok(());
         };
         for name in step_placeholders(step) {
-            if name.starts_with('$') || self.resolved_secrets.contains_key(&name) {
+            if name.starts_with('$') {
                 continue;
             }
-            if self.state.vars.contains_key(&name) || params.contains_key(&name) {
-                continue;
-            }
-            if !self.req.secret_names.contains(&name) && self.req.workspace_vars.contains_key(&name)
+            if self.req.cli_overrides.contains_key(&name)
+                || self.state.vars.contains_key(&name)
+                || self.current_data_row.contains_key(&name)
+                || params.contains_key(&name)
             {
                 continue;
             }
-            match self.ports.secrets.get(ws_id, &self.req.secret_env, &name) {
-                Ok(Some(secret)) => {
-                    // Register in Masker BEFORE exposing into variable scope (SEC-34).
-                    self.masker.register(&secret);
-                    self.resolved_secrets
-                        .insert(name, secret.expose().to_owned());
+            // 1. Environment secret (under active secret_env when distinct from default, or declared in env_secret_names).
+            if !self.resolved_env_secrets.contains_key(&name)
+                && (self.req.env_secret_names.contains(&name)
+                    || (self.req.secret_env != DEFAULT_SECRET_ENV
+                        && !self.req.env_vars.contains_key(&name)))
+            {
+                match self.ports.secrets.get(ws_id, &self.req.secret_env, &name) {
+                    Ok(Some(secret)) => {
+                        self.masker.register(&secret);
+                        self.resolved_env_secrets
+                            .insert(name.clone(), secret.expose().to_owned());
+                        continue;
+                    }
+                    Ok(None) => {}
+                    Err(e) => {
+                        return Err(StepError::Errored(run_error(
+                            RunErrorCode::Internal,
+                            format!("Secret store unavailable for {{{{{name}}}}}: {e}"),
+                        )));
+                    }
                 }
-                Ok(None) => {}
-                Err(e) => {
-                    return Err(StepError::Errored(run_error(
-                        RunErrorCode::Internal,
-                        format!("Secret store unavailable for {{{{{name}}}}}: {e}"),
-                    )));
+            }
+            if self.resolved_env_secrets.contains_key(&name)
+                || self.req.env_vars.contains_key(&name)
+            {
+                continue;
+            }
+            // 2. Workspace secret (under DEFAULT_SECRET_ENV, or secret_env when no env is active).
+            if !self.resolved_workspace_secrets.contains_key(&name)
+                && (self.req.secret_names.contains(&name)
+                    || !self.req.workspace_vars.contains_key(&name))
+            {
+                let env_key = if self.req.secret_env != DEFAULT_SECRET_ENV {
+                    DEFAULT_SECRET_ENV
+                } else {
+                    self.req.secret_env.as_str()
+                };
+                match self.ports.secrets.get(ws_id, env_key, &name) {
+                    Ok(Some(secret)) => {
+                        // Register in Masker BEFORE exposing into variable scope (SEC-34).
+                        self.masker.register(&secret);
+                        self.resolved_workspace_secrets
+                            .insert(name, secret.expose().to_owned());
+                    }
+                    Ok(None) => {}
+                    Err(e) => {
+                        return Err(StepError::Errored(run_error(
+                            RunErrorCode::Internal,
+                            format!("Secret store unavailable for {{{{{name}}}}}: {e}"),
+                        )));
+                    }
                 }
             }
         }
@@ -578,13 +723,18 @@ impl Engine {
         stack: &mut Vec<String>,
     ) -> Result<StepOutcome, StepError> {
         self.load_referenced_secrets(step, params)?;
+        self.dyn_ctx.now_utc_millis = self.ports.clock.now_utc_millis();
         let scope = VarScope {
+            overrides: &self.req.cli_overrides,
             run: &self.state.vars,
+            data_row: &self.current_data_row,
             params,
-            secrets: &self.resolved_secrets,
+            env_secrets: &self.resolved_env_secrets,
+            env_vars: &self.req.env_vars,
+            workspace_secrets: &self.resolved_workspace_secrets,
             workspace: &self.req.workspace_vars,
         };
-        let rs = resolve_step(step, &scope)?;
+        let rs = resolve_step(step, &scope, &mut self.dyn_ctx)?;
         if rs.action == ActionKind::RunTest {
             self.call_test(&rs, seq, stack).await?;
             return Ok(StepOutcome::default());
@@ -758,11 +908,17 @@ mod tests {
             test,
             selection: RunSelection::All,
             workspace_id: None,
+            cli_overrides: BTreeMap::new(),
             workspace_vars: BTreeMap::new(),
+            env_vars: BTreeMap::new(),
             secret_env: tl_core::DEFAULT_SECRET_ENV.into(),
             secret_names: Default::default(),
+            env_secret_names: Default::default(),
+            data_rows: Vec::new(),
+            seed: None,
             locator_order: vec![],
             pause_on_failure: false,
+            record_video_on_failure: false,
             default_timeout_ms: 2000,
             workspace_root: PathBuf::new(),
         };

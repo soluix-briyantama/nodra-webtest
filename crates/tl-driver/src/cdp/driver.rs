@@ -139,6 +139,13 @@ struct NetState {
     last: StdInstant,
 }
 
+#[derive(Default)]
+struct DownloadState {
+    dir: Option<std::path::PathBuf>,
+    pending: HashMap<String, String>,
+    completed: std::collections::VecDeque<crate::port::DownloadedFile>,
+}
+
 struct Inner {
     client: CdpClient,
     source: String,
@@ -153,6 +160,9 @@ struct Inner {
     children: Mutex<HashMap<String, String>>,
     dialog: Mutex<Option<(bool, Option<String>)>>,
     recorder_tx: Mutex<Option<tokio::sync::mpsc::UnboundedSender<crate::recorder::RawEvent>>>,
+    video_frames: Mutex<crate::video::VideoFrameBuffer>,
+    downloads: Mutex<DownloadState>,
+    rate_limit_hits: std::sync::atomic::AtomicU32,
     task: Mutex<Option<JoinHandle<()>>>,
     emulation: Emulation,
     /// Launched mode only: dropping it kills the browser tree.
@@ -307,7 +317,18 @@ fn on_network(method: &str, p: &Value, n: &mut NetState) -> Option<NetworkFailur
                 .pointer("/response/statusText")
                 .and_then(Value::as_str)
                 .unwrap_or("");
-            let reason = if text.is_empty() {
+            let reason = if status == 429 {
+                let retry_after = p
+                    .pointer("/response/headers/retry-after")
+                    .or_else(|| p.pointer("/response/headers/Retry-After"))
+                    .and_then(Value::as_str);
+                match retry_after {
+                    Some(ra) if !ra.is_empty() => {
+                        format!("HTTP 429 rate limited (Retry-After: {ra})")
+                    }
+                    _ => "HTTP 429 rate limited".to_owned(),
+                }
+            } else if text.is_empty() {
                 format!("HTTP {status}")
             } else {
                 cap_text(text, DIAG_TEXT_MAX)
@@ -774,12 +795,66 @@ impl Inner {
                 }
             }
             "Target.attachedToTarget" => self.on_attached(p),
+            "Browser.downloadWillBegin" => {
+                if let (Some(guid), Some(name)) =
+                    (str_of(p, "guid"), str_of(p, "suggestedFilename"))
+                {
+                    lock(&self.downloads)
+                        .pending
+                        .insert(guid.to_owned(), name.to_owned());
+                }
+            }
+            "Browser.downloadProgress" => {
+                if str_of(p, "state") == Some("completed") {
+                    if let Some(guid) = str_of(p, "guid") {
+                        let mut dl = lock(&self.downloads);
+                        let suggested = dl.pending.remove(guid).unwrap_or_else(|| guid.to_owned());
+                        let path = dl
+                            .dir
+                            .as_ref()
+                            .map(|d| d.join(guid))
+                            .unwrap_or_else(|| std::path::PathBuf::from(guid));
+                        let byte_size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+                        dl.completed.push_back(crate::port::DownloadedFile {
+                            path,
+                            suggested_name: suggested,
+                            byte_size,
+                        });
+                    }
+                }
+            }
+            "Page.screencastFrame" => {
+                if let Some(data) = str_of(p, "data") {
+                    use base64::Engine as _;
+                    if let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(data) {
+                        lock(&self.video_frames).push(bytes);
+                    }
+                }
+                if let Some(sid) = p["sessionId"].as_i64() {
+                    let this = Arc::clone(self);
+                    tokio::spawn(async move {
+                        let b = Budget::detached(Duration::from_secs(2));
+                        let _ = this
+                            .raw(
+                                &b,
+                                Some(&session),
+                                "Page.screencastFrameAck",
+                                json!({ "sessionId": sid }),
+                            )
+                            .await;
+                    });
+                }
+            }
             m => {
                 if let Some(c) = console_entry(m, p) {
                     lock(&self.diag).push(Diag::Console(c));
                 } else if m.starts_with("Network.") {
                     let f = on_network(m, p, &mut lock(&self.net));
                     if let Some(f) = f {
+                        if f.status == Some(429) {
+                            self.rate_limit_hits
+                                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        }
                         lock(&self.diag).push(Diag::Net(f));
                     }
                 }
@@ -923,6 +998,11 @@ impl CdpDriver {
             children: Mutex::new(HashMap::new()),
             dialog: Mutex::new(None),
             recorder_tx: Mutex::new(None),
+            video_frames: Mutex::new(crate::video::VideoFrameBuffer::with_capacity(
+                crate::video::MAX_VIDEO_FRAMES,
+            )),
+            downloads: Mutex::new(DownloadState::default()),
+            rate_limit_hits: std::sync::atomic::AtomicU32::new(0),
             task: Mutex::new(None),
             emulation,
             process: Mutex::new(process),
@@ -1656,6 +1736,186 @@ impl BrowserDriver for CdpDriver {
             }
             tokio::time::sleep(left.min(Duration::from_millis(50))).await;
         }
+    }
+
+    async fn start_screencast(&self, cx: &CallCtx) -> Result<(), DriverError> {
+        let b = Budget::of(cx);
+        lock(&self.inner.video_frames).clear();
+        let sess = self.inner.tab_session()?;
+        let _ = self
+            .inner
+            .raw(
+                &b,
+                Some(&sess),
+                "Page.startScreencast",
+                json!({
+                    "format": "jpeg",
+                    "quality": 65,
+                    "everyNthFrame": 2,
+                }),
+            )
+            .await
+            .map_err(|e| DriverError::Protocol(e.to_string()))?;
+        Ok(())
+    }
+
+    async fn stop_screencast(&self, cx: &CallCtx) -> Result<Vec<Vec<u8>>, DriverError> {
+        let b = Budget::of(cx);
+        if let Ok(sess) = self.inner.tab_session() {
+            let _ = self
+                .inner
+                .raw(&b, Some(&sess), "Page.stopScreencast", json!({}))
+                .await;
+        }
+        Ok(lock(&self.inner.video_frames).drain())
+    }
+
+    async fn set_download_dir(
+        &self,
+        cx: &CallCtx,
+        dir: &std::path::Path,
+    ) -> Result<(), DriverError> {
+        let b = Budget::of(cx);
+        lock(&self.inner.downloads).dir = Some(dir.to_path_buf());
+        let _ = self
+            .inner
+            .raw(
+                &b,
+                None,
+                "Browser.setDownloadBehavior",
+                json!({
+                    "behavior": "allowAndName",
+                    "downloadPath": dir.to_string_lossy(),
+                    "eventsEnabled": true,
+                }),
+            )
+            .await
+            .map_err(|e| DriverError::Protocol(e.to_string()))?;
+        Ok(())
+    }
+
+    async fn wait_download(
+        &self,
+        cx: &CallCtx,
+        timeout: Duration,
+    ) -> Result<crate::port::DownloadedFile, DriverError> {
+        let deadline = tokio::time::Instant::now() + timeout.min(cx.deadline);
+        loop {
+            if let Some(f) = lock(&self.inner.downloads).completed.pop_front() {
+                return Ok(f);
+            }
+            if cx.cancel.is_cancelled() {
+                return Err(DriverError::Cancelled);
+            }
+            let now = tokio::time::Instant::now();
+            if now >= deadline {
+                return Err(DriverError::Timeout);
+            }
+            tokio::select! {
+                () = cx.cancel.cancelled() => return Err(DriverError::Cancelled),
+                () = tokio::time::sleep((deadline - now).min(Duration::from_millis(50))) => {}
+            }
+        }
+    }
+
+    async fn export_storage_state(
+        &self,
+        cx: &CallCtx,
+    ) -> Result<crate::port::StorageState, DriverError> {
+        let b = Budget::of(cx);
+        let sess = self.inner.tab_session()?;
+        let cookies_val = self
+            .inner
+            .raw(&b, Some(&sess), "Network.getAllCookies", json!({}))
+            .await
+            .map_err(|e| DriverError::Protocol(e.to_string()))?;
+        let cookies = cookies_val
+            .get("cookies")
+            .cloned()
+            .unwrap_or_else(|| json!([]));
+
+        let mut origins = std::collections::BTreeMap::new();
+        if let Ok(eval) = self
+            .inner
+            .raw(
+                &b,
+                Some(&sess),
+                "Runtime.evaluate",
+                json!({
+                    "expression": "JSON.stringify({origin: location.origin, items: Object.assign({}, localStorage)})",
+                    "returnByValue": true
+                }),
+            )
+            .await
+        {
+            if let Some(raw) = eval.pointer("/result/value").and_then(Value::as_str) {
+                if let Ok(parsed) = serde_json::from_str::<Value>(raw) {
+                    if let (Some(origin), Some(items)) = (
+                        parsed["origin"].as_str(),
+                        parsed["items"].as_object(),
+                    ) {
+                        if !origin.is_empty() && origin != "null" && !items.is_empty() {
+                            let map = items
+                                .iter()
+                                .filter_map(|(k, v)| v.as_str().map(|s| (k.clone(), s.to_owned())))
+                                .collect();
+                            origins.insert(origin.to_owned(), map);
+                        }
+                    }
+                }
+            }
+        }
+        Ok(crate::port::StorageState { cookies, origins })
+    }
+
+    async fn import_storage_state(
+        &self,
+        cx: &CallCtx,
+        state: &crate::port::StorageState,
+    ) -> Result<(), DriverError> {
+        let b = Budget::of(cx);
+        let sess = self.inner.tab_session()?;
+        if let Some(arr) = state.cookies.as_array() {
+            if !arr.is_empty() {
+                let _ = self
+                    .inner
+                    .raw(
+                        &b,
+                        Some(&sess),
+                        "Network.setCookies",
+                        json!({ "cookies": arr }),
+                    )
+                    .await;
+            }
+        }
+        for (origin, items) in &state.origins {
+            if items.is_empty() {
+                continue;
+            }
+            if let Ok(payload) = serde_json::to_string(items) {
+                let script = format!(
+                    "if (location.origin === {}) {{ const m = {}; for (const [k,v] of Object.entries(m)) localStorage.setItem(k, v); }}",
+                    serde_json::to_string(origin).unwrap_or_else(|_| "\"\"".into()),
+                    payload
+                );
+                let _ = self
+                    .inner
+                    .raw(
+                        &b,
+                        Some(&sess),
+                        "Page.addScriptToEvaluateOnNewDocument",
+                        json!({ "source": script }),
+                    )
+                    .await;
+            }
+        }
+        Ok(())
+    }
+
+    fn rate_limit_hits(&self) -> u32 {
+        self.inner
+            .rate_limit_hits
+            .load(std::sync::atomic::Ordering::Relaxed)
     }
 }
 

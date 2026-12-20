@@ -258,8 +258,21 @@ fn validate_rules() {
             .collect::<Vec<_>>()
     };
     assert_eq!(codes(&w), [IssueCode::MissingTarget]);
-    set(&mut w, "v", "s1", StepField::Target, "btn");
+    set(&mut w, "v", "s1", StepField::Target, "common.btn");
     set(&mut w, "v", "s1", StepField::Value, "{{menuWait}}");
+    assert_eq!(
+        codes(&w),
+        [IssueCode::UnknownVariable, IssueCode::UnknownElement]
+    );
+    w.save_element(
+        "common.btn",
+        tl_core::ElementEntry {
+            description: None,
+            locators: vec![tl_core::Locator::css("#btn")],
+            extra: Default::default(),
+        },
+    )
+    .unwrap();
     assert_eq!(codes(&w), [IssueCode::UnknownVariable]);
 
     let mut m = w.workspace().unwrap().clone();

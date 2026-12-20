@@ -8,6 +8,7 @@ pub mod fake;
 pub mod launch;
 pub mod port;
 pub mod recorder;
+pub mod video;
 pub mod webdriver;
 
 #[cfg(test)]

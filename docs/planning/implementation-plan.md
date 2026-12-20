@@ -43,11 +43,11 @@ E00 → E01 → E02 → E03 (membutuhkan E04) → E08 secrets → E06 → E05 (b
 - [x] Installer + build portable, signing, SBOM, audit jaringan; selesaikan OP-1, OP-3 (E14)
 
 ### Fase 1B
-- [ ] Secret store + masking (E08 S01)
-- [ ] Element repository, ranking locator, jumlah match, picker, locator tester (E06)
-- [ ] Recorder service + page agent, coalescing, penanda password (E05)
-- [ ] Adapter widget: ag-grid, date picker, overlay (E16)
-- [ ] Suite referensi pada aplikasi referensi (E15 S01-S02); OP-7 & OP-9 diputuskan (lihat bagian 5)
+- [x] Secret store + masking (E08 S01)
+- [x] Element repository, ranking locator, jumlah match, picker, locator tester (E06)
+- [x] Recorder service + page agent, coalescing, penanda password (E05)
+- [x] Adapter widget: ag-grid, date picker, overlay (E16)
+- [x] Suite referensi pada aplikasi referensi (E15 S01-S02); OP-7 & OP-9 diputuskan (lihat bagian 5)
 
 ### Fase 2
 - [ ] Environment, run berbasis data, precedence variabel (E08)
@@ -66,7 +66,7 @@ E00 → E01 → E02 → E03 (membutuhkan E04) → E08 secrets → E06 → E05 (b
 |---|---|---|
 | OP-1, OP-3 | Rilis Fase 1A | Product owner |
 | OP-7, OP-9 | Awal Fase 1B | Diputuskan: target live `https://tujupan.vercel.app/` (`/menu`, `/admin/login` `admin@tujupan.com`, `/cashier/login` `kasir@tujupan.com`, password hanya di runtime via Secrets UI / `TESTLITE_SECRET_*`); `fixtures/site/` sebagai stand-in `ag-grid` & widget hingga UAT BCAF terjangkau; aplikasi referensi tidak memiliki `data-testid` (ranking mengandalkan `role`+`name`, `label`, `text`, `placeholder`, `css`, `xpath` + jumlah match) |
-| OP-5 | Awal Fase 2 | Product owner |
+| OP-5 | Awal Fase 2 | Diputuskan (Opsi B1): perekaman video opsional on-failure menggunakan ffmpeg lokal di PATH (default off; tanpa bundle encoder di installer; fallback mulus ke screenshot + DOM + console + network jika ffmpeg tidak terpasang; peringatan UI bahwa piksel video tidak dapat di-masking otomatis) |
 | OP-4, OP-6, OP-8 | Awal Fase 3 | Product owner, tim CRM Portal |
 | Q-01..Q-03 (usulan batas fase) | Pemotongan story di 1A | Diselesaikan pada exit Fase 0 (OP-2) |
 

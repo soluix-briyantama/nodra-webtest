@@ -49,6 +49,16 @@
     "allow-app-settings-get",
     "allow-app-settings-set-update-check",
     "allow-update-check",
-    "allow-update-install"
+    "allow-update-install",
+    "allow-env-list",
+    "allow-env-save",
+    "allow-env-delete",
+    "allow-report-export",
+    "allow-retention-prune",
+    "allow-ffmpeg-detect",
+    "allow-suite-list",
+    "allow-suite-save",
+    "allow-suite-delete",
+    "allow-suite-run-start"
   ]
 }

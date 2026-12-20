@@ -2,4 +2,4 @@
 import type { RunSummaryDto } from "./RunSummaryDto";
 import type { RunTestDto } from "./RunTestDto";
 
-export type RunDetailDto = { run: RunSummaryDto, tests: Array<RunTestDto>, };
+export type RunDetailDto = { run: RunSummaryDto, tests: Array<RunTestDto>, videoRelPath: string | null, };

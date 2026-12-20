@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-retention-prune"
+description = "Enables the retention_prune command without any pre-configured scope."
+commands.allow = ["retention_prune"]
+
+[[permission]]
+identifier = "deny-retention-prune"
+description = "Denies the retention_prune command without any pre-configured scope."
+commands.deny = ["retention_prune"]

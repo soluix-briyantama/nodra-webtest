@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-suite-list"
+description = "Enables the suite_list command without any pre-configured scope."
+commands.allow = ["suite_list"]
+
+[[permission]]
+identifier = "deny-suite-list"
+description = "Denies the suite_list command without any pre-configured scope."
+commands.deny = ["suite_list"]

@@ -3,6 +3,7 @@
   import ConfirmDialog from './ConfirmDialog.svelte';
   import StepBadge from './StepBadge.svelte';
   import { fmtDuration, runKind } from './RunView.svelte';
+  import * as ipc from '../ipc';
   import { describeError } from '../ipc/errors';
   import { history } from '../state/history.svelte';
   import { tests } from '../state/tests.svelte';
@@ -18,6 +19,18 @@
     ['cancelled', 'Stopped'],
   ] as const;
   let deleting = $state<string | null>(null);
+  let pruneMsg = $state<string | null>(null);
+  async function pruneOld() {
+    pruneMsg = null;
+    try {
+      const r = await ipc.pruneRetention();
+      pruneMsg = `Pruned ${r.runsDeleted} runs and ${r.filesDeleted} files`;
+      await history.load();
+    } catch (e) {
+      history.error = ipc.normalize(e);
+      history.errorOp = 'Prune runs';
+    }
+  }
   const filtered = $derived(Object.values(history.filter).some((v) => v !== null));
   // Date inputs hold UTC dates; the filter carries the inclusive day bounds.
   let from = $state(history.filter.from?.slice(0, 10) ?? '');
@@ -73,7 +86,11 @@
 </script>
 
 <section aria-label="History" bind:this={root}>
-  <h2 tabindex="-1" bind:this={heading}>History</h2>
+  <div class="row">
+    <h2 tabindex="-1" bind:this={heading}>History</h2>
+    <button type="button" class="btn" style="margin-left:auto" onclick={() => void pruneOld()}>Prune old runs</button>
+  </div>
+  {#if pruneMsg}<p role="status">{pruneMsg}</p>{/if}
   <div class="row filters">
     <label>Test
       <select value={history.filter.test ?? ''} onchange={pick('test')}>

@@ -610,6 +610,7 @@ impl From<RunTestDetail> for RunTestDto {
 pub struct RunDetailDto {
     pub run: RunSummaryDto,
     pub tests: Vec<RunTestDto>,
+    pub video_rel_path: Option<String>,
 }
 
 impl From<RunDetail> for RunDetailDto {
@@ -617,6 +618,7 @@ impl From<RunDetail> for RunDetailDto {
         Self {
             run: d.run.into(),
             tests: d.tests.into_iter().map(Into::into).collect(),
+            video_rel_path: d.video_rel_path,
         }
     }
 }
@@ -990,4 +992,163 @@ pub enum RecorderEventDto {
         draft_id: Option<String>,
         step_count: usize,
     },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct LoginRateLimitDto {
+    pub max_logins: u32,
+    pub window_seconds: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct EnvironmentDto {
+    pub name: String,
+    pub base_url: Option<String>,
+    pub variables: std::collections::BTreeMap<String, String>,
+    pub secrets: Vec<String>,
+    pub login_rate_limit: Option<LoginRateLimitDto>,
+}
+
+impl From<tl_core::EnvironmentFile> for EnvironmentDto {
+    fn from(e: tl_core::EnvironmentFile) -> Self {
+        Self {
+            name: e.name,
+            base_url: e.base_url,
+            variables: e.variables,
+            secrets: e.secrets.into_iter().collect(),
+            login_rate_limit: e.login_rate_limit.map(|r| LoginRateLimitDto {
+                max_logins: r.max_logins,
+                window_seconds: r.window_seconds,
+            }),
+        }
+    }
+}
+
+impl From<EnvironmentDto> for tl_core::EnvironmentFile {
+    fn from(d: EnvironmentDto) -> Self {
+        Self {
+            schema_version: tl_core::ENV_SCHEMA_VERSION,
+            name: d.name,
+            base_url: d.base_url.filter(|s| !s.trim().is_empty()),
+            variables: d.variables,
+            secrets: d.secrets.into_iter().collect(),
+            login_rate_limit: d.login_rate_limit.map(|r| tl_core::LoginRateLimit {
+                max_logins: r.max_logins,
+                window_seconds: r.window_seconds,
+            }),
+            extra: Default::default(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum ReportFormatDto {
+    Html,
+    Junit,
+    Json,
+}
+
+impl From<ReportFormatDto> for tl_store::ReportFormat {
+    fn from(f: ReportFormatDto) -> Self {
+        match f {
+            ReportFormatDto::Html => Self::Html,
+            ReportFormatDto::Junit => Self::Junit,
+            ReportFormatDto::Json => Self::Json,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct FfmpegStatusDto {
+    pub available: bool,
+    pub path: Option<String>,
+    pub version: Option<String>,
+}
+
+impl From<tl_driver::video::FfmpegStatus> for FfmpegStatusDto {
+    fn from(s: tl_driver::video::FfmpegStatus) -> Self {
+        Self {
+            available: s.available,
+            path: s.path,
+            version: s.version,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct PruneReportDto {
+    pub runs_deleted: usize,
+    pub files_deleted: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct SuiteDto {
+    pub name: String,
+    pub tests: Vec<String>,
+    pub tag_expression: Option<String>,
+    pub setup: Option<String>,
+    pub teardown: Option<String>,
+    pub environment: Option<String>,
+    pub profile: Option<String>,
+    pub retries: Option<u32>,
+    pub fail_fast: Option<bool>,
+    pub workers: Option<u32>,
+}
+
+impl From<tl_core::SuiteFile> for SuiteDto {
+    fn from(s: tl_core::SuiteFile) -> Self {
+        Self {
+            name: s.name,
+            tests: s.tests,
+            tag_expression: s.tag_expression,
+            setup: s.setup,
+            teardown: s.teardown,
+            environment: s.environment,
+            profile: s.profile,
+            retries: s.retries,
+            fail_fast: s.fail_fast,
+            workers: s.workers.and_then(|w| w.requested_count()),
+        }
+    }
+}
+
+impl From<SuiteDto> for tl_core::SuiteFile {
+    fn from(d: SuiteDto) -> Self {
+        Self {
+            schema_version: tl_core::SUITE_SCHEMA_VERSION,
+            name: d.name,
+            tests: d.tests,
+            tag_expression: d.tag_expression.filter(|s| !s.trim().is_empty()),
+            setup: d.setup.filter(|s| !s.trim().is_empty()),
+            teardown: d.teardown.filter(|s| !s.trim().is_empty()),
+            environment: d.environment.filter(|s| !s.trim().is_empty()),
+            profile: d.profile.filter(|s| !s.trim().is_empty()),
+            retries: d.retries,
+            fail_fast: d.fail_fast,
+            workers: d.workers.map(tl_core::WorkersSpec::Fixed),
+            extra: Default::default(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct SuiteRunStartedDto {
+    pub run_id: String,
+    pub effective_workers: u32,
+    pub workers_capped_reason: Option<String>,
+    pub warnings: Vec<String>,
 }

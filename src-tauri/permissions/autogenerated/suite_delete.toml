@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-suite-delete"
+description = "Enables the suite_delete command without any pre-configured scope."
+commands.allow = ["suite_delete"]
+
+[[permission]]
+identifier = "deny-suite-delete"
+description = "Denies the suite_delete command without any pre-configured scope."
+commands.deny = ["suite_delete"]
