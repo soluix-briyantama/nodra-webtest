@@ -7,13 +7,15 @@
   import RunPanel from '../components/RunPanel.svelte';
   import { onMount } from 'svelte';
   import * as ipc from '../ipc';
-  import type { FfmpegStatusDto } from '../ipc';
+  import type { FfmpegStatusDto, SnippetExport } from '../ipc';
   import { environments } from '../state/environments.svelte';
   import { run as runState } from '../state/run.svelte';
   import { tests } from '../state/tests.svelte';
   import '../icons.css';
 
   let confirming = $state(false);
+  let snippetModal = $state<SnippetExport | null>(null);
+  let snippetErr = $state<string | null>(null);
   let dataPath = $state('');
   let recordVideo = $state(false);
   let ffmpeg = $state<FfmpegStatusDto | null>(null);
@@ -105,6 +107,15 @@
     if (path) await tests.reload(path, true);
     confirming = false;
   }
+  async function openSnippet(lang: 'playwright-ts' | 'selenium-py') {
+    if (!path) return;
+    snippetErr = null;
+    try {
+      snippetModal = await ipc.exportSnippet(path, lang);
+    } catch (e) {
+      snippetErr = ipc.normalize(e).message;
+    }
+  }
 </script>
 
 <svelte:window {onkeydown} />
@@ -116,6 +127,8 @@
     <div class="row">
       <h1>{doc.name}</h1>
       <button type="button" class="btn pri" onclick={save} disabled={!canSave}>Save</button>
+      <button type="button" class="btn" onclick={() => void openSnippet('playwright-ts')}>Export Playwright TS</button>
+      <button type="button" class="btn" onclick={() => void openSnippet('selenium-py')}>Export Selenium Py</button>
     </div>
     <span class="muted">Test · {doc.steps.length} steps</span>
     {#if doc.dirty}<span><i class="ic ic-dot" aria-hidden="true"></i>Unsaved changes</span>{/if}
@@ -212,6 +225,24 @@
         attempt={runState.attempt}
       />
     {/if}
+  {/if}
+  {#if snippetErr}<p class="error" role="alert">{snippetErr}</p>{/if}
+  {#if snippetModal}
+    <div class="snippet-box" role="dialog" aria-label="Exported code snippet">
+      <div class="row" style="justify-content:space-between">
+        <strong>Snippet export ({snippetModal.language}) — Lossy</strong>
+        <button type="button" class="btn" onclick={() => (snippetModal = null)}>Close</button>
+      </div>
+      <p class="muted">Lossy export: review locators, secret placeholders, and skipped steps before running.</p>
+      {#if snippetModal.skippedSteps.length > 0}
+        <ul>
+          {#each snippetModal.skippedSteps as sk (sk.stepId)}
+            <li>Skipped <code>{sk.stepId}</code> ({sk.action}): {sk.reason}</li>
+          {/each}
+        </ul>
+      {/if}
+      <pre>{snippetModal.code}</pre>
+    </div>
   {/if}
   {#if confirming}
     <ConfirmDialog message={`Discard your unsaved edits to ${file}?`} confirmLabel="Discard edits" onconfirm={discard} oncancel={() => (confirming = false)} />

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-import-preview-katalon"
+description = "Enables the import_preview_katalon command without any pre-configured scope."
+commands.allow = ["import_preview_katalon"]
+
+[[permission]]
+identifier = "deny-import-preview-katalon"
+description = "Denies the import_preview_katalon command without any pre-configured scope."
+commands.deny = ["import_preview_katalon"]

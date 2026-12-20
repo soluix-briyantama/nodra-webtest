@@ -1152,3 +1152,116 @@ pub struct SuiteRunStartedDto {
     pub workers_capped_reason: Option<String>,
     pub warnings: Vec<String>,
 }
+
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct HealProposalDto {
+    pub run_id: String,
+    pub step_id: String,
+    pub test_path: String,
+    pub element_key: Option<String>,
+    pub status: String,
+    pub primary_locator_json: Option<String>,
+    pub fallback_locator_json: Option<String>,
+    pub candidates: Vec<tl_core::HealCandidate>,
+}
+
+impl From<tl_store::HealProposal> for HealProposalDto {
+    fn from(p: tl_store::HealProposal) -> Self {
+        Self {
+            run_id: p.run_id,
+            step_id: p.step_id,
+            test_path: p.test_path,
+            element_key: p.element_key,
+            status: p.status,
+            primary_locator_json: p
+                .primary_locator
+                .and_then(|l| serde_json::to_string(&l).ok()),
+            fallback_locator_json: p
+                .fallback_locator
+                .and_then(|l| serde_json::to_string(&l).ok()),
+            candidates: p.candidates,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ElementHealthDto {
+    pub element_key: String,
+    pub total_runs: u32,
+    pub passed_primary: u32,
+    pub healed_count: u32,
+    pub failed_count: u32,
+    pub instability_rate: f64,
+    pub last_failure_at: Option<String>,
+}
+
+impl From<tl_store::ElementHealth> for ElementHealthDto {
+    fn from(h: tl_store::ElementHealth) -> Self {
+        Self {
+            element_key: h.element_key,
+            total_runs: u32::try_from(h.total_runs).unwrap_or(u32::MAX),
+            passed_primary: u32::try_from(h.passed_primary).unwrap_or(u32::MAX),
+            healed_count: u32::try_from(h.healed_count).unwrap_or(u32::MAX),
+            failed_count: u32::try_from(h.failed_count).unwrap_or(u32::MAX),
+            instability_rate: h.instability_rate,
+            last_failure_at: h.last_failure_at,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ImportPreviewTestDto {
+    pub rel_path: String,
+    pub name: String,
+    pub step_count: u32,
+}
+
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ImportPreviewDto {
+    pub tests: Vec<ImportPreviewTestDto>,
+    pub conflicts: Vec<String>,
+    pub unmapped: Vec<tl_core::UnmappedItem>,
+    pub warnings: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ImportCommitSummaryDto {
+    pub written_tests: Vec<String>,
+    pub written_elements: Vec<String>,
+    pub skipped: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ZipExportSummaryDto {
+    pub out_path: String,
+    pub file_count: u32,
+    pub total_bytes: u64,
+}
+
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ZipPreviewDto {
+    pub files: Vec<String>,
+    pub conflicts: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ZipImportSummaryDto {
+    pub written: Vec<String>,
+    pub skipped: Vec<String>,
+}

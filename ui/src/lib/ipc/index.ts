@@ -59,6 +59,14 @@ import type { LoginRateLimitDto } from './generated/LoginRateLimitDto';
 import type { PruneReportDto } from './generated/PruneReportDto';
 import type { ReportFormatDto } from './generated/ReportFormatDto';
 import type { SuiteDto } from './generated/SuiteDto';
+import type { ElementHealthDto } from './generated/ElementHealthDto';
+import type { HealProposalDto } from './generated/HealProposalDto';
+import type { ImportCommitSummaryDto } from './generated/ImportCommitSummaryDto';
+import type { ImportPreviewDto } from './generated/ImportPreviewDto';
+import type { SnippetExport } from './generated/SnippetExport';
+import type { ZipExportSummaryDto } from './generated/ZipExportSummaryDto';
+import type { ZipImportSummaryDto } from './generated/ZipImportSummaryDto';
+import type { ZipPreviewDto } from './generated/ZipPreviewDto';
 import type { SuiteRunStartedDto } from './generated/SuiteRunStartedDto';
 import type { UpdateInfoDto } from './generated/UpdateInfoDto';
 
@@ -124,6 +132,14 @@ export type {
   ValidationIssueDto,
   WorkspaceChangedDto,
   WorkspaceInfoDto,
+  ElementHealthDto,
+  HealProposalDto,
+  ImportCommitSummaryDto,
+  ImportPreviewDto,
+  SnippetExport,
+  ZipExportSummaryDto,
+  ZipImportSummaryDto,
+  ZipPreviewDto,
 };
 
 const isIpcError = (e: unknown): e is IpcError =>
@@ -251,3 +267,29 @@ export const suiteRunStart = (
     onEvent: channel,
   });
 };
+export const baselineAccept = (name: string, pngBase64: string) =>
+  call<string>('baseline_accept', { name, pngBase64 });
+export const healListProposals = (runId: string) =>
+  call<HealProposalDto[]>('heal_list_proposals', { runId });
+export const healAcceptPromotion = (elementKey: string, locatorJson: string) =>
+  call<ElementEntryDto>('heal_accept_promotion', { elementKey, locatorJson });
+export const locatorHealthList = (limit?: number) =>
+  call<ElementHealthDto[]>('locator_health_list', { limit: limit ?? 50 });
+export const importPreviewSide = (content: string) =>
+  call<ImportPreviewDto>('import_preview_side', { content });
+export const importPreviewKatalon = (name: string, content: string) =>
+  call<ImportPreviewDto>('import_preview_katalon', { name, content });
+export const importCommit = (
+  kind: 'side' | 'katalon',
+  name: string | null,
+  content: string,
+  overwrite: Record<string, boolean>,
+) => call<ImportCommitSummaryDto>('import_commit', { kind, name, content, overwrite });
+export const exportSnippet = (testPath: string, language: 'playwright-ts' | 'selenium-py') =>
+  call<SnippetExport>('export_snippet', { testPath, language });
+export const workspaceExportZip = (outPath: string) =>
+  call<ZipExportSummaryDto>('workspace_export_zip', { outPath });
+export const workspacePreviewZip = (zipPath: string) =>
+  call<ZipPreviewDto>('workspace_preview_zip', { zipPath });
+export const workspaceImportZip = (zipPath: string, overwrite: Record<string, boolean>) =>
+  call<ZipImportSummaryDto>('workspace_import_zip', { zipPath, overwrite });

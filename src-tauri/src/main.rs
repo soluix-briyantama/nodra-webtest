@@ -92,6 +92,17 @@ fn main() {
             commands::suite_save,
             commands::suite_delete,
             commands::suite_run_start,
+            commands::baseline_accept,
+            commands::heal_list_proposals,
+            commands::heal_accept_promotion,
+            commands::locator_health_list,
+            commands::import_preview_side,
+            commands::import_preview_katalon,
+            commands::import_commit,
+            commands::export_snippet,
+            commands::workspace_export_zip,
+            commands::workspace_preview_zip,
+            commands::workspace_import_zip,
         ])
         .build(tauri::generate_context!());
     match result {

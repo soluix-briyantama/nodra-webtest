@@ -19,6 +19,7 @@ notify-debouncer-full = "0.8"
 ulid = "3"
 base64 = { version = "0.23", default-features = false, features = ["std"] }
 keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service"] }
+zip = { version = "9", default-features = false }
 
 [dev-dependencies]
 tempfile = "3"

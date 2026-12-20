@@ -18,13 +18,14 @@ use tl_store::{
 };
 
 use crate::dto::{
-    BrowserDetectionDto, EditResultDto, ElementEntryDto, ElementUsageDto, EnvironmentDto,
-    FfmpegStatusDto, HistoryCursorDto, HistoryFilterDto, HistoryPageDto, IpcError,
+    BrowserDetectionDto, EditResultDto, ElementEntryDto, ElementHealthDto, ElementUsageDto,
+    EnvironmentDto, FfmpegStatusDto, HealProposalDto, HistoryCursorDto, HistoryFilterDto,
+    HistoryPageDto, ImportCommitSummaryDto, ImportPreviewDto, ImportPreviewTestDto, IpcError,
     LocatorTestResultDto, NamedProfileDto, ProfileDto, ProfileListDto, ProfileSaveDto,
     PruneReportDto, RecentEntryDto, RecordControlDto, RecorderDraftDto, RecorderEventDto,
     ReportFormatDto, RunDetailDto, RunStartedDto, SecretEntryDto, SecretListDto, SuiteDto,
     SuiteRunStartedDto, TestDocDto, TestSummaryDto, ValidationIssueDto, WorkspaceChangedDto,
-    WorkspaceInfoDto,
+    WorkspaceInfoDto, ZipExportSummaryDto, ZipImportSummaryDto, ZipPreviewDto,
 };
 use crate::state::{request_stop, ActiveRecorder, AppState, RunClaim};
 
@@ -1457,5 +1458,205 @@ pub async fn suite_run_start(
         effective_workers: cap.effective,
         workers_capped_reason: cap.capped_reason,
         warnings,
+    })
+}
+
+#[tauri::command]
+pub fn baseline_accept(
+    state: State<'_, AppState>,
+    name: String,
+    png_base64: String,
+) -> Result<String, IpcError> {
+    with_current(&state.current, |ws| ws.accept_baseline(&name, &png_base64))
+}
+
+#[tauri::command]
+pub fn heal_list_proposals(
+    state: State<'_, AppState>,
+    run_id: String,
+) -> Result<Vec<HealProposalDto>, IpcError> {
+    with_current(&state.current, |ws| {
+        ws.list_heal_proposals(&run_id)
+            .map(|list| list.into_iter().map(HealProposalDto::from).collect())
+    })
+}
+
+#[tauri::command]
+pub fn heal_accept_promotion(
+    state: State<'_, AppState>,
+    element_key: String,
+    locator_json: String,
+) -> Result<ElementEntryDto, IpcError> {
+    let locator: tl_core::Locator = serde_json::from_str(&locator_json).map_err(|e| {
+        IpcError::new(
+            ErrorCode::InvalidArgument,
+            format!("invalid locator JSON: {e}"),
+        )
+    })?;
+    with_current(&state.current, |ws| {
+        ws.apply_heal_promotion(&element_key, locator)
+            .map(to_element_dto)
+    })
+}
+
+#[tauri::command]
+pub fn locator_health_list(
+    state: State<'_, AppState>,
+    limit: Option<u32>,
+) -> Result<Vec<ElementHealthDto>, IpcError> {
+    with_current(&state.current, |ws| {
+        ws.list_unstable_elements(limit.unwrap_or(50))
+            .map(|list| list.into_iter().map(ElementHealthDto::from).collect())
+    })
+}
+
+fn preview_from_report(
+    ws: &tl_store::OpenWorkspace,
+    report: &tl_core::ImportReport,
+) -> ImportPreviewDto {
+    let rels: Vec<String> = report.tests.iter().map(|(p, _)| p.clone()).collect();
+    let conflicts = tl_store::detect_conflicts(ws.workspace_root(), &rels);
+    ImportPreviewDto {
+        tests: report
+            .tests
+            .iter()
+            .map(|(rel_path, t)| ImportPreviewTestDto {
+                rel_path: rel_path.clone(),
+                name: t.name.clone(),
+                step_count: u32::try_from(t.steps.len()).unwrap_or(u32::MAX),
+            })
+            .collect(),
+        conflicts,
+        unmapped: report.unmapped.clone(),
+        warnings: report.warnings.clone(),
+    }
+}
+
+#[tauri::command]
+pub fn import_preview_side(
+    state: State<'_, AppState>,
+    content: String,
+) -> Result<ImportPreviewDto, IpcError> {
+    let report = tl_core::parse_side_json(&content)
+        .map_err(|e| IpcError::new(ErrorCode::InvalidArgument, e.to_string()))?;
+    with_current(&state.current, |ws| Ok(preview_from_report(ws, &report)))
+}
+
+#[tauri::command]
+pub fn import_preview_katalon(
+    state: State<'_, AppState>,
+    name: String,
+    content: String,
+) -> Result<ImportPreviewDto, IpcError> {
+    let report = tl_core::parse_katalon_script(&name, &content);
+    with_current(&state.current, |ws| Ok(preview_from_report(ws, &report)))
+}
+
+#[tauri::command]
+pub fn import_commit(
+    state: State<'_, AppState>,
+    kind: String,
+    name: Option<String>,
+    content: String,
+    overwrite: std::collections::BTreeMap<String, bool>,
+) -> Result<ImportCommitSummaryDto, IpcError> {
+    let report = match kind.as_str() {
+        "side" => tl_core::parse_side_json(&content)
+            .map_err(|e| IpcError::new(ErrorCode::InvalidArgument, e.to_string()))?,
+        "katalon" => {
+            tl_core::parse_katalon_script(name.as_deref().unwrap_or("Katalon Test"), &content)
+        }
+        other => {
+            return Err(IpcError::new(
+                ErrorCode::InvalidArgument,
+                format!("unsupported import kind '{other}'"),
+            ));
+        }
+    };
+    with_current(&state.current, |ws| {
+        let sum = tl_store::commit_import_report(
+            &*state.deps.fs,
+            ws.workspace_root(),
+            &report,
+            &overwrite,
+        )?;
+        Ok(ImportCommitSummaryDto {
+            written_tests: sum.written_tests,
+            written_elements: sum.written_elements,
+            skipped: sum.skipped,
+        })
+    })
+}
+
+#[tauri::command]
+pub fn export_snippet(
+    state: State<'_, AppState>,
+    test_path: String,
+    language: String,
+) -> Result<tl_core::SnippetExport, IpcError> {
+    with_current(&state.current, |ws| {
+        let view = ws.read_test(&test_path)?;
+        let test = view.test.ok_or_else(|| {
+            tl_store::StoreError::InvalidArgument(format!("test '{test_path}' is read-only"))
+        })?;
+        let el_src = tl_store::load_element_source(&state.deps.fs, ws.workspace_root())?;
+        let out = match language.as_str() {
+            "playwright-ts" => tl_core::export_playwright_ts(&test, &*el_src),
+            "selenium-py" => tl_core::export_selenium_py(&test, &*el_src),
+            other => {
+                return Err(tl_store::StoreError::InvalidArgument(format!(
+                    "unsupported snippet language '{other}'"
+                )));
+            }
+        };
+        Ok(out)
+    })
+}
+
+#[tauri::command]
+pub fn workspace_export_zip(
+    state: State<'_, AppState>,
+    out_path: String,
+) -> Result<ZipExportSummaryDto, IpcError> {
+    let dest = require_absolute(&out_path)?;
+    with_current(&state.current, |ws| {
+        let sum = tl_store::export_workspace_zip(ws.workspace_root(), &dest)?;
+        Ok(ZipExportSummaryDto {
+            out_path: sum.out_path,
+            file_count: u32::try_from(sum.file_count).unwrap_or(u32::MAX),
+            total_bytes: sum.total_bytes,
+        })
+    })
+}
+
+#[tauri::command]
+pub fn workspace_preview_zip(
+    state: State<'_, AppState>,
+    zip_path: String,
+) -> Result<ZipPreviewDto, IpcError> {
+    let src = require_absolute(&zip_path)?;
+    with_current(&state.current, |ws| {
+        let prev = tl_store::preview_workspace_zip(ws.workspace_root(), &src)?;
+        Ok(ZipPreviewDto {
+            files: prev.files,
+            conflicts: prev.conflicts,
+        })
+    })
+}
+
+#[tauri::command]
+pub fn workspace_import_zip(
+    state: State<'_, AppState>,
+    zip_path: String,
+    overwrite: std::collections::BTreeMap<String, bool>,
+) -> Result<ZipImportSummaryDto, IpcError> {
+    let src = require_absolute(&zip_path)?;
+    with_current(&state.current, |ws| {
+        let sum =
+            tl_store::import_workspace_zip(&*state.deps.fs, ws.workspace_root(), &src, &overwrite)?;
+        Ok(ZipImportSummaryDto {
+            written: sum.written,
+            skipped: sum.skipped,
+        })
     })
 }

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-workspace-preview-zip"
+description = "Enables the workspace_preview_zip command without any pre-configured scope."
+commands.allow = ["workspace_preview_zip"]
+
+[[permission]]
+identifier = "deny-workspace-preview-zip"
+description = "Denies the workspace_preview_zip command without any pre-configured scope."
+commands.deny = ["workspace_preview_zip"]

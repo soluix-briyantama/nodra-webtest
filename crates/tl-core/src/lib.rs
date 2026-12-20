@@ -8,6 +8,7 @@ pub mod environment;
 pub mod error;
 pub mod heal;
 pub mod ids;
+pub mod import;
 pub mod locator;
 pub mod options;
 pub mod ports;
@@ -35,6 +36,10 @@ pub use environment::{
 pub use error::ErrorCode;
 pub use heal::{score_candidates, DomNodeSnapshot, HealCandidate};
 pub use ids::{IdError, TestId, WorkspaceId};
+pub use import::{
+    export_playwright_ts, export_selenium_py, parse_katalon_script, parse_side_json, ImportError,
+    ImportReport, SkippedStep, SnippetExport, UnmappedItem, KATALON_SUPPORTED_COMMANDS,
+};
 pub use locator::{
     fragile_reasons, rank_candidates, rank_locators, resolve_locator_order, CandidateLocator,
     FragileReason, LocatorKind, DEFAULT_LOCATOR_ORDER,

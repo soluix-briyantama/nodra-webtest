@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-workspace-export-zip"
+description = "Enables the workspace_export_zip command without any pre-configured scope."
+commands.allow = ["workspace_export_zip"]
+
+[[permission]]
+identifier = "deny-workspace-export-zip"
+description = "Denies the workspace_export_zip command without any pre-configured scope."
+commands.deny = ["workspace_export_zip"]

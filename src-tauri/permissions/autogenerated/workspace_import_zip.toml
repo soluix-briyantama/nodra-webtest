@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-workspace-import-zip"
+description = "Enables the workspace_import_zip command without any pre-configured scope."
+commands.allow = ["workspace_import_zip"]
+
+[[permission]]
+identifier = "deny-workspace-import-zip"
+description = "Denies the workspace_import_zip command without any pre-configured scope."
+commands.deny = ["workspace_import_zip"]

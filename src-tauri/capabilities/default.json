@@ -59,6 +59,17 @@
     "allow-suite-list",
     "allow-suite-save",
     "allow-suite-delete",
-    "allow-suite-run-start"
+    "allow-suite-run-start",
+    "allow-baseline-accept",
+    "allow-heal-list-proposals",
+    "allow-heal-accept-promotion",
+    "allow-locator-health-list",
+    "allow-import-preview-side",
+    "allow-import-preview-katalon",
+    "allow-import-commit",
+    "allow-export-snippet",
+    "allow-workspace-export-zip",
+    "allow-workspace-preview-zip",
+    "allow-workspace-import-zip"
   ]
 }

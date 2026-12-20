@@ -1,6 +1,7 @@
 //! Workspace files and SQLite persistence.
 
 pub mod app_settings;
+pub mod archive;
 pub mod atomic;
 pub mod baselines;
 pub mod clock;
@@ -26,6 +27,10 @@ pub mod watch;
 pub mod yaml;
 
 pub use app_settings::{AppSettings, AppSettingsStore};
+pub use archive::{
+    commit_import_report, detect_conflicts, export_workspace_zip, import_workspace_zip,
+    preview_workspace_zip, ImportCommitSummary, ZipExportSummary, ZipImportSummary, ZipPreview,
+};
 pub use atomic::{atomic_write, clean_stale_temps, TEMP_SUFFIX};
 pub use baselines::{delete_baseline, list_baselines, read_baseline, save_baseline, BASELINES_DIR};
 pub use clock::SystemClock;

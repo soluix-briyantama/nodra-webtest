@@ -7,6 +7,7 @@
   import RecorderPanel from '../components/RecorderPanel.svelte';
   import EnvironmentManager from '../components/EnvironmentManager.svelte';
   import SecretManager from '../components/SecretManager.svelte';
+  import ImportDialog from '../components/ImportDialog.svelte';
   import SuiteManager from '../components/SuiteManager.svelte';
   import { environments } from '../state/environments.svelte';
   import { describeError } from '../ipc/errors';
@@ -42,6 +43,7 @@
   let editingEnvironments = $state(false);
   let editingSecrets = $state(false);
   let recording = $state(false);
+  let importing = $state(false);
   let sidebarTab = $state<'tests' | 'elements' | 'suites'>('tests');
   const change = $derived(workspace.externalChanges[MANIFEST]);
   const info = $derived(workspace.info);
@@ -76,6 +78,7 @@
     <button type="button" class="btn" onclick={enterHistory} disabled={workspace.busy}>History</button>
     <button type="button" class="btn" onclick={() => (recording = true)} disabled={workspace.busy}>Record</button>
     <button type="button" class="btn" onclick={() => (editingSecrets = true)} disabled={workspace.busy}>Secrets</button>
+    <button type="button" class="btn" onclick={() => (importing = true)} disabled={workspace.busy}>Import / Export</button>
     <button type="button" class="btn" onclick={() => (editingProfiles = true)} disabled={workspace.busy}>Browser profiles</button>
     <button type="button" class="btn" onclick={() => workspace.close()} disabled={workspace.busy}>Close workspace</button>
   </header>
@@ -154,6 +157,7 @@
   {#if editingEnvironments}<EnvironmentManager oncancel={() => (editingEnvironments = false)} />{/if}
   {#if editingSecrets}<SecretManager oncancel={() => (editingSecrets = false)} />{/if}
   {#if recording}<RecorderPanel oncancel={() => (recording = false)} />{/if}
+  {#if importing}<ImportDialog onclose={() => (importing = false)} />{/if}
   {#if confirming}
     <ConfirmDialog message={`Discard your unsaved edits to ${MANIFEST}?`} confirmLabel="Discard edits" onconfirm={discard} oncancel={() => (confirming = false)} />
   {/if}
