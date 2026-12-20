@@ -78,29 +78,41 @@ fn under(base: &Option<PathBuf>, rel: &[&str]) -> Option<PathBuf> {
 }
 
 fn candidates(kind: BrowserKind, env: &DetectEnv) -> Vec<PathBuf> {
-    let chrome = kind == BrowserKind::Chrome;
-    let list: Vec<Option<PathBuf>> = match env.os {
-        Os::Windows => {
+    let list: Vec<Option<PathBuf>> = match (env.os, kind) {
+        (Os::Windows, BrowserKind::Chrome) => {
             let c = ["Google", "Chrome", "Application", "chrome.exe"];
-            let e = ["Microsoft", "Edge", "Application", "msedge.exe"];
-            if chrome {
-                vec![
-                    under(&env.program_files, &c),
-                    under(&env.program_files_x86, &c),
-                    under(&env.local_app_data, &c),
-                ]
-            } else {
-                vec![
-                    under(&env.program_files_x86, &e),
-                    under(&env.program_files, &e),
-                ]
-            }
+            vec![
+                under(&env.program_files, &c),
+                under(&env.program_files_x86, &c),
+                under(&env.local_app_data, &c),
+            ]
         }
-        Os::MacOs => {
-            let rel: &[&str] = if chrome {
-                &["Google Chrome.app", "Contents", "MacOS", "Google Chrome"]
-            } else {
-                &["Microsoft Edge.app", "Contents", "MacOS", "Microsoft Edge"]
+        (Os::Windows, BrowserKind::Edge) => {
+            let e = ["Microsoft", "Edge", "Application", "msedge.exe"];
+            vec![
+                under(&env.program_files_x86, &e),
+                under(&env.program_files, &e),
+            ]
+        }
+        (Os::Windows, BrowserKind::Firefox) => {
+            let f = ["Mozilla Firefox", "firefox.exe"];
+            vec![
+                under(&env.program_files, &f),
+                under(&env.program_files_x86, &f),
+            ]
+        }
+        (Os::Windows, BrowserKind::Safari) => Vec::new(),
+        (Os::MacOs, BrowserKind::Safari) => {
+            vec![Some(PathBuf::from(
+                "/Applications/Safari.app/Contents/MacOS/Safari",
+            ))]
+        }
+        (Os::MacOs, _) => {
+            let rel: &[&str] = match kind {
+                BrowserKind::Chrome => &["Google Chrome.app", "Contents", "MacOS", "Google Chrome"],
+                BrowserKind::Edge => &["Microsoft Edge.app", "Contents", "MacOS", "Microsoft Edge"],
+                BrowserKind::Firefox => &["Firefox.app", "Contents", "MacOS", "firefox"],
+                BrowserKind::Safari => unreachable!(),
             };
             vec![
                 Some(
@@ -110,22 +122,27 @@ fn candidates(kind: BrowserKind, env: &DetectEnv) -> Vec<PathBuf> {
                 under(&env.home, &[&["Applications"], rel].concat()),
             ]
         }
-        Os::Linux => {
-            let l: &[&str] = if chrome {
-                &[
-                    "/usr/bin/google-chrome-stable",
-                    "/usr/bin/google-chrome",
-                    "/opt/google/chrome/chrome",
-                ]
-            } else {
-                &[
-                    "/usr/bin/microsoft-edge-stable",
-                    "/usr/bin/microsoft-edge",
-                    "/opt/microsoft/msedge/msedge",
-                ]
-            };
-            l.iter().map(|s| Some(PathBuf::from(s))).collect()
-        }
+        (Os::Linux, BrowserKind::Chrome) => [
+            "/usr/bin/google-chrome-stable",
+            "/usr/bin/google-chrome",
+            "/opt/google/chrome/chrome",
+        ]
+        .iter()
+        .map(|s| Some(PathBuf::from(s)))
+        .collect(),
+        (Os::Linux, BrowserKind::Edge) => [
+            "/usr/bin/microsoft-edge-stable",
+            "/usr/bin/microsoft-edge",
+            "/opt/microsoft/msedge/msedge",
+        ]
+        .iter()
+        .map(|s| Some(PathBuf::from(s)))
+        .collect(),
+        (Os::Linux, BrowserKind::Firefox) => ["/usr/bin/firefox", "/snap/bin/firefox"]
+            .iter()
+            .map(|s| Some(PathBuf::from(s)))
+            .collect(),
+        (Os::Linux, BrowserKind::Safari) => Vec::new(),
     };
     list.into_iter().flatten().collect()
 }

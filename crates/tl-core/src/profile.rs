@@ -8,15 +8,24 @@ use std::path::{Component, Path};
 pub enum BrowserKind {
     Chrome,
     Edge,
+    Firefox,
+    Safari,
 }
 
 impl BrowserKind {
-    pub const ALL: [BrowserKind; 2] = [BrowserKind::Chrome, BrowserKind::Edge];
+    pub const ALL: [BrowserKind; 4] = [
+        BrowserKind::Chrome,
+        BrowserKind::Edge,
+        BrowserKind::Firefox,
+        BrowserKind::Safari,
+    ];
 
     pub fn name(self) -> &'static str {
         match self {
             BrowserKind::Chrome => "chrome",
             BrowserKind::Edge => "edge",
+            BrowserKind::Firefox => "firefox",
+            BrowserKind::Safari => "safari",
         }
     }
 
@@ -24,6 +33,8 @@ impl BrowserKind {
         match self {
             BrowserKind::Chrome => "Google Chrome",
             BrowserKind::Edge => "Microsoft Edge",
+            BrowserKind::Firefox => "Mozilla Firefox",
+            BrowserKind::Safari => "Apple Safari",
         }
     }
 
@@ -218,7 +229,9 @@ pub fn validate_profile(p: &Profile) -> Vec<ProfileIssue> {
                 "browser",
                 C::UnsupportedBrowser,
                 Error,
-                format!("Browser \"{b}\" is not supported yet. Use chrome or edge"),
+                format!(
+                    "Browser \"{b}\" is not supported yet. Use chrome, edge, firefox, or safari"
+                ),
             ));
         }
     }
@@ -434,7 +447,7 @@ mod tests {
     #[test]
     fn browser() {
         let p = Profile {
-            browser: Some("firefox".into()),
+            browser: Some("opera".into()),
             ..Default::default()
         };
         check(
@@ -442,13 +455,15 @@ mod tests {
             "browser",
             C::UnsupportedBrowser,
             Error,
-            "Browser \"firefox\" is not supported yet. Use chrome or edge",
+            "Browser \"opera\" is not supported yet. Use chrome, edge, firefox, or safari",
         );
-        let p = Profile {
-            browser: Some("edge".into()),
-            ..Default::default()
-        };
-        assert!(validate_profile(&p).is_empty());
+        for b in ["chrome", "edge", "firefox", "safari"] {
+            let p = Profile {
+                browser: Some(b.into()),
+                ..Default::default()
+            };
+            assert!(validate_profile(&p).is_empty(), "{b} should be supported");
+        }
     }
 
     #[test]

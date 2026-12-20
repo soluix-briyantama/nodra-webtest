@@ -190,6 +190,18 @@ struct CliDriverFactory {
 #[async_trait::async_trait]
 impl DriverFactory for CliDriverFactory {
     async fn create(&self) -> Result<Arc<dyn BrowserDriver>, DriverError> {
+        if matches!(
+            self.browser.kind,
+            BrowserKind::Firefox | BrowserKind::Safari
+        ) {
+            let wd = tl_driver::webdriver::WebDriverDriver::launch(
+                self.browser.kind,
+                &self.profile,
+                self.test_id_attribute.clone(),
+            )
+            .await?;
+            return Ok(Arc::new(wd));
+        }
         let process = BrowserProcess::launch(&self.browser, &self.profile, &self.env)
             .await
             .map_err(|e| DriverError::Protocol(e.to_string()))?;
@@ -489,24 +501,44 @@ async fn cmd_run(matches: &clap::ArgMatches) -> u8 {
             }
         };
 
-        let process = match BrowserProcess::launch(&found_browser, &profile, &detect_env).await {
-            Ok(p) => p,
-            Err(e) => {
-                eprintln!("error: browser launch failed: {e}");
-                return 3;
+        let driver: Arc<dyn BrowserDriver> = match wanted {
+            Some(k @ (BrowserKind::Firefox | BrowserKind::Safari)) => {
+                match tl_driver::webdriver::WebDriverDriver::launch(
+                    k,
+                    &profile,
+                    snap.test_id_attribute.clone(),
+                )
+                .await
+                {
+                    Ok(d) => Arc::new(d),
+                    Err(e) => {
+                        eprintln!("error: WebDriver launch failed: {e}");
+                        return 3;
+                    }
+                }
             }
-        };
-        let driver = match CdpDriver::connect_launched(
-            process,
-            snap.test_id_attribute.clone(),
-            Emulation::from_profile(&profile),
-        )
-        .await
-        {
-            Ok(d) => Arc::new(d) as Arc<dyn BrowserDriver>,
-            Err(e) => {
-                eprintln!("error: browser connection failed: {e}");
-                return 3;
+            _ => {
+                let process =
+                    match BrowserProcess::launch(&found_browser, &profile, &detect_env).await {
+                        Ok(p) => p,
+                        Err(e) => {
+                            eprintln!("error: browser launch failed: {e}");
+                            return 3;
+                        }
+                    };
+                match CdpDriver::connect_launched(
+                    process,
+                    snap.test_id_attribute.clone(),
+                    Emulation::from_profile(&profile),
+                )
+                .await
+                {
+                    Ok(d) => Arc::new(d),
+                    Err(e) => {
+                        eprintln!("error: browser connection failed: {e}");
+                        return 3;
+                    }
+                }
             }
         };
 

@@ -15,7 +15,7 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = [] }
 tl-core = { path = "../crates/tl-core", features = ["ts"] }
 tl-engine = { path = "../crates/tl-engine" }
-tl-driver = { path = "../crates/tl-driver" }
+tl-driver = { path = "../crates/tl-driver", features = ["webdriver"] }
 tl-store = { path = "../crates/tl-store" }
 tauri-plugin-dialog = "2"
 tauri-plugin-updater = "2"

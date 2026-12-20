@@ -356,28 +356,51 @@ pub async fn run_start(
         .browser
         .as_deref()
         .and_then(BrowserKind::from_name);
-    let Some(found) = det.choose(wanted) else {
-        let msg = match (det.is_empty(), wanted) {
-            (false, Some(k)) => format!("{} is not installed", k.display_name()),
-            _ => "no Chrome or Edge was found".to_owned(),
-        };
-        return Err(IpcError::new(ErrorCode::BrowserUnavailable, msg));
+    let (driver, browser_name, browser_version): (
+        Arc<dyn tl_driver::port::BrowserDriver>,
+        String,
+        String,
+    ) = match wanted {
+        Some(k @ (BrowserKind::Firefox | BrowserKind::Safari)) => {
+            let wd = tl_driver::webdriver::WebDriverDriver::launch(
+                k,
+                &snap.profile,
+                snap.test_id_attribute.clone(),
+            )
+            .await
+            .map_err(|e| IpcError::new(ErrorCode::BrowserLaunchFailed, e.to_string()))?;
+            (Arc::new(wd), k.display_name().to_owned(), "unknown".into())
+        }
+        _ => {
+            let Some(found) = det.choose(wanted) else {
+                let msg = match (det.is_empty(), wanted) {
+                    (false, Some(k)) => format!("{} is not installed", k.display_name()),
+                    _ => "no Chrome or Edge was found".to_owned(),
+                };
+                return Err(IpcError::new(ErrorCode::BrowserUnavailable, msg));
+            };
+            let process = BrowserProcess::launch(found, &snap.profile, &env)
+                .await
+                .map_err(|e| IpcError::new(ErrorCode::BrowserLaunchFailed, e.to_string()))?;
+            let cdp = CdpDriver::connect_launched(
+                process,
+                snap.test_id_attribute.clone(),
+                Emulation::from_profile(&snap.profile),
+            )
+            .await
+            .map_err(|e| {
+                IpcError::new(
+                    ErrorCode::BrowserLaunchFailed,
+                    format!("could not start the browser session: {e}"),
+                )
+            })?;
+            (
+                Arc::new(cdp),
+                found.name.clone(),
+                found.version.clone().unwrap_or_else(|| "unknown".into()),
+            )
+        }
     };
-    let process = BrowserProcess::launch(found, &snap.profile, &env)
-        .await
-        .map_err(|e| IpcError::new(ErrorCode::BrowserLaunchFailed, e.to_string()))?;
-    let driver = CdpDriver::connect_launched(
-        process,
-        snap.test_id_attribute.clone(),
-        Emulation::from_profile(&snap.profile),
-    )
-    .await
-    .map_err(|e| {
-        IpcError::new(
-            ErrorCode::BrowserLaunchFailed,
-            format!("could not start the browser session: {e}"),
-        )
-    })?;
     let meta = RunMeta {
         run_id: run_id.clone(),
         kind: RunKind::Test,
@@ -386,8 +409,8 @@ pub async fn run_start(
         environment: snap.environment.clone(),
         profile: snap.profile_name.clone(),
         app_version: env!("CARGO_PKG_VERSION").to_owned(),
-        browser_name: found.name.clone(),
-        browser_version: found.version.clone().unwrap_or_else(|| "unknown".into()),
+        browser_name,
+        browser_version,
         settings_json: settings_json(
             snap.test.retries,
             snap.default_timeout_ms,
@@ -412,7 +435,6 @@ pub async fn run_start(
     .await
     .ok()
     .flatten();
-    let driver: Arc<dyn tl_driver::port::BrowserDriver> = Arc::new(driver);
     let ports = EnginePorts {
         driver: driver.clone(),
         clock: state.deps.clock.clone(),
@@ -1205,6 +1227,18 @@ impl tl_engine::scheduler::DriverFactory for CdpDriverFactory {
     async fn create(
         &self,
     ) -> Result<Arc<dyn tl_driver::port::BrowserDriver>, tl_core::DriverError> {
+        if matches!(
+            self.browser.kind,
+            BrowserKind::Firefox | BrowserKind::Safari
+        ) {
+            let wd = tl_driver::webdriver::WebDriverDriver::launch(
+                self.browser.kind,
+                &self.profile,
+                self.test_id_attribute.clone(),
+            )
+            .await?;
+            return Ok(Arc::new(wd));
+        }
         let process = BrowserProcess::launch(&self.browser, &self.profile, &self.env)
             .await
             .map_err(|e| tl_core::DriverError::Protocol(e.to_string()))?;
