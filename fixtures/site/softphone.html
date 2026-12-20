@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Softphone Permission Fixture</title>
+  </head>
+  <body>
+    <main>
+      <h1>Softphone Readiness</h1>
+      <button id="check-mic" type="button">Request Microphone</button>
+      <button id="check-notif" type="button">Request Notification</button>
+      <p id="mic-status" data-testid="mic-status">idle</p>
+      <p id="notif-status" data-testid="notif-status">idle</p>
+    </main>
+    <script>
+      document.getElementById('check-mic').addEventListener('click', async () => {
+        const out = document.getElementById('mic-status');
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          stream.getTracks().forEach((t) => t.stop());
+          out.textContent = 'granted';
+        } catch (err) {
+          out.textContent = 'denied:' + (err && err.name ? err.name : 'error');
+        }
+      });
+      document.getElementById('check-notif').addEventListener('click', async () => {
+        const out = document.getElementById('notif-status');
+        if (typeof Notification === 'undefined') {
+          out.textContent = 'unsupported';
+          return;
+        }
+        try {
+          out.textContent = await Notification.requestPermission();
+        } catch {
+          out.textContent = 'denied';
+        }
+      });
+    </script>
+  </body>
+</html>

@@ -114,11 +114,16 @@ impl Controller {
         &mut self,
         next_seq: u32,
         reason: PauseReason,
+        prompt: Option<String>,
         emit_paused: bool,
         observer: &dyn RunObserver,
     ) -> Gate {
         if emit_paused {
-            observer.on_event(RunEvent::Paused { next_seq, reason });
+            observer.on_event(RunEvent::Paused {
+                next_seq,
+                reason,
+                prompt,
+            });
         }
         loop {
             tokio::select! {
@@ -155,7 +160,8 @@ impl Controller {
         let Some(reason) = self.pending.take() else {
             return Gate::Go;
         };
-        self.wait_paused(next_seq, reason, true, observer).await
+        self.wait_paused(next_seq, reason, None, true, observer)
+            .await
     }
 }
 
@@ -194,12 +200,14 @@ mod tests {
             vec![
                 RunEvent::Paused {
                     next_seq: 2,
-                    reason: PauseReason::Requested
+                    reason: PauseReason::Requested,
+                    prompt: None,
                 },
                 RunEvent::Resumed,
                 RunEvent::Paused {
                     next_seq: 3,
-                    reason: PauseReason::StepOver
+                    reason: PauseReason::StepOver,
+                    prompt: None,
                 },
                 RunEvent::Resumed,
             ]
@@ -224,7 +232,8 @@ mod tests {
             o.events()[0],
             RunEvent::Paused {
                 next_seq: 2,
-                reason: PauseReason::Requested
+                reason: PauseReason::Requested,
+                prompt: None,
             }
         );
     }

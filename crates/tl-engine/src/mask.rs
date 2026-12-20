@@ -160,10 +160,14 @@ impl Masker {
                     self.mask_error(err);
                 }
             }
+            RunEvent::Paused { prompt, .. } => {
+                if let Some(p) = prompt.as_mut() {
+                    *p = self.mask_str(p);
+                }
+            }
             RunEvent::Started { .. }
             | RunEvent::AttemptStarted { .. }
             | RunEvent::StepStarted { .. }
-            | RunEvent::Paused { .. }
             | RunEvent::Resumed
             | RunEvent::ArtifactRecorded { .. } => {}
         }

@@ -27,7 +27,8 @@ lc_enum!(RunStatus {
 lc_enum!(PauseReason {
     Requested,
     StepOver,
-    Failure
+    Failure,
+    ManualStep
 });
 lc_enum!(RunControl {
     Pause,
@@ -170,6 +171,8 @@ pub enum RunEvent {
     Paused {
         next_seq: u32,
         reason: PauseReason,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        prompt: Option<String>,
     },
     Resumed,
     TryStepFinished {
@@ -272,6 +275,7 @@ mod tests {
         let v = serde_json::to_value(RunEvent::Paused {
             next_seq: 3,
             reason: PauseReason::StepOver,
+            prompt: None,
         })
         .unwrap();
         assert_eq!(

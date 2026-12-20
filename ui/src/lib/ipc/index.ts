@@ -12,6 +12,7 @@ import type { RecentEntryDto } from './generated/RecentEntryDto';
 import type { ConsoleEntry } from './generated/ConsoleEntry';
 import type { Evidence } from './generated/Evidence';
 import type { NetworkFailure } from './generated/NetworkFailure';
+import type { PauseReason } from './generated/PauseReason';
 import type { RunControl } from './generated/RunControl';
 import type { RunError } from './generated/RunError';
 import type { RunEvent } from './generated/RunEvent';
@@ -106,6 +107,7 @@ export type {
   IssueCode,
   Param,
   RecentEntryDto,
+  PauseReason,
   RunControl,
   RunError,
   RunEvent,

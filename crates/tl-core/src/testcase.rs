@@ -31,12 +31,13 @@ pub enum ActionKind {
     StoreValue,
     Screenshot,
     RunTest,
+    Pause,
     Widget,
     Script,
 }
 
 impl ActionKind {
-    pub const ALL: [ActionKind; 23] = [
+    pub const ALL: [ActionKind; 24] = [
         Self::Navigate,
         Self::Click,
         Self::DoubleClick,
@@ -58,13 +59,14 @@ impl ActionKind {
         Self::StoreValue,
         Self::Screenshot,
         Self::RunTest,
+        Self::Pause,
         Self::Widget,
         Self::Script,
     ];
 
     /// Actions offered when adding a step (R2.2). `Widget` is E16, `Script` is Fase 4:
     /// both stay readable and writable.
-    pub const EDITOR: [ActionKind; 21] = [
+    pub const EDITOR: [ActionKind; 22] = [
         Self::Navigate,
         Self::Click,
         Self::DoubleClick,
@@ -86,6 +88,7 @@ impl ActionKind {
         Self::StoreValue,
         Self::Screenshot,
         Self::RunTest,
+        Self::Pause,
     ];
 
     /// The camelCase name used in files.
@@ -112,6 +115,7 @@ impl ActionKind {
             Self::StoreValue => "storeValue",
             Self::Screenshot => "screenshot",
             Self::RunTest => "runTest",
+            Self::Pause => "pause",
             Self::Widget => "widget",
             Self::Script => "script",
         }
@@ -369,7 +373,7 @@ mod tests {
 
     #[test]
     fn names_round_trip() {
-        assert_eq!(ActionKind::ALL.len(), 23);
+        assert_eq!(ActionKind::ALL.len(), 24);
         for a in ActionKind::ALL {
             assert_eq!(serde_json::to_value(a).unwrap(), json!(a.name()));
             assert_eq!(ActionKind::from_name(a.name()), Some(a));

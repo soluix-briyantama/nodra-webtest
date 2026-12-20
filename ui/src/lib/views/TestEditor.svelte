@@ -137,6 +137,13 @@
   {/if}
   {#if tests.error}<p class="error" role="alert">{describeError(tests.error, tests.errorOp)}</p>{/if}
   {#if runState.error}<p class="error" role="alert">{describeError(runState.error, 'Run')}</p>{/if}
+  {#if runState.phase === 'paused' && runState.pauseReason === 'manualStep'}
+    <Banner
+      tone="info"
+      message={runState.pausePrompt ?? 'Complete manual step in browser, then click Resume'}
+      actions={[{ label: 'Resume', onclick: () => ctl('resume') }]}
+    />
+  {/if}
   <p role="status" class="sr-only">{runState.announcement}</p>
   {#if doc.readOnly}
     <pre class="raw">{doc.raw}</pre>

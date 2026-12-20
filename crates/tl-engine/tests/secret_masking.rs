@@ -193,6 +193,7 @@ async fn masks_secret_across_events_errors_and_evidence() {
         data_rows: Vec::new(),
         seed: None,
         locator_order: vec![],
+        interactive: true,
         pause_on_failure: false,
         record_video_on_failure: false,
         default_timeout_ms: 500,

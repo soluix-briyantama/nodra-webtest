@@ -85,6 +85,29 @@ pub fn launch_args(profile: &Profile, user_data_dir: &Path) -> Vec<String> {
     if let Some(l) = &profile.locale {
         a.push(format!("--lang={l}"));
     }
+    let has_flag = |f: &str| profile.flags.iter().any(|x| x == f);
+    let allow_media = matches!(
+        profile.permissions.get("camera").map(String::as_str),
+        Some("allow")
+    ) || matches!(
+        profile.permissions.get("microphone").map(String::as_str),
+        Some("allow")
+    );
+    if allow_media {
+        for flag in [
+            "--use-fake-ui-for-media-stream",
+            "--use-fake-device-for-media-stream",
+        ] {
+            if !has_flag(flag) {
+                a.push(flag.to_owned());
+            }
+        }
+    }
+    let any_allow = profile.permissions.values().any(|v| v == "allow");
+    let any_deny = profile.permissions.values().any(|v| v == "deny");
+    if any_deny && !any_allow && !has_flag("--deny-permission-prompts") {
+        a.push("--deny-permission-prompts".to_owned());
+    }
     a.extend(profile.flags.iter().cloned());
     a.push("about:blank".to_owned());
     a

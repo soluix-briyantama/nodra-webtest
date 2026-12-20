@@ -62,6 +62,7 @@ pub struct RunRequest {
     pub data_rows: Vec<DataRow>,
     pub seed: Option<u64>,
     pub locator_order: Vec<LocatorKind>,
+    pub interactive: bool,
     pub pause_on_failure: bool,
     pub record_video_on_failure: bool,
     pub default_timeout_ms: u32,

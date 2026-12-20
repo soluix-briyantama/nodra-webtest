@@ -1,5 +1,5 @@
 import * as ipc from '../ipc';
-import type { IpcError, RunControl, RunError, RunEvent, RunSelection, RunStatus, StepResult } from '../ipc';
+import type { IpcError, PauseReason, RunControl, RunError, RunEvent, RunSelection, RunStatus, StepResult } from '../ipc';
 
 export type RunPhase = 'idle' | 'running' | 'paused' | 'finished';
 
@@ -13,6 +13,8 @@ class RunState {
   nested = $state.raw<StepResult[]>([]);
   current = $state.raw<{ stepId: string } | null>(null);
   attempt = $state.raw<{ n: number; of: number } | null>(null);
+  pauseReason = $state.raw<PauseReason | null>(null);
+  pausePrompt = $state.raw<string | null>(null);
   summary = $state.raw<{ status: RunStatus; error: RunError | null } | null>(null);
   announcement = $state.raw('');
   error = $state.raw<IpcError | null>(null);
@@ -59,6 +61,8 @@ class RunState {
     this.#clearResults();
     this.current = null;
     this.attempt = null;
+    this.pauseReason = null;
+    this.pausePrompt = null;
     this.summary = null;
     this.announcement = '';
     this.error = null;
@@ -92,10 +96,17 @@ class RunState {
         break;
       case 'paused':
         this.phase = 'paused';
-        this.announcement = `Paused before step ${e.nextSeq}`;
+        this.pauseReason = e.reason;
+        this.pausePrompt = e.prompt ?? null;
+        this.announcement =
+          e.reason === 'manualStep'
+            ? (e.prompt ?? 'Complete manual step in browser, then click Resume')
+            : `Paused before step ${e.nextSeq}`;
         break;
       case 'resumed':
         this.phase = 'running';
+        this.pauseReason = null;
+        this.pausePrompt = null;
         break;
       case 'tryStepFinished':
         this.results = { ...this.results, [e.result.stepId]: e.result };
@@ -106,6 +117,8 @@ class RunState {
       case 'finished':
         this.phase = 'finished';
         this.current = null;
+        this.pauseReason = null;
+        this.pausePrompt = null;
         this.summary = { status: e.status, error: e.error };
         this.announcement = this.summaryText();
         break;

@@ -464,7 +464,13 @@ impl Engine {
                     self.run_try_step(&try_s, test, params, stack).await;
                     gate = self
                         .ctl
-                        .wait_paused(self.seq + 1, PauseReason::Requested, false, &*self.observer)
+                        .wait_paused(
+                            self.seq + 1,
+                            PauseReason::Requested,
+                            None,
+                            false,
+                            &*self.observer,
+                        )
                         .await;
                 }
             }
@@ -556,7 +562,7 @@ impl Engine {
                 loop {
                     let g = self
                         .ctl
-                        .wait_paused(seq, PauseReason::Failure, first, &*self.observer)
+                        .wait_paused(seq, PauseReason::Failure, None, first, &*self.observer)
                         .await;
                     first = false;
                     match g {
@@ -739,6 +745,36 @@ impl Engine {
             self.call_test(&rs, seq, stack).await?;
             return Ok(StepOutcome::default());
         }
+        if rs.action == ActionKind::Pause {
+            if !self.req.interactive {
+                return Err(failed(
+                    RunErrorCode::UnsupportedAction,
+                    "Manual pause step cannot resume in headless CLI; use saved storageState or a non-captcha environment",
+                ));
+            }
+            let prompt = rs.value.clone().filter(|s| !s.trim().is_empty());
+            let mut first = true;
+            loop {
+                let g = self
+                    .ctl
+                    .wait_paused(
+                        seq,
+                        PauseReason::ManualStep,
+                        prompt.clone(),
+                        first,
+                        &*self.observer,
+                    )
+                    .await;
+                first = false;
+                match g {
+                    Gate::Go | Gate::ReplaceAndResume(_) => return Ok(StepOutcome::default()),
+                    Gate::Stop => return Err(StepError::Cancelled),
+                    Gate::TryStep(try_s) => {
+                        Box::pin(self.run_try_step(&try_s, test, params, stack)).await;
+                    }
+                }
+            }
+        }
         let ms = rs
             .option_u32("timeoutMs")
             .filter(|m| (1..=600_000).contains(m))
@@ -917,6 +953,7 @@ mod tests {
             data_rows: Vec::new(),
             seed: None,
             locator_order: vec![],
+            interactive: true,
             pause_on_failure: false,
             record_video_on_failure: false,
             default_timeout_ms: 2000,

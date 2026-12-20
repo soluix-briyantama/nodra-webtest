@@ -103,6 +103,7 @@ async fn run_steps(
         data_rows: Vec::new(),
         seed: None,
         locator_order: vec![],
+        interactive: true,
         pause_on_failure: false,
         record_video_on_failure: false,
         default_timeout_ms: timeout_ms,

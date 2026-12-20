@@ -752,7 +752,7 @@ mod tests {
                     } else {
                         None
                     },
-                    action: ActionKind::EDITOR[rng.below(21)],
+                    action: ActionKind::EDITOR[rng.below(ActionKind::EDITOR.len())],
                 },
                 1 => EditCommand::DuplicateStep { id },
                 2 => EditCommand::DeleteStep { id },

@@ -22,6 +22,7 @@ export const ACTION_LABELS = {
   storeValue: 'store value',
   screenshot: 'screenshot',
   runTest: 'run test',
+  pause: 'pause',
   widget: 'widget',
   script: 'script',
 } satisfies Record<ActionKind, string>;

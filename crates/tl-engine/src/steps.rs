@@ -472,6 +472,10 @@ pub(crate) async fn execute(
             RunErrorCode::Internal,
             "runTest is handled by the run loop",
         )),
+        A::Pause => Err(failed(
+            RunErrorCode::Internal,
+            "pause is handled by the run loop",
+        )),
         A::Widget => {
             let locs = locators_of(cx, step)?;
             let (rl, el) = resolve_actionable(cx, &locs, REACH).await?;

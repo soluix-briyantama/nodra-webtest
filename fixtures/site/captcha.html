@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Captcha Gate Stand-In</title>
+  </head>
+  <body>
+    <main>
+      <h1>Protected Sign-In</h1>
+      <label>
+        <input id="captcha-check" type="checkbox" />
+        I am human (manual step stand-in)
+      </label>
+      <button id="continue-btn" type="button" disabled>Continue</button>
+      <p id="status" data-testid="gate-status">Locked</p>
+    </main>
+    <script>
+      const check = document.getElementById('captcha-check');
+      const btn = document.getElementById('continue-btn');
+      const status = document.getElementById('status');
+      check.addEventListener('change', () => {
+        btn.disabled = !check.checked;
+      });
+      btn.addEventListener('click', () => {
+        if (check.checked) {
+          status.textContent = 'Unlocked';
+          document.cookie = 'session_state=verified; path=/';
+        }
+      });
+    </script>
+  </body>
+</html>

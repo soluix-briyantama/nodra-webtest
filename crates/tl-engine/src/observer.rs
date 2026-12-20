@@ -64,6 +64,7 @@ mod tests {
             RunEvent::Paused {
                 next_seq: 1,
                 reason: PauseReason::StepOver,
+                prompt: None,
             },
             RunEvent::Resumed,
             RunEvent::AttemptStarted {
