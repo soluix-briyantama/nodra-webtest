@@ -24,7 +24,7 @@ use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 const WORLD: &str = "tl-agent";
-const CONNECT_BUDGET: Duration = Duration::from_secs(15);
+const CONNECT_BUDGET: Duration = Duration::from_secs(30);
 const EVENT_CALL: Duration = Duration::from_secs(5);
 const WORLD_POLL: Duration = Duration::from_millis(10);
 const IDLE_POLL: Duration = Duration::from_millis(25);
