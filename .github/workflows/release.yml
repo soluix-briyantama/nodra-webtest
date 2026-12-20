@@ -110,10 +110,52 @@ jobs:
             fs.writeFileSync('latest.json', JSON.stringify(manifest, null, 2) + '\n');
           "
         shell: bash
+      - name: Build release notes
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          AUTO_NOTES=$(gh api "repos/${GITHUB_REPOSITORY}/releases/generate-notes" \
+            -f tag_name="$GITHUB_REF_NAME" \
+            -q '.body' 2>/dev/null || true)
+          VERSION="$VERSION" AUTO_NOTES="$AUTO_NOTES" node -e '
+            const fs = require("node:fs");
+            const v = process.env.VERSION;
+            const tag = process.env.GITHUB_REF_NAME;
+            const repo = process.env.GITHUB_REPOSITORY;
+            const runId = process.env.GITHUB_RUN_ID;
+            const dl = `https://github.com/${repo}/releases/download/${tag}`;
+            const runUrl = `https://github.com/${repo}/actions/runs/${runId}#artifacts`;
+            const autoNotes = (process.env.AUTO_NOTES || "").trim();
+            const lines = [
+              "> **Nodra - NOJ (No Overthinking Just) Test** is a lightweight desktop app for editing and running browser UI tests directly against your installed Chrome or Microsoft Edge over CDP. Tests are stored as Git-friendly YAML files with built-in auto-waiting and no JVM, Selenium drivers, or bundled browser.",
+              "",
+              "### 📦 Downloads",
+              "",
+              "| Platform | Package | Download | Status |",
+              "|---|---|---|---|",
+              `| **Windows** (x64) | Installer (\`.exe\`) | [Download Installer](${dl}/Nodra-NOJ-Test_${v}_x64-setup.exe) | Supported (per-user, no admin prompt) |`,
+              `| **Windows** (x64) | Portable (\`.zip\`) | [Download Portable](${dl}/Nodra-NOJ-Test_${v}_x64_portable.zip) | Supported (unzip and run) |`,
+              `| **macOS** | Disk image (\`.dmg\`) | [Download via Actions](${runUrl}) | Build-only, unsigned (GitHub login required) |`,
+              `| **Linux** | Package (\`.deb\` / \`.AppImage\`) | [Download via Actions](${runUrl}) | Build-only, unsigned (GitHub login required) |`,
+              ""
+            ];
+            if (autoNotes) {
+              lines.push(autoNotes, "");
+            }
+            lines.push(
+              "<br>",
+              "",
+              "> *Requires Windows 10 (22H2+) or Windows 11 with Chrome or Microsoft Edge installed. macOS and Linux packages are unsigned CI build artifacts.*",
+              ""
+            );
+            fs.writeFileSync("release-notes.md", lines.join("\n"));
+          '
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
       - name: Publish draft release
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
-          gh release create "$GITHUB_REF_NAME" --draft --generate-notes \
+          gh release create "$GITHUB_REF_NAME" --title "Release ${VERSION}" --draft --notes-file release-notes.md \
             "Nodra-NOJ-Test_${VERSION}_x64-setup.exe" \
             "Nodra-NOJ-Test_${VERSION}_x64_portable.zip" \
             latest.json \

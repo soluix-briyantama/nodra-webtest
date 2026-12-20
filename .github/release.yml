@@ -1,0 +1,30 @@
+changelog:
+  exclude:
+    labels:
+      - ignore-for-release
+      - chore
+      - docs
+      - ci
+      - test
+      - internal
+  categories:
+    - title: "🎁 New"
+      labels:
+        - feature
+        - feat
+        - added
+    - title: "✨ Improved"
+      labels:
+        - enhancement
+        - enhanced
+        - perf
+        - ux
+    - title: "🛠️ Fixed"
+      labels:
+        - bug
+        - fix
+        - fixed
+        - security
+    - title: "Other changes"
+      labels:
+        - "*"
