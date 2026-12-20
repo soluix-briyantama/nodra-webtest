@@ -327,4 +327,12 @@ pub trait BrowserDriver: Send + Sync {
     fn rate_limit_hits(&self) -> u32 {
         0
     }
+
+    /// Captures a bounded snapshot of interactive DOM nodes for local self-healing suggestions (E12).
+    async fn dom_snapshot(
+        &self,
+        _cx: &CallCtx,
+    ) -> Result<Vec<tl_core::DomNodeSnapshot>, DriverError> {
+        Ok(Vec::new())
+    }
 }

@@ -69,6 +69,7 @@ fn record_run(
             reason: "Unauthorized".into(),
         }],
         omitted: vec![],
+        visual_diff: None,
     });
     rec.on_event(RunEvent::StepFinished {
         result: StepResult {
@@ -98,6 +99,9 @@ fn record_run(
             started_at: "2026-12-20T10:00:01.000Z".into(),
             duration_ms: 120,
             attempt: 1,
+            primary_locator: None,
+            element_key: None,
+            heal_candidates: Vec::new(),
         },
     });
     if with_video {

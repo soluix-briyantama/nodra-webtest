@@ -41,9 +41,9 @@ pub use environments::{
 pub use error::StoreError;
 pub use fs::StdFileSystem;
 pub use history::{
-    HistoryCursor, HistoryFilter, HistoryPage, HistoryWriter, LaunchedFrom, PruneReport, RunDetail,
-    RunKind, RunMeta, RunRecorder, RunRow, RunTestDetail, RunTestRow, SqliteHistoryStore,
-    DEFAULT_KEEP_RUNS,
+    ElementHealth, HealProposal, HistoryCursor, HistoryFilter, HistoryPage, HistoryWriter,
+    LaunchedFrom, PruneReport, RunDetail, RunKind, RunMeta, RunRecorder, RunRow, RunTestDetail,
+    RunTestRow, SqliteHistoryStore, DEFAULT_KEEP_RUNS,
 };
 pub use ids::{new_run_id, new_test_id, new_workspace_id};
 pub use manifest::{create_layout, read_manifest, ManifestLoad, LAYOUT_DIRS, MANIFEST_FILE};

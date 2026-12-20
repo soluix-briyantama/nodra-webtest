@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-heal-accept-promotion"
+description = "Enables the heal_accept_promotion command without any pre-configured scope."
+commands.allow = ["heal_accept_promotion"]
+
+[[permission]]
+identifier = "deny-heal-accept-promotion"
+description = "Denies the heal_accept_promotion command without any pre-configured scope."
+commands.deny = ["heal_accept_promotion"]

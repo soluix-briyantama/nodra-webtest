@@ -76,6 +76,9 @@ fn step(seq: u32, status: StepStatus) -> StepResult {
         started_at: "2001-09-09T01:46:40.123Z".into(),
         duration_ms: 10 + seq,
         attempt: 1,
+        primary_locator: None,
+        element_key: None,
+        heal_candidates: Vec::new(),
     }
 }
 

@@ -70,7 +70,7 @@ fn create_builds_layout_and_golden_manifest() {
     let v: u32 = conn
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(v, 3);
+    assert_eq!(v, 4);
     assert_eq!(ws.info().history, HistoryStatus::Ready);
 }
 

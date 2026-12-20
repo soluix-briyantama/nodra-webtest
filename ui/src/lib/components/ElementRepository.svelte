@@ -3,10 +3,12 @@
   import ConfirmDialog from './ConfirmDialog.svelte';
   import LocatorTester from './LocatorTester.svelte';
   import { describeError } from '../ipc/errors';
-  import type { ElementEntryDto, ElementUsageDto } from '../ipc';
+  import * as ipc from '../ipc';
+  import type { ElementEntryDto, ElementHealthDto, ElementUsageDto } from '../ipc';
   import { elements } from '../state/elements.svelte';
 
   let search = $state('');
+  let unstable = $state<ElementHealthDto[]>([]);
   let key = $state('');
   let description = $state('');
   let locatorsJson = $state('[{"kind":"role","role":"button","name":"Sign in","exact":true}]');
@@ -25,6 +27,7 @@
 
   onMount(() => {
     void elements.load();
+    void ipc.locatorHealthList(50).then((rows) => (unstable = rows)).catch(() => {});
   });
 
   async function selectElement(el: ElementEntryDto) {
@@ -110,6 +113,34 @@
     </table>
   {:else}
     <p class="muted">No elements saved yet.</p>
+  {/if}
+
+  {#if unstable.length > 0}
+    <div class="stack">
+      <h3>Unstable Elements</h3>
+      <table class="data-table" aria-label="Unstable elements">
+        <thead>
+          <tr>
+            <th>Element</th>
+            <th>Runs</th>
+            <th>Healed</th>
+            <th>Failed</th>
+            <th>Instability</th>
+          </tr>
+        </thead>
+        <tbody>
+          {#each unstable as row (row.elementKey)}
+            <tr>
+              <td><code>{row.elementKey}</code></td>
+              <td>{row.totalRuns}</td>
+              <td>{row.healedCount}</td>
+              <td>{row.failedCount}</td>
+              <td>{(row.instabilityRate * 100).toFixed(0)}%</td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    </div>
   {/if}
 
   {#if selectedUsage.length > 0}

@@ -204,6 +204,7 @@ fn launch(env: Env, test: Test, d: &Arc<FakeDriver>, selection: RunSelection) ->
         data_rows: Vec::new(),
         seed: None,
         locator_order: vec![],
+        interactive: true,
         pause_on_failure: false,
         record_video_on_failure: false,
         default_timeout_ms: 10_000,
@@ -389,7 +390,7 @@ async fn locator_fallback_records_rank_2() {
         ..Target::default()
     });
     let (_, r, d) = one(s1, FakeDriver::new().with_element(el("b", ".b"))).await;
-    assert_eq!(r.status, StepStatus::Passed);
+    assert_eq!(r.status, StepStatus::Healed);
     let l = r.locator.unwrap();
     assert_eq!(l.rank, 2);
     assert_eq!(l.locator, css(".b"));
@@ -925,6 +926,7 @@ async fn pause_resume_and_step_over_sequence() {
     let paused = |n: u32, r: PauseReason| RunEvent::Paused {
         next_seq: n,
         reason: r,
+        prompt: None,
     };
     assert_eq!(
         rig.obs.events().last(),

@@ -13,6 +13,10 @@ pub const MIGRATIONS: &[(u32, &str)] = &[
         include_str!("../../migrations/0002_step_results_and_artifacts.sql"),
     ),
     (3, include_str!("../../migrations/0003_recorder_drafts.sql")),
+    (
+        4,
+        include_str!("../../migrations/0004_healing_and_locator_health.sql"),
+    ),
 ];
 
 const DB: &str = "<database>";

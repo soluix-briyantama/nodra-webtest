@@ -1,6 +1,7 @@
 //! History reads and delete: filtered keyset list, run detail with evidence, run delete.
 use super::types::{
-    HistoryCursor, HistoryFilter, HistoryPage, RunDetail, RunRow, RunTestDetail, RunTestRow,
+    ElementHealth, HealProposal, HistoryCursor, HistoryFilter, HistoryPage, RunDetail, RunRow,
+    RunTestDetail, RunTestRow,
 };
 use crate::StoreError;
 use base64::prelude::{Engine, BASE64_STANDARD};
@@ -253,7 +254,8 @@ impl OpenWorkspace {
             .prepare(
                 "SELECT s.seq, s.parent_seq, s.test_path, s.step_id, s.action, s.status, s.soft, \
                  s.locator_json, s.error_json, s.diagnostics_json, s.started_at, s.duration_ms, \
-                 (SELECT a.rel_path FROM artifacts a WHERE a.step_result_id = s.id AND a.kind = 'screenshot' LIMIT 1) \
+                 (SELECT a.rel_path FROM artifacts a WHERE a.step_result_id = s.id AND a.kind = 'screenshot' LIMIT 1), \
+                 s.primary_locator_json, s.element_key, s.heal_candidates_json \
                  FROM step_results s WHERE s.run_test_id = ? ORDER BY s.seq",
             )
             .map_err(db)?;
@@ -273,6 +275,9 @@ impl OpenWorkspace {
                     r.get::<_, String>(10)?,
                     r.get::<_, u32>(11)?,
                     r.get::<_, Option<String>>(12)?,
+                    r.get::<_, Option<String>>(13)?,
+                    r.get::<_, Option<String>>(14)?,
+                    r.get::<_, Option<String>>(15)?,
                 ))
             })
             .map_err(db)?
@@ -293,6 +298,9 @@ impl OpenWorkspace {
             started_at,
             duration_ms,
             art,
+            primary_loc,
+            element_key,
+            heal_cands,
         ) in raw
         {
             let mut evidence: Option<Evidence> = json("diagnostics", diag)?;
@@ -324,9 +332,100 @@ impl OpenWorkspace {
                 started_at,
                 duration_ms,
                 attempt: t.attempt,
+                primary_locator: json("primary_locator", primary_loc)?,
+                element_key,
+                heal_candidates: json("heal_candidates", heal_cands)?.unwrap_or_default(),
             });
         }
         Ok(steps)
+    }
+
+    /// Lists post-run healing proposals (healed fallbacks and failed-step similarity candidates) for `run_id`.
+    pub fn list_heal_proposals(&self, run_id: &str) -> Result<Vec<HealProposal>, StoreError> {
+        let store = self.history_store()?;
+        let conn = store.reader()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT s.step_id, s.test_path, s.element_key, s.status, \
+                        s.primary_locator_json, s.locator_json, s.heal_candidates_json \
+                 FROM step_results s \
+                 JOIN run_tests t ON t.id = s.run_test_id \
+                 WHERE t.run_id = ?1 AND (s.status = 'healed' OR s.heal_candidates_json IS NOT NULL) \
+                 ORDER BY t.attempt DESC, s.seq ASC",
+            )
+            .map_err(db)?;
+        let rows = stmt
+            .query_map([run_id], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, Option<String>>(2)?,
+                    r.get::<_, String>(3)?,
+                    r.get::<_, Option<String>>(4)?,
+                    r.get::<_, Option<String>>(5)?,
+                    r.get::<_, Option<String>>(6)?,
+                ))
+            })
+            .map_err(db)?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(db)?;
+        let mut out = Vec::with_capacity(rows.len());
+        for (step_id, test_path, element_key, status, primary_json, loc_json, cands_json) in rows {
+            let resolved: Option<tl_core::run::ResolvedLocator> = json("locator", loc_json)?;
+            out.push(HealProposal {
+                run_id: run_id.to_owned(),
+                step_id,
+                test_path,
+                element_key,
+                status,
+                primary_locator: json("primary_locator", primary_json)?,
+                fallback_locator: resolved.map(|r| r.locator),
+                candidates: json("heal_candidates", cands_json)?.unwrap_or_default(),
+            });
+        }
+        Ok(out)
+    }
+
+    /// Lists elements ordered by instability rate `(failed + healed) / total_runs` descending (E12-S03).
+    pub fn list_unstable_elements(&self, limit: u32) -> Result<Vec<ElementHealth>, StoreError> {
+        let store = self.history_store()?;
+        let conn = store.reader()?;
+        let limit = limit.clamp(1, 200);
+        let mut stmt = conn
+            .prepare(
+                "SELECT element_key, total_runs, passed_primary, healed_count, failed_count, last_failure_at \
+                 FROM locator_health \
+                 WHERE total_runs > 0 \
+                 ORDER BY CAST(failed_count + healed_count AS REAL) / CAST(total_runs AS REAL) DESC, \
+                          failed_count DESC, element_key ASC \
+                 LIMIT ?1",
+            )
+            .map_err(db)?;
+        let rows = stmt
+            .query_map([limit], |r| {
+                let total: i64 = r.get(1)?;
+                let passed: i64 = r.get(2)?;
+                let healed: i64 = r.get(3)?;
+                let failed: i64 = r.get(4)?;
+                let rate = if total > 0 {
+                    (failed + healed) as f64 / total as f64
+                } else {
+                    0.0
+                };
+                Ok(ElementHealth {
+                    element_key: r.get(0)?,
+                    total_runs: total.max(0) as u64,
+                    passed_primary: passed.max(0) as u64,
+                    healed_count: healed.max(0) as u64,
+                    failed_count: failed.max(0) as u64,
+                    instability_rate: rate,
+                    last_failure_at: r.get(5)?,
+                })
+            })
+            .map_err(db)?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(db)?;
+        Ok(rows)
     }
 
     /// `None` for a hostile name or an unreadable file.

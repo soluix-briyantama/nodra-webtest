@@ -418,14 +418,45 @@ impl Worker {
             let tx = c.transaction()?;
             for (p, art_id) in batch.iter().zip(&art_ids) {
                 let r = &p.result;
+                let healed_flag = i32::from(r.status == tl_core::run::StepStatus::Healed);
+                let heal_cands_json = if r.heal_candidates.is_empty() {
+                    None
+                } else {
+                    serde_json::to_string(&r.heal_candidates).ok()
+                };
                 tx.execute(
-                    "INSERT INTO step_results (run_test_id,seq,parent_seq,test_path,step_id,action,status,soft,locator_json,error_json,diagnostics_json,started_at,duration_ms) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)",
+                    "INSERT INTO step_results (run_test_id,seq,parent_seq,test_path,step_id,action,status,soft,healed,locator_json,error_json,diagnostics_json,element_key,primary_locator_json,heal_candidates_json,started_at,duration_ms) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17)",
                     params![
                         p.run_test_id, r.seq, r.parent_seq, r.test_path, r.step_id, lc(&r.action),
-                        lc(&r.status), r.soft, json(&r.locator), json(&r.error), p.diagnostics,
+                        lc(&r.status), r.soft, healed_flag, json(&r.locator), json(&r.error), p.diagnostics,
+                        r.element_key, json(&r.primary_locator), heal_cands_json,
                         r.started_at, r.duration_ms
                     ],
                 )?;
+                if let Some(el_key) = &r.element_key {
+                    let passed_inc = i64::from(r.status == tl_core::run::StepStatus::Passed);
+                    let healed_inc = i64::from(r.status == tl_core::run::StepStatus::Healed);
+                    let failed_inc = i64::from(matches!(
+                        r.status,
+                        tl_core::run::StepStatus::Failed | tl_core::run::StepStatus::Errored
+                    ));
+                    let fail_at = if failed_inc > 0 {
+                        Some(r.started_at.as_str())
+                    } else {
+                        None
+                    };
+                    tx.execute(
+                        "INSERT INTO locator_health (element_key, total_runs, passed_primary, healed_count, failed_count, last_failure_at) \
+                         VALUES (?1, 1, ?2, ?3, ?4, ?5) \
+                         ON CONFLICT(element_key) DO UPDATE SET \
+                           total_runs = total_runs + 1, \
+                           passed_primary = passed_primary + excluded.passed_primary, \
+                           healed_count = healed_count + excluded.healed_count, \
+                           failed_count = failed_count + excluded.failed_count, \
+                           last_failure_at = COALESCE(excluded.last_failure_at, locator_health.last_failure_at)",
+                        params![el_key, passed_inc, healed_inc, failed_inc, fail_at],
+                    )?;
+                }
                 if let Some((rel, bytes)) = &p.artifact {
                     let sid = tx.last_insert_rowid();
                     tx.execute(

@@ -1,4 +1,5 @@
 //! Run model: results, events, selection and control. Pure data shared with the UI.
+use crate::heal::HealCandidate;
 use crate::testcase::{ActionKind, Locator};
 use serde::{Deserialize, Serialize};
 
@@ -16,7 +17,8 @@ lc_enum!(StepStatus {
     Passed,
     Failed,
     Errored,
-    Skipped
+    Skipped,
+    Healed
 });
 lc_enum!(RunStatus {
     Passed,
@@ -147,6 +149,13 @@ pub struct StepResult {
     pub started_at: String,
     pub duration_ms: u32,
     pub attempt: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional, type = "unknown"))]
+    pub primary_locator: Option<Locator>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub element_key: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub heal_candidates: Vec<HealCandidate>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -274,6 +283,9 @@ mod tests {
                 started_at: "t".into(),
                 duration_ms: 5,
                 attempt: 1,
+                primary_locator: None,
+                element_key: None,
+                heal_candidates: Vec::new(),
             },
         };
         let v = serde_json::to_value(&e).unwrap();

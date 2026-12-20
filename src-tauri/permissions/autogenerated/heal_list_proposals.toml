@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-heal-list-proposals"
+description = "Enables the heal_list_proposals command without any pre-configured scope."
+commands.allow = ["heal_list_proposals"]
+
+[[permission]]
+identifier = "deny-heal-list-proposals"
+description = "Denies the heal_list_proposals command without any pre-configured scope."
+commands.deny = ["heal_list_proposals"]

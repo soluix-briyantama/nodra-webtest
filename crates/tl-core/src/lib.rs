@@ -6,6 +6,7 @@ pub mod edit;
 pub mod element;
 pub mod environment;
 pub mod error;
+pub mod heal;
 pub mod ids;
 pub mod locator;
 pub mod options;
@@ -32,6 +33,7 @@ pub use environment::{
     validate_environment_name, EnvironmentFile, LoginRateLimit, ENV_SCHEMA_VERSION,
 };
 pub use error::ErrorCode;
+pub use heal::{score_candidates, DomNodeSnapshot, HealCandidate};
 pub use ids::{IdError, TestId, WorkspaceId};
 pub use locator::{
     fragile_reasons, rank_candidates, rank_locators, resolve_locator_order, CandidateLocator,

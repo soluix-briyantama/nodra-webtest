@@ -1,6 +1,8 @@
 //! Plain data crossing the history API.
 use serde::Serialize;
+use tl_core::heal::HealCandidate;
 use tl_core::run::StepResult;
+use tl_core::testcase::Locator;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RunKind {
@@ -131,4 +133,29 @@ pub struct HistoryCursor {
 pub struct HistoryPage {
     pub runs: Vec<RunRow>,
     pub next: Option<HistoryCursor>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HealProposal {
+    pub run_id: String,
+    pub step_id: String,
+    pub test_path: String,
+    pub element_key: Option<String>,
+    pub status: String,
+    pub primary_locator: Option<Locator>,
+    pub fallback_locator: Option<Locator>,
+    pub candidates: Vec<HealCandidate>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ElementHealth {
+    pub element_key: String,
+    pub total_runs: u64,
+    pub passed_primary: u64,
+    pub healed_count: u64,
+    pub failed_count: u64,
+    pub instability_rate: f64,
+    pub last_failure_at: Option<String>,
 }

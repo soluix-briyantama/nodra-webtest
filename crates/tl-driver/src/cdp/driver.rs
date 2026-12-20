@@ -1917,6 +1917,68 @@ impl BrowserDriver for CdpDriver {
             .rate_limit_hits
             .load(std::sync::atomic::Ordering::Relaxed)
     }
+
+    async fn dom_snapshot(
+        &self,
+        cx: &CallCtx,
+    ) -> Result<Vec<tl_core::DomNodeSnapshot>, DriverError> {
+        const PROBE: &str = r#"(() => {
+            const els = Array.from(document.querySelectorAll('button,a,input,select,textarea,[role],[data-testid]')).slice(0, 250);
+            const clean = (s) => (s || '').replace(/\s+/g, ' ').trim().slice(0, 120) || null;
+            const cssOf = (el) => {
+                if (el.id) return '#' + CSS.escape(el.id);
+                const tag = el.tagName.toLowerCase();
+                const dt = el.getAttribute('data-testid');
+                if (dt) return `[data-testid="${dt.replace(/"/g, '\\"')}"]`;
+                const cls = Array.from(el.classList || []).slice(0, 2).map(c => '.' + CSS.escape(c)).join('');
+                return tag + cls;
+            };
+            const xpathOf = (el) => {
+                if (el.id) return `//*[@id="${el.id.replace(/"/g, '')}"]`;
+                return '//' + el.tagName.toLowerCase();
+            };
+            return els.map((el) => {
+                const tag = el.tagName.toLowerCase();
+                const implicitRole = tag === 'button' ? 'button' : tag === 'a' ? 'link' : tag === 'textarea' ? 'textbox' : tag === 'select' ? 'combobox' : (tag === 'input' ? (el.type === 'checkbox' ? 'checkbox' : el.type === 'radio' ? 'radio' : 'textbox') : null);
+                const role = clean(el.getAttribute('role')) || implicitRole;
+                const ariaLabel = clean(el.getAttribute('aria-label'));
+                const labelEl = el.id ? document.querySelector(`label[for="${CSS.escape(el.id)}"]`) : el.closest('label');
+                const label = ariaLabel || clean(labelEl ? labelEl.textContent : null);
+                const text = clean(el.textContent);
+                const name = ariaLabel || label || text || clean(el.getAttribute('placeholder')) || clean(el.getAttribute('title'));
+                const nearby = el.closest('[data-testid]');
+                return {
+                    tag,
+                    role,
+                    name,
+                    text,
+                    label,
+                    placeholder: clean(el.getAttribute('placeholder')),
+                    testId: clean(el.getAttribute('data-testid')),
+                    nearbyTestId: nearby && nearby !== el ? clean(nearby.getAttribute('data-testid')) : null,
+                    css: cssOf(el),
+                    xpath: xpathOf(el),
+                };
+            });
+        })()"#;
+        let b = Budget::of(cx);
+        let sess = self.inner.tab_session()?;
+        let resp = self
+            .inner
+            .raw(
+                &b,
+                Some(&sess),
+                "Runtime.evaluate",
+                json!({ "expression": PROBE, "returnByValue": true }),
+            )
+            .await
+            .map_err(map_cdp)?;
+        let val = resp
+            .pointer("/result/value")
+            .cloned()
+            .unwrap_or(Value::Array(Vec::new()));
+        Ok(serde_json::from_value(val).unwrap_or_default())
+    }
 }
 
 #[cfg(test)]

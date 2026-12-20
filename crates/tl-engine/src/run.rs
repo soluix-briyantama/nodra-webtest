@@ -222,6 +222,19 @@ impl Engine {
         format_utc_millis(self.ports.clock.now_utc_millis())
     }
 
+    fn step_locators(&self, step: &Step) -> Vec<tl_core::testcase::Locator> {
+        let Some(t) = step.target.as_ref() else {
+            return Vec::new();
+        };
+        if let Some(locs) = t.locators.as_ref().filter(|l| !l.is_empty()) {
+            return locs.clone();
+        }
+        t.element
+            .as_deref()
+            .and_then(|name| self.ports.elements.locators(name))
+            .unwrap_or_default()
+    }
+
     /// Root step indices selected to run; `Err` names the unknown step id.
     fn select(&self) -> Result<Vec<usize>, String> {
         let steps = &self.req.test.steps;
@@ -481,6 +494,7 @@ impl Engine {
         let test_path = stack.last().cloned().unwrap_or_default();
         loop {
             let soft = active_step.option_bool("soft").unwrap_or(false);
+            let element_key = active_step.target.as_ref().and_then(|t| t.element.clone());
             let mut result = StepResult {
                 seq,
                 parent_seq: parent,
@@ -495,6 +509,9 @@ impl Engine {
                 started_at: self.now(),
                 duration_ms: 0,
                 attempt: self.attempt,
+                primary_locator: None,
+                element_key: element_key.clone(),
+                heal_candidates: Vec::new(),
             };
             if !active_step.enabled {
                 self.emit(RunEvent::StepFinished { result });
@@ -516,6 +533,15 @@ impl Engine {
             result.duration_ms = millis_u32(t0.elapsed());
             let (status, err) = match outcome {
                 Ok(o) => {
+                    let healed_fallback = o.locator.as_ref().is_some_and(|rl| rl.rank > 1);
+                    if healed_fallback {
+                        let raw_locs = self.step_locators(&active_step);
+                        let ranked = tl_core::rank_locators(&raw_locs, &self.req.locator_order);
+                        result.primary_locator = ranked.into_iter().next();
+                        result.status = StepStatus::Healed;
+                    } else {
+                        result.status = StepStatus::Passed;
+                    }
                     result.locator = o.locator;
                     result.evidence = o.evidence;
                     self.emit(RunEvent::StepFinished { result });
@@ -550,6 +576,23 @@ impl Engine {
                     network_failures: ev.network_failures.clone(),
                 });
                 result.evidence = Some(ev);
+            }
+            if status == StepStatus::Failed && err.code == RunErrorCode::ElementNotFound {
+                let failed_locs = self.step_locators(&active_step);
+                if !failed_locs.is_empty() {
+                    let call_cx = tl_driver::port::CallCtx {
+                        deadline: Duration::from_millis(1500),
+                        cancel: self.cancel.clone(),
+                    };
+                    if let Ok(Ok(snap)) = tokio::time::timeout(
+                        Duration::from_millis(1500),
+                        self.ports.driver.dom_snapshot(&call_cx),
+                    )
+                    .await
+                    {
+                        result.heal_candidates = tl_core::score_candidates(&failed_locs, &snap, 5);
+                    }
+                }
             }
             result.error = Some(err.clone());
             self.emit(RunEvent::StepFinished { result });
@@ -614,6 +657,9 @@ impl Engine {
             started_at: self.now(),
             duration_ms: 0,
             attempt: self.attempt,
+            primary_locator: None,
+            element_key: step.target.as_ref().and_then(|t| t.element.clone()),
+            heal_candidates: Vec::new(),
         };
         match self.perform(step, test, params, 0, stack).await {
             Ok(o) => {

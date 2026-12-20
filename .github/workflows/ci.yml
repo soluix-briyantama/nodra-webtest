@@ -42,6 +42,8 @@ jobs:
         run: node scripts/check-ipc-manifest.mjs
       - name: Network surface
         run: node scripts/check-network-surface.mjs
+      - name: Heal local-only policy
+        run: node scripts/check-heal-deps.mjs
       - name: cargo deny
         run: |
           cargo install --locked cargo-deny

@@ -61,6 +61,8 @@ struct Inner {
     imported_storage: Option<StorageState>,
     download: Option<DownloadedFile>,
     rate_limit_hits: u32,
+    screenshot_b64: Option<String>,
+    dom_snapshot: Vec<tl_core::DomNodeSnapshot>,
 }
 
 pub struct FakeDriver {
@@ -97,6 +99,8 @@ impl FakeDriver {
                 imported_storage: None,
                 download: None,
                 rate_limit_hits: 0,
+                screenshot_b64: None,
+                dom_snapshot: Vec::new(),
             }),
         }
     }
@@ -118,6 +122,14 @@ impl FakeDriver {
     pub fn with_rate_limit_hits(self, hits: u32) -> Self {
         self.st().rate_limit_hits = hits;
         self
+    }
+
+    pub fn set_screenshot_base64(&self, b64: String) {
+        self.st().screenshot_b64 = Some(b64);
+    }
+
+    pub fn set_dom_snapshot(&self, nodes: Vec<tl_core::DomNodeSnapshot>) {
+        self.st().dom_snapshot = nodes;
     }
 
     fn st(&self) -> MutexGuard<'_, Inner> {
@@ -512,7 +524,11 @@ impl BrowserDriver for FakeDriver {
 
     async fn screenshot_png_base64(&self, cx: &CallCtx) -> Result<String, DriverError> {
         self.begin(cx, "screenshot", "").await?;
-        Ok("ZmFrZQ==".into())
+        Ok(self
+            .st()
+            .screenshot_b64
+            .clone()
+            .unwrap_or_else(|| "ZmFrZQ==".into()))
     }
 
     async fn close(&self, cx: &CallCtx) -> Result<(), DriverError> {
@@ -668,6 +684,14 @@ impl BrowserDriver for FakeDriver {
 
     fn rate_limit_hits(&self) -> u32 {
         self.st().rate_limit_hits
+    }
+
+    async fn dom_snapshot(
+        &self,
+        cx: &CallCtx,
+    ) -> Result<Vec<tl_core::DomNodeSnapshot>, DriverError> {
+        self.begin(cx, "dom_snapshot", "").await?;
+        Ok(self.st().dom_snapshot.clone())
     }
 }
 

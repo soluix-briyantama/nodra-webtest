@@ -12,6 +12,7 @@ use tl_core::{
 };
 
 use crate::atomic::{atomic_write, clean_stale_temps};
+use crate::baselines;
 use crate::data;
 use crate::elements::{self, FsElementSource, StoredElement};
 use crate::environments;
@@ -960,5 +961,34 @@ impl OpenWorkspace {
         if let Ok(mut reg) = self.registry.lock() {
             reg.set_dirty(rel, dirty);
         }
+    }
+
+    pub fn accept_baseline(&self, name: &str, png_base64: &str) -> Result<String, StoreError> {
+        baselines::save_baseline(&*self.deps.fs, &self.root, name, png_base64)
+    }
+
+    /// Promotes `promoted` to the front of `element_key`'s locator list (deduplicating exact matches).
+    pub fn apply_heal_promotion(
+        &self,
+        element_key: &str,
+        promoted: tl_core::Locator,
+    ) -> Result<StoredElement, StoreError> {
+        let all = elements::list_elements(&*self.deps.fs, &self.root)?;
+        let existing = all
+            .into_iter()
+            .find(|e| e.key == element_key)
+            .ok_or_else(|| {
+                StoreError::InvalidArgument(format!("element '{element_key}' not found"))
+            })?;
+        let mut entry = existing.entry;
+        let mut next = Vec::with_capacity(entry.locators.len() + 1);
+        next.push(promoted.clone());
+        for loc in entry.locators {
+            if loc != promoted {
+                next.push(loc);
+            }
+        }
+        entry.locators = next;
+        elements::save_element(&*self.deps.fs, &self.root, element_key, entry)
     }
 }
