@@ -89,13 +89,34 @@ jobs:
       - name: SBOM (ui)
         run: npx --yes @cyclonedx/cyclonedx-npm --output-file ui-sbom.json
         working-directory: ui
+      - name: Generate latest.json
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          ASSET="Nodra-NOJ-Test_${VERSION}_x64-setup.exe"
+          SIG_FILE=$(ls target/release/bundle/nsis/*.sig | head -1)
+          VERSION="$VERSION" ASSET="$ASSET" SIG_FILE="$SIG_FILE" node -e "
+            const fs = require('node:fs');
+            const signature = fs.readFileSync(process.env.SIG_FILE, 'utf8').trim();
+            const manifest = {
+              version: process.env.VERSION,
+              pub_date: new Date().toISOString(),
+              platforms: {
+                'windows-x86_64': {
+                  signature,
+                  url: \`https://github.com/\${process.env.GITHUB_REPOSITORY}/releases/download/\${process.env.GITHUB_REF_NAME}/\${process.env.ASSET}\`
+                }
+              }
+            };
+            fs.writeFileSync('latest.json', JSON.stringify(manifest, null, 2) + '\n');
+          "
+        shell: bash
       - name: Publish draft release
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
           gh release create "$GITHUB_REF_NAME" --draft --generate-notes \
             "Nodra-NOJ-Test_${VERSION}_x64-setup.exe" \
             "Nodra-NOJ-Test_${VERSION}_x64_portable.zip" \
-            target/release/bundle/nsis/latest.json \
+            latest.json \
             target/release/bundle/nsis/*.sig \
             $(find . -name '*.cdx.json') \
             ui/ui-sbom.json
