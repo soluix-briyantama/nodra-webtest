@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-run-replace-and-resume"
+description = "Enables the run_replace_and_resume command without any pre-configured scope."
+commands.allow = ["run_replace_and_resume"]
+
+[[permission]]
+identifier = "deny-run-replace-and-resume"
+description = "Denies the run_replace_and_resume command without any pre-configured scope."
+commands.deny = ["run_replace_and_resume"]

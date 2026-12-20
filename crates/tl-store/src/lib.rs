@@ -3,6 +3,8 @@
 pub mod app_settings;
 pub mod atomic;
 pub mod clock;
+pub mod drafts;
+pub mod elements;
 pub mod error;
 pub mod fs;
 pub mod history;
@@ -11,6 +13,7 @@ pub mod manifest;
 pub mod path;
 pub mod recent;
 pub mod registry;
+pub mod secrets;
 pub mod session;
 pub mod state_dir;
 pub mod test_files;
@@ -20,6 +23,11 @@ pub mod yaml;
 pub use app_settings::{AppSettings, AppSettingsStore};
 pub use atomic::{atomic_write, clean_stale_temps, TEMP_SUFFIX};
 pub use clock::SystemClock;
+pub use drafts::RecorderDraft;
+pub use elements::{
+    delete_element, element_keys, list_elements, load_element_source, read_element_file,
+    save_element, FsElementSource, StoredElement, ELEMENTS_DIR,
+};
 pub use error::StoreError;
 pub use fs::StdFileSystem;
 pub use history::{
@@ -31,6 +39,7 @@ pub use manifest::{create_layout, read_manifest, ManifestLoad, LAYOUT_DIRS, MANI
 pub use path::{WorkspacePath, WorkspaceRoot};
 pub use recent::{RecentEntry, RecentWorkspaces};
 pub use registry::{hash_bytes, FileRegistry};
+pub use secrets::{ChainSecretStore, EnvSecretStore, KeyringSecretStore, MemorySecretStore};
 pub use session::{
     Deps, HistoryStatus, OpenWorkspace, ProfileSave, ReadOnly, RunSnapshot, TestView, WorkspaceInfo,
 };

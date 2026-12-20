@@ -1,0 +1,26 @@
+schemaVersion: 1
+id: 01ARZ3NDEKTSV4RRFFQ69G5FA1
+name: Tujupan Admin Login
+steps:
+  - id: s1
+    action: navigate
+    value: "{{base_url}}/admin/login"
+  - id: s2
+    action: type
+    target:
+      element: tujupan.email_input
+    value: "{{admin_email}}"
+  - id: s3
+    action: type
+    target:
+      element: tujupan.password_input
+    value: "{{tujupan_admin_password}}"
+  - id: s4
+    action: click
+    target:
+      element: tujupan.login_submit
+  - id: s5
+    action: assert
+    value: /admin
+    options:
+      check: urlContains

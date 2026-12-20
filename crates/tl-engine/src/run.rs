@@ -6,9 +6,10 @@ use std::sync::Arc;
 
 use serde_json::Value;
 use tl_core::run::{
-    RunError, RunErrorCode, RunEvent, RunSelection, RunStatus, StepResult, StepStatus,
+    PauseReason, RunError, RunErrorCode, RunEvent, RunSelection, RunStatus, StepResult, StepStatus,
 };
 use tl_core::testcase::{ActionKind, Step, Test};
+use tl_core::vars::placeholders;
 use tl_core::{
     format_utc_millis, resolve_json, resolve_text, RunObserver, TestLoadError, VarError, VarScope,
 };
@@ -19,6 +20,7 @@ use tokio_util::sync::CancellationToken;
 use crate::control::{channel, Controller, Gate, RunHandle};
 use crate::ctx::{failed, run_error, StepCx, StepError, CLOSE_TIMEOUT, MAX_CALL_DEPTH};
 use crate::evidence::capture_failure;
+use crate::mask::{Masker, MaskingObserver};
 use crate::steps::{execute, RunState, StepOutcome};
 use crate::{EnginePorts, RunRequest, RunSummary};
 
@@ -67,10 +69,12 @@ impl From<Stop> for StepError {
 struct Engine {
     ports: EnginePorts,
     req: RunRequest,
+    masker: Arc<Masker>,
     observer: Arc<dyn RunObserver>,
     ctl: Controller,
     cancel: CancellationToken,
     state: RunState,
+    resolved_secrets: BTreeMap<String, String>,
     seq: u32,
     attempt: u32,
     console_mark: u64,
@@ -99,6 +103,44 @@ fn unresolved(e: VarError) -> StepError {
         VarError::Dynamic(n) => format!("Dynamic variable {{{{{n}}}}} is not available yet"),
     };
     failed(RunErrorCode::UnresolvedVariable, msg)
+}
+
+fn collect_json_placeholders<'a>(v: &'a Value, out: &mut Vec<&'a str>) {
+    match v {
+        Value::String(s) => out.extend(placeholders(s)),
+        Value::Array(a) => {
+            for x in a {
+                collect_json_placeholders(x, out);
+            }
+        }
+        Value::Object(m) => {
+            for (_, x) in m {
+                collect_json_placeholders(x, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn step_placeholders(step: &Step) -> Vec<String> {
+    let mut names = Vec::new();
+    if let Some(v) = &step.value {
+        names.extend(placeholders(v));
+    }
+    if let Some(t) = &step.target {
+        if let Some(e) = &t.element {
+            names.extend(placeholders(e));
+        }
+        for l in t.locators.iter().flatten() {
+            for (_, v) in &l.extra {
+                collect_json_placeholders(v, &mut names);
+            }
+        }
+    }
+    if let Some(args) = step.options.as_ref().and_then(|o| o.get("args")) {
+        collect_json_placeholders(args, &mut names);
+    }
+    names.into_iter().map(str::to_owned).collect()
 }
 
 /// Placeholders in `value`, `target.element`, locator string leaves and `options.args`.
@@ -132,6 +174,9 @@ impl Engine {
         observer: Arc<dyn RunObserver>,
         ctl: Controller,
     ) -> Self {
+        let masker = Arc::new(Masker::new());
+        let observer: Arc<dyn RunObserver> =
+            Arc::new(MaskingObserver::new(observer, masker.clone()));
         let state = RunState {
             vars: BTreeMap::new(),
             fs: ports.fs.clone(),
@@ -142,9 +187,11 @@ impl Engine {
             cancel: ctl.cancel_token(),
             ports,
             req,
+            masker,
             observer,
             ctl,
             state,
+            resolved_secrets: BTreeMap::new(),
             seq: 0,
             attempt: 0,
             console_mark: 0,
@@ -197,7 +244,7 @@ impl Engine {
                 .map_or(0, |v| u32::try_from(v.len()).unwrap_or(u32::MAX)),
         });
         let launched = selected.is_ok();
-        let (status, error) = match selected {
+        let (status, mut error) = match selected {
             Err(id) => (
                 RunStatus::Errored,
                 Some(run_error(
@@ -207,6 +254,9 @@ impl Engine {
             ),
             Ok(indices) => self.attempts(&indices).await,
         };
+        if let Some(err) = error.as_mut() {
+            self.masker.mask_error(err);
+        }
         if launched {
             self.close_driver().await;
         }
@@ -216,6 +266,7 @@ impl Engine {
             attempts: self.attempt,
             duration_ms: millis_u32(t0.elapsed()),
         });
+        self.resolved_secrets.clear();
         RunSummary { status, error }
     }
 
@@ -292,21 +343,153 @@ impl Engine {
         parent: Option<u32>,
         stack: &mut Vec<String>,
     ) -> Result<(), Stop> {
-        if self.ctl.before_step(self.seq + 1, &*self.observer).await == Gate::Stop {
-            return Err(Stop::Cancelled);
+        let mut active_step = step.clone();
+        let mut gate = self.ctl.before_step(self.seq + 1, &*self.observer).await;
+        loop {
+            match gate {
+                Gate::Stop => return Err(Stop::Cancelled),
+                Gate::Go => break,
+                Gate::ReplaceAndResume(replacement) => {
+                    active_step = replacement;
+                    break;
+                }
+                Gate::TryStep(try_s) => {
+                    self.run_try_step(&try_s, test, params, stack).await;
+                    gate = self
+                        .ctl
+                        .wait_paused(self.seq + 1, PauseReason::Requested, false, &*self.observer)
+                        .await;
+                }
+            }
         }
         self.seq += 1;
         let seq = self.seq;
         let test_path = stack.last().cloned().unwrap_or_default();
-        let soft = step.option_bool("soft").unwrap_or(false);
+        loop {
+            let soft = active_step.option_bool("soft").unwrap_or(false);
+            let mut result = StepResult {
+                seq,
+                parent_seq: parent,
+                test_path: test_path.clone(),
+                step_id: active_step.id.clone(),
+                action: active_step.action,
+                status: StepStatus::Skipped,
+                soft,
+                locator: None,
+                error: None,
+                evidence: None,
+                started_at: self.now(),
+                duration_ms: 0,
+                attempt: self.attempt,
+            };
+            if !active_step.enabled {
+                self.emit(RunEvent::StepFinished { result });
+                self.ctl.step_done();
+                return Ok(());
+            }
+            self.emit(RunEvent::StepStarted {
+                seq,
+                parent_seq: parent,
+                test_path: test_path.clone(),
+                step_id: active_step.id.clone(),
+                action: active_step.action,
+            });
+            let t0 = Instant::now();
+            let mark = self.ports.driver.diagnostics_mark();
+            self.state.element = None;
+            let outcome = self.perform(&active_step, test, params, seq, stack).await;
+            result.duration_ms = millis_u32(t0.elapsed());
+            let (status, err) = match outcome {
+                Ok(o) => {
+                    result.locator = o.locator;
+                    result.evidence = o.evidence;
+                    result.status = StepStatus::Passed;
+                    self.emit(RunEvent::StepFinished { result });
+                    self.ctl.step_done();
+                    return Ok(());
+                }
+                Err(StepError::Cancelled) => return Err(Stop::Cancelled),
+                Err(StepError::Failed(e)) => (StepStatus::Failed, e),
+                Err(StepError::Errored(e)) => (StepStatus::Errored, e),
+                Err(e @ StepError::Deadline) => match e.into_final() {
+                    StepError::Errored(e) => (StepStatus::Errored, e),
+                    _ => return Err(Stop::Cancelled),
+                },
+            };
+            result.status = status;
+            // The called test's own failing step already carries the evidence.
+            if active_step.action != ActionKind::RunTest {
+                let ev = capture_failure(
+                    &*self.ports.driver,
+                    &self.cancel,
+                    mark,
+                    self.state.element.as_ref(),
+                )
+                .await;
+                self.emit(RunEvent::DiagnosticsUpdated {
+                    url: ev.url.clone(),
+                    console_errors: ev.console_errors.clone(),
+                    network_failures: ev.network_failures.clone(),
+                });
+                result.evidence = Some(ev);
+            }
+            result.error = Some(err.clone());
+            self.emit(RunEvent::StepFinished { result });
+            self.ctl.step_done();
+            // stop() during evidence capture wins over the step's own status.
+            if self.cancel.is_cancelled() {
+                return Err(Stop::Cancelled);
+            }
+            if status == StepStatus::Failed && soft {
+                self.soft_failed = true;
+                return Ok(());
+            }
+            if self.req.pause_on_failure && status == StepStatus::Failed {
+                let mut first = true;
+                loop {
+                    let g = self
+                        .ctl
+                        .wait_paused(seq, PauseReason::Failure, first, &*self.observer)
+                        .await;
+                    first = false;
+                    match g {
+                        Gate::TryStep(try_s) => {
+                            self.run_try_step(&try_s, test, params, stack).await;
+                        }
+                        Gate::ReplaceAndResume(fixed) => {
+                            active_step = fixed;
+                            break;
+                        }
+                        Gate::Go => return Err(Stop::Failed(err)),
+                        Gate::Stop => return Err(Stop::Cancelled),
+                    }
+                }
+                continue;
+            }
+            return match status {
+                StepStatus::Failed => Err(Stop::Failed(err)),
+                _ => Err(Stop::Errored(err)),
+            };
+        }
+    }
+
+    async fn run_try_step(
+        &mut self,
+        step: &Step,
+        test: &Test,
+        params: &BTreeMap<String, String>,
+        stack: &mut Vec<String>,
+    ) {
+        let t0 = Instant::now();
+        let mark = self.ports.driver.diagnostics_mark();
         let mut result = StepResult {
-            seq,
-            parent_seq: parent,
-            test_path: test_path.clone(),
+            seq: 0,
+            parent_seq: None,
+            test_path: stack.last().cloned().unwrap_or_default(),
             step_id: step.id.clone(),
             action: step.action,
-            status: StepStatus::Skipped,
-            soft,
+            status: StepStatus::Passed,
+            soft: false,
             locator: None,
             error: None,
             evidence: None,
@@ -314,68 +497,76 @@ impl Engine {
             duration_ms: 0,
             attempt: self.attempt,
         };
-        if !step.enabled {
-            self.emit(RunEvent::StepFinished { result });
-            self.ctl.step_done();
-            return Ok(());
-        }
-        self.emit(RunEvent::StepStarted {
-            seq,
-            parent_seq: parent,
-            test_path,
-            step_id: step.id.clone(),
-            action: step.action,
-        });
-        let t0 = Instant::now();
-        let mark = self.ports.driver.diagnostics_mark();
-        self.state.element = None;
-        let outcome = self.perform(step, test, params, seq, stack).await;
-        result.duration_ms = millis_u32(t0.elapsed());
-        let (status, err) = match outcome {
+        match self.perform(step, test, params, 0, stack).await {
             Ok(o) => {
                 result.locator = o.locator;
                 result.evidence = o.evidence;
-                result.status = StepStatus::Passed;
-                self.emit(RunEvent::StepFinished { result });
-                self.ctl.step_done();
-                return Ok(());
             }
-            Err(StepError::Cancelled) => return Err(Stop::Cancelled),
-            Err(StepError::Failed(e)) => (StepStatus::Failed, e),
-            Err(StepError::Errored(e)) => (StepStatus::Errored, e),
-            Err(e @ StepError::Deadline) => match e.into_final() {
-                StepError::Errored(e) => (StepStatus::Errored, e),
-                _ => return Err(Stop::Cancelled),
-            },
+            Err(StepError::Cancelled) => return,
+            Err(StepError::Failed(e)) => {
+                result.status = StepStatus::Failed;
+                result.error = Some(e);
+                result.evidence = Some(
+                    capture_failure(
+                        &*self.ports.driver,
+                        &self.cancel,
+                        mark,
+                        self.state.element.as_ref(),
+                    )
+                    .await,
+                );
+            }
+            Err(StepError::Errored(e)) => {
+                result.status = StepStatus::Errored;
+                result.error = Some(e);
+            }
+            Err(e @ StepError::Deadline) => {
+                result.status = StepStatus::Errored;
+                if let StepError::Errored(err) = e.into_final() {
+                    result.error = Some(err);
+                }
+            }
+        }
+        result.duration_ms = millis_u32(t0.elapsed());
+        self.emit(RunEvent::TryStepFinished { result });
+    }
+
+    fn load_referenced_secrets(
+        &mut self,
+        step: &Step,
+        params: &BTreeMap<String, String>,
+    ) -> Result<(), StepError> {
+        let Some(ws_id) = self.req.workspace_id.as_ref() else {
+            return Ok(());
         };
-        result.status = status;
-        // The called test's own failing step already carries the evidence.
-        if step.action != ActionKind::RunTest {
-            result.evidence = Some(
-                capture_failure(
-                    &*self.ports.driver,
-                    &self.cancel,
-                    mark,
-                    self.state.element.as_ref(),
-                )
-                .await,
-            );
-        }
-        result.error = Some(err.clone());
-        self.emit(RunEvent::StepFinished { result });
-        self.ctl.step_done();
-        // stop() during evidence capture wins over the step's own status.
-        if self.cancel.is_cancelled() {
-            return Err(Stop::Cancelled);
-        }
-        match status {
-            StepStatus::Failed if soft => {
-                self.soft_failed = true;
-                Ok(())
+        for name in step_placeholders(step) {
+            if name.starts_with('$') || self.resolved_secrets.contains_key(&name) {
+                continue;
             }
-            StepStatus::Failed => Err(Stop::Failed(err)),
-            _ => Err(Stop::Errored(err)),
+            if self.state.vars.contains_key(&name) || params.contains_key(&name) {
+                continue;
+            }
+            if !self.req.secret_names.contains(&name) && self.req.workspace_vars.contains_key(&name)
+            {
+                continue;
+            }
+            match self.ports.secrets.get(ws_id, &self.req.secret_env, &name) {
+                Ok(Some(secret)) => {
+                    // Register in Masker BEFORE exposing into variable scope (SEC-34).
+                    self.masker.register(&secret);
+                    self.resolved_secrets
+                        .insert(name, secret.expose().to_owned());
+                }
+                Ok(None) => {}
+                Err(e) => {
+                    return Err(StepError::Errored(run_error(
+                        RunErrorCode::Internal,
+                        format!("Secret store unavailable for {{{{{name}}}}}: {e}"),
+                    )));
+                }
+            }
         }
+        Ok(())
     }
 
     async fn perform(
@@ -386,9 +577,11 @@ impl Engine {
         seq: u32,
         stack: &mut Vec<String>,
     ) -> Result<StepOutcome, StepError> {
+        self.load_referenced_secrets(step, params)?;
         let scope = VarScope {
             run: &self.state.vars,
             params,
+            secrets: &self.resolved_secrets,
             workspace: &self.req.workspace_vars,
         };
         let rs = resolve_step(step, &scope)?;
@@ -406,6 +599,7 @@ impl Engine {
             cancel: &self.cancel,
             deadline: Instant::now() + Duration::from_millis(u64::from(ms)),
             elements: &*self.ports.elements,
+            locator_order: &self.req.locator_order,
             attempt_console_mark: self.console_mark,
             seen: Default::default(),
         };
@@ -556,13 +750,19 @@ mod tests {
             tests: Arc::new(NoTests),
             elements: Arc::new(NoEl),
             fs: Arc::new(NoFs),
+            secrets: Arc::new(tl_core::NoSecrets),
         };
         let req = RunRequest {
             run_id: "r".into(),
             test_path: "t".into(),
             test,
             selection: RunSelection::All,
+            workspace_id: None,
             workspace_vars: BTreeMap::new(),
+            secret_env: tl_core::DEFAULT_SECRET_ENV.into(),
+            secret_names: Default::default(),
+            locator_order: vec![],
+            pause_on_failure: false,
             default_timeout_ms: 2000,
             workspace_root: PathBuf::new(),
         };

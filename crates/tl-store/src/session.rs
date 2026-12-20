@@ -1,16 +1,18 @@
 //! An open workspace: manifest, change-detection registry, history store and watcher.
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use tl_core::{
-    callee_paths, find_cycle, has_errors, validate_profile, validate_profile_name, Applied, Clock,
-    EditCommand, ErrorCode, FileSystem, IssueSeverity, Profile, ProfileIssue, ProfileIssueCode,
-    Test, ValidationContext, ValidationIssue, Workspace, WorkspaceId, TEST_SCHEMA_VERSION,
-    WORKSPACE_SCHEMA_VERSION,
+    callee_paths, compute_element_usage, find_cycle, has_errors, resolve_locator_order,
+    validate_profile, validate_profile_name, validate_secret_name, Applied, Clock, EditCommand,
+    ElementEntry, ElementUsage, ErrorCode, FileSystem, IssueSeverity, LocatorKind, Profile,
+    ProfileIssue, ProfileIssueCode, Test, ValidationContext, ValidationIssue, Workspace,
+    WorkspaceId, TEST_SCHEMA_VERSION, WORKSPACE_SCHEMA_VERSION,
 };
 
 use crate::atomic::{atomic_write, clean_stale_temps};
+use crate::elements::{self, FsElementSource, StoredElement};
 use crate::error::StoreError;
 use crate::history::SqliteHistoryStore;
 use crate::manifest::{create_layout, manifest_path, read_manifest, ManifestLoad, MANIFEST_FILE};
@@ -64,10 +66,14 @@ pub struct TestView {
 pub struct RunSnapshot {
     /// In-memory copy, including unsaved edits.
     pub test: Test,
+    pub workspace_id: Option<WorkspaceId>,
     pub variables: BTreeMap<String, String>,
+    pub secret_names: BTreeSet<String>,
     pub default_timeout_ms: u32,
     pub test_id_attribute: String,
+    pub locator_order: Vec<LocatorKind>,
     pub test_source: FsTestSource,
+    pub element_source: FsElementSource,
     pub workspace_root: PathBuf,
     /// Profile named by `settings.defaultProfile`; `Profile::default()` when none.
     pub profile: Profile,
@@ -359,6 +365,126 @@ impl OpenWorkspace {
         })
     }
 
+    /// Declared secret names (sorted; values live in OS credential store, never in YAML).
+    pub fn secret_names(&self) -> Vec<String> {
+        self.ws
+            .as_ref()
+            .map(|w| w.secrets.iter().cloned().collect())
+            .unwrap_or_default()
+    }
+
+    /// Declares a secret name in `testlite.workspace.yml`. Idempotent if already present.
+    pub fn bind_secret(&mut self, name: &str) -> Result<(), StoreError> {
+        validate_secret_name(name)?;
+        let current = self.manifest_loaded()?.clone();
+        if current.secrets.contains(name) {
+            return Ok(());
+        }
+        let mut ws = current;
+        ws.secrets.insert(name.to_owned());
+        self.save_workspace(&ws)
+    }
+
+    /// Removes a secret name from `testlite.workspace.yml`. Idempotent if absent.
+    pub fn unbind_secret(&mut self, name: &str) -> Result<(), StoreError> {
+        let current = self.manifest_loaded()?.clone();
+        if !current.secrets.contains(name) {
+            return Ok(());
+        }
+        let mut ws = current;
+        ws.secrets.remove(name);
+        self.save_workspace(&ws)
+    }
+
+    pub fn list_elements(&self) -> Result<Vec<StoredElement>, StoreError> {
+        elements::list_elements(&*self.deps.fs, &self.root)
+    }
+
+    pub fn save_element(
+        &mut self,
+        key: &str,
+        entry: ElementEntry,
+    ) -> Result<StoredElement, StoreError> {
+        self.manifest_loaded()?;
+        elements::save_element(&*self.deps.fs, &self.root, key, entry)
+    }
+
+    pub fn delete_element(&mut self, key: &str) -> Result<(), StoreError> {
+        self.manifest_loaded()?;
+        elements::delete_element(&*self.deps.fs, &self.root, key)
+    }
+
+    pub fn save_draft(&self, draft: crate::drafts::RecorderDraft) -> Result<(), StoreError> {
+        let h = self
+            .history
+            .as_ref()
+            .ok_or_else(|| StoreError::HistoryUnavailable {
+                reason: "history database unavailable".into(),
+            })?;
+        h.save_draft(draft)
+    }
+
+    pub fn list_drafts(&self) -> Result<Vec<crate::drafts::RecorderDraft>, StoreError> {
+        let Some(h) = self.history.as_ref() else {
+            return Ok(Vec::new());
+        };
+        h.list_drafts()
+    }
+
+    pub fn delete_draft(&self, id: &str) -> Result<(), StoreError> {
+        let h = self
+            .history
+            .as_ref()
+            .ok_or_else(|| StoreError::HistoryUnavailable {
+                reason: "history database unavailable".into(),
+            })?;
+        h.delete_draft(id.to_owned())
+    }
+
+    /// Commits a recorder draft to `tests/<path>.yml` and deletes the draft from SQLite (E05-S06).
+    pub fn commit_draft(
+        &mut self,
+        draft_id: &str,
+        test_name: &str,
+    ) -> Result<TestView, StoreError> {
+        let h = self
+            .history
+            .as_ref()
+            .ok_or_else(|| StoreError::HistoryUnavailable {
+                reason: "history database unavailable".into(),
+            })?;
+        let draft = h
+            .get_draft(draft_id)?
+            .ok_or_else(|| StoreError::InvalidArgument(format!("draft not found: {draft_id}")))?;
+        let view = self.create_test(test_name)?;
+        let path = view.path.clone();
+        if let Some(open) = self.open_tests.get_mut(&path) {
+            if let Some(t) = open.test.as_mut() {
+                t.steps = draft.steps;
+            }
+        }
+        let saved = self.save_test(&path)?;
+        let _ = self.delete_draft(draft_id);
+        Ok(saved)
+    }
+
+    pub fn element_usage(&self, key: &str) -> Result<Vec<ElementUsage>, StoreError> {
+        let summaries = self.list_tests()?;
+        let mut loaded: Vec<(String, Test)> = Vec::new();
+        for s in summaries {
+            if let Some(open) = self.open_tests.get(&s.path).and_then(|o| o.test.as_ref()) {
+                loaded.push((s.path, open.clone()));
+            } else if let Ok((TestLoad::Current(t), _, _)) =
+                test_files::read_test(&*self.deps.fs, &self.root, &s.path)
+            {
+                loaded.push((s.path, *t));
+            }
+        }
+        let refs: Vec<(String, &Test)> = loaded.iter().map(|(p, t)| (p.clone(), t)).collect();
+        let mut map = compute_element_usage(&refs);
+        Ok(map.remove(key).unwrap_or_default())
+    }
+
     pub fn save_workspace(&mut self, ws: &Workspace) -> Result<(), StoreError> {
         self.manifest_loaded()?;
         let path = manifest_path(&self.root)?;
@@ -571,11 +697,16 @@ impl OpenWorkspace {
                 (c, info)
             })
             .collect();
+        let known_elements = elements::element_keys(&*self.deps.fs, &self.root).ok();
         let ctx = ValidationContext {
-            variables: self
-                .ws
-                .as_ref()
-                .map(|w| w.variables.keys().cloned().collect()),
+            variables: self.ws.as_ref().map(|w| {
+                w.variables
+                    .keys()
+                    .chain(w.secrets.iter())
+                    .cloned()
+                    .collect()
+            }),
+            elements: known_elements,
             callees,
         };
         Ok(tl_core::validate_test(test, &ctx))
@@ -605,15 +736,19 @@ impl OpenWorkspace {
             profile,
             profile_name,
             test,
+            workspace_id: ws.map(|w| w.id.clone()),
             variables: ws.map(|w| w.variables.clone()).unwrap_or_default(),
+            secret_names: ws.map(|w| w.secrets.clone()).unwrap_or_default(),
             default_timeout_ms: settings.and_then(|s| s.timeout_ms).unwrap_or(10_000),
             test_id_attribute: settings
                 .and_then(|s| s.test_id_attribute.clone())
                 .unwrap_or_else(|| "data-testid".to_owned()),
+            locator_order: resolve_locator_order(settings.and_then(|s| s.locator_order.as_deref())),
             test_source: FsTestSource {
                 fs: Arc::clone(&self.deps.fs),
                 root: self.root.clone(),
             },
+            element_source: FsElementSource::load(&*self.deps.fs, &self.root)?,
             workspace_root: self.root.canonical().to_path_buf(),
         })
     }

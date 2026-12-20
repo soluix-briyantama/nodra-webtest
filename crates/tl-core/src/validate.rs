@@ -1,5 +1,6 @@
 //! Live validation of a test (missing targets, unknown variables, `runTest` callees)
 //! and call-cycle detection. Pure: the store fills the context.
+use crate::locator::fragile_reasons;
 use crate::options::{AssertCheck, WaitKind};
 use crate::testcase::{ActionKind, Step, Test};
 use crate::vars::placeholders;
@@ -16,6 +17,8 @@ pub enum IssueCode {
     UnknownArgument,
     FixedWait,
     InvalidOption,
+    UnknownElement,
+    FragileLocator,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -36,6 +39,8 @@ pub enum Callee {
 pub struct ValidationContext {
     /// `None` skips the unknown-variable check.
     pub variables: Option<BTreeSet<String>>,
+    /// `None` skips the unknown-element check.
+    pub elements: Option<BTreeSet<String>>,
     /// Keyed by callee path exactly as written in the step `value`.
     pub callees: BTreeMap<String, Callee>,
 }
@@ -160,6 +165,30 @@ pub fn validate_test(test: &Test, ctx: &ValidationContext) -> Vec<ValidationIssu
                 }
             }
         }
+        if let Some(target) = &step.target {
+            if let (Some(known_els), Some(el_key)) = (&ctx.elements, &target.element) {
+                if !el_key.contains("{{") && !known_els.contains(el_key) {
+                    issues.push(issue(
+                        step,
+                        IssueCode::UnknownElement,
+                        format!("Unknown element \"{el_key}\". Add it to elements/ or pick an existing element"),
+                    ));
+                }
+            }
+            if let Some(locs) = &target.locators {
+                for loc in locs {
+                    let reasons = fragile_reasons(loc);
+                    if !reasons.is_empty() {
+                        let desc: Vec<_> = reasons.iter().map(|r| r.description()).collect();
+                        issues.push(issue(
+                            step,
+                            IssueCode::FragileLocator,
+                            format!("Fragile {} locator: {}", loc.kind, desc.join("; ")),
+                        ));
+                    }
+                }
+            }
+        }
         option_issues(step, &mut issues);
         if step.action == ActionKind::RunTest {
             let v = step.value.as_deref().unwrap_or("").trim();
@@ -276,6 +305,7 @@ mod tests {
     fn vars(v: &[&str]) -> ValidationContext {
         ValidationContext {
             variables: Some(v.iter().map(|s| s.to_string()).collect()),
+            elements: None,
             callees: BTreeMap::new(),
         }
     }

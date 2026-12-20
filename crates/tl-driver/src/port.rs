@@ -4,9 +4,13 @@
 use std::time::Duration;
 
 use async_trait::async_trait;
+use tl_core::locator::CandidateLocator;
 use tl_core::run::{ConsoleEntry, NetworkFailure};
 use tl_core::testcase::Locator;
+use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
+
+use crate::recorder::{RawEvent, WidgetHint};
 
 pub use tl_core::run::DriverError;
 
@@ -15,6 +19,15 @@ pub use tl_core::run::DriverError;
 pub struct CallCtx {
     pub deadline: Duration,
     pub cancel: CancellationToken,
+}
+
+impl CallCtx {
+    pub fn timeout(deadline: Duration) -> Self {
+        Self {
+            deadline,
+            cancel: CancellationToken::new(),
+        }
+    }
 }
 
 /// Opaque id kept by the page agent; invalid after navigation (`Detached`).
@@ -78,12 +91,19 @@ pub struct KeyPress {
 pub struct Capabilities {
     pub console_capture: bool,
     pub network_capture: bool,
+    pub recording: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Diagnostics {
     pub console_errors: Vec<ConsoleEntry>,
     pub network_failures: Vec<NetworkFailure>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct LocatorTestResult {
+    pub count: usize,
+    pub samples: Vec<String>,
 }
 
 #[async_trait]
@@ -160,4 +180,78 @@ pub trait BrowserDriver: Send + Sync {
     async fn screenshot_png_base64(&self, cx: &CallCtx) -> Result<String, DriverError>;
     /// Closes what this driver created; attach mode never closes the browser.
     async fn close(&self, cx: &CallCtx) -> Result<(), DriverError>;
+
+    /// Returns candidate locators with match counts for `el` (E06-S01).
+    async fn candidates(
+        &self,
+        _cx: &CallCtx,
+        _el: &ElementRef,
+    ) -> Result<Vec<CandidateLocator>, DriverError> {
+        Err(DriverError::Unsupported("candidates not supported".into()))
+    }
+
+    /// Highlights all matches for `locator` in the page and returns count + safe samples (E06-S05).
+    async fn highlight_locator(
+        &self,
+        _cx: &CallCtx,
+        _locator: &Locator,
+    ) -> Result<LocatorTestResult, DriverError> {
+        Err(DriverError::Unsupported(
+            "highlight_locator not supported".into(),
+        ))
+    }
+
+    /// Highlights a resolved element reference (E06-S06).
+    async fn highlight_element(&self, _cx: &CallCtx, _el: &ElementRef) -> Result<(), DriverError> {
+        Ok(())
+    }
+
+    /// Starts the in-page element picker overlay (E06-S03).
+    async fn start_picker(&self, _cx: &CallCtx) -> Result<(), DriverError> {
+        Err(DriverError::Unsupported("picker not supported".into()))
+    }
+
+    /// Stops the in-page element picker overlay (E06-S03).
+    async fn stop_picker(&self, _cx: &CallCtx) -> Result<(), DriverError> {
+        Ok(())
+    }
+
+    /// Starts injection-based recording and returns a stream of `RawEvent`s (E05-S01).
+    async fn start_recording(
+        &self,
+        _cx: &CallCtx,
+    ) -> Result<mpsc::UnboundedReceiver<RawEvent>, DriverError> {
+        Err(DriverError::Unsupported("recording not supported".into()))
+    }
+
+    /// Stops injection-based recording (E05-S01).
+    async fn stop_recording(&self, _cx: &CallCtx) -> Result<(), DriverError> {
+        Ok(())
+    }
+
+    /// Detects a known widget adapter for `el` (E16-S01).
+    async fn detect_widget(
+        &self,
+        _cx: &CallCtx,
+        _el: &ElementRef,
+    ) -> Result<Option<WidgetHint>, DriverError> {
+        Ok(None)
+    }
+
+    /// Executes a widget adapter operation in the page agent (E16-S01..S04).
+    async fn widget_op(
+        &self,
+        _cx: &CallCtx,
+        _el: &ElementRef,
+        _adapter_id: &str,
+        _op: &str,
+        _args: serde_json::Value,
+    ) -> Result<serde_json::Value, DriverError> {
+        Err(DriverError::Unsupported("widget_op not supported".into()))
+    }
+
+    /// Waits for finite CSS/Web animations on `el` to settle before acting (E16-S05).
+    async fn wait_settled(&self, _cx: &CallCtx, _el: &ElementRef) -> Result<(), DriverError> {
+        Ok(())
+    }
 }

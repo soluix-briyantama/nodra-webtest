@@ -26,6 +26,7 @@ pub enum ErrorCode {
     RunInProgress,
     BrowserLaunchFailed,
     UpdateFailed,
+    SecretStoreUnavailable,
 }
 
 #[cfg(test)]

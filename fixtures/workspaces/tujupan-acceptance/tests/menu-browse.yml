@@ -1,0 +1,12 @@
+schemaVersion: 1
+id: 01ARZ3NDEKTSV4RRFFQ69G5FA3
+name: Tujupan Customer Menu Browse
+steps:
+  - id: s1
+    action: navigate
+    value: "{{base_url}}/menu"
+  - id: s2
+    action: assert
+    value: /menu
+    options:
+      check: urlContains

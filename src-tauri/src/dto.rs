@@ -888,3 +888,106 @@ pub struct UpdateInfoDto {
     pub version: String,
     pub notes: Option<String>,
 }
+
+/// Secret entry metadata; never carries a plaintext value (SEC-27).
+#[derive(Debug, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct SecretEntryDto {
+    pub name: String,
+    pub is_set: bool,
+}
+
+#[derive(Debug, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct SecretListDto {
+    pub secrets: Vec<SecretEntryDto>,
+    pub read_only: bool,
+}
+
+#[derive(Debug, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ElementEntryDto {
+    pub key: String,
+    pub file: String,
+    pub name: String,
+    pub description: Option<String>,
+    /// JSON-serialized `Vec<Locator>` (matching `StepDto.target` convention).
+    pub locators_json: String,
+    pub fragile: bool,
+}
+
+#[derive(Debug, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct LocatorTestResultDto {
+    pub count: usize,
+    pub samples: Vec<String>,
+}
+
+#[derive(Debug, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ElementUsageDto {
+    pub test_path: String,
+    pub step_id: String,
+    pub step_index: usize,
+}
+
+#[derive(Debug, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct RecorderDraftDto {
+    pub id: String,
+    pub created_at: String,
+    pub start_url: String,
+    pub step_count: usize,
+}
+
+#[derive(Debug, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum RecordControlDto {
+    Pause,
+    Resume,
+    UndoLast,
+    Stop,
+}
+
+#[derive(Debug, Serialize, TS)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+#[ts(export)]
+pub enum RecorderEventDto {
+    Started {
+        start_url: String,
+    },
+    StepAdded {
+        step_id: String,
+        action: String,
+        summary: String,
+    },
+    StepUpdated {
+        step_id: String,
+        action: String,
+        summary: String,
+    },
+    StepRemoved {
+        step_id: String,
+    },
+    SecretPlaceholderSuggested {
+        step_id: String,
+        name: String,
+    },
+    Paused,
+    Resumed,
+    Stopped {
+        draft_id: Option<String>,
+        step_count: usize,
+    },
+}

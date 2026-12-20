@@ -3,6 +3,9 @@
   import Banner from '../components/Banner.svelte';
   import ConfirmDialog from '../components/ConfirmDialog.svelte';
   import ProfileEditor from '../components/ProfileEditor.svelte';
+  import ElementRepository from '../components/ElementRepository.svelte';
+  import RecorderPanel from '../components/RecorderPanel.svelte';
+  import SecretManager from '../components/SecretManager.svelte';
   import { describeError } from '../ipc/errors';
   import TestEditor from './TestEditor.svelte';
   import TestList from '../components/TestList.svelte';
@@ -27,6 +30,9 @@
   onDestroy(() => view.showEditor());
   let confirming = $state(false);
   let editingProfiles = $state(false);
+  let editingSecrets = $state(false);
+  let recording = $state(false);
+  let sidebarTab = $state<'tests' | 'elements'>('tests');
   const change = $derived(workspace.externalChanges[MANIFEST]);
   const info = $derived(workspace.info);
 
@@ -48,13 +54,41 @@
       <span class="muted">{info.root}</span>
     </div>
     <button type="button" class="btn" style="margin-left:auto" onclick={enterHistory} disabled={workspace.busy}>History</button>
+    <button type="button" class="btn" onclick={() => (recording = true)} disabled={workspace.busy}>Record</button>
+    <button type="button" class="btn" onclick={() => (editingSecrets = true)} disabled={workspace.busy}>Secrets</button>
     <button type="button" class="btn" onclick={() => (editingProfiles = true)} disabled={workspace.busy}>Browser profiles</button>
     <button type="button" class="btn" onclick={() => workspace.close()} disabled={workspace.busy}>Close workspace</button>
   </header>
 
     <div class="grid">
       <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
-      <nav aria-label="Tests" onclick={navClick}><TestList /></nav>
+      <nav aria-label="Workspace navigation" onclick={navClick}>
+        <div class="row" role="tablist" aria-label="Sidebar view">
+          <button
+            type="button"
+            role="tab"
+            class="btn"
+            aria-selected={sidebarTab === 'tests'}
+            onclick={() => (sidebarTab = 'tests')}
+          >
+            Tests
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class="btn"
+            aria-selected={sidebarTab === 'elements'}
+            onclick={() => (sidebarTab = 'elements')}
+          >
+            Elements
+          </button>
+        </div>
+        {#if sidebarTab === 'tests'}
+          <TestList />
+        {:else}
+          <ElementRepository />
+        {/if}
+      </nav>
       <main class="wide">
     {#if info.history.kind === 'unavailable'}
       <Banner tone="warning" message={`History unavailable: ${info.history.message} (${info.history.code})`} />
@@ -86,6 +120,8 @@
     </div>
   </div>
   {#if editingProfiles}<ProfileEditor oncancel={() => (editingProfiles = false)} />{/if}
+  {#if editingSecrets}<SecretManager oncancel={() => (editingSecrets = false)} />{/if}
+  {#if recording}<RecorderPanel oncancel={() => (recording = false)} />{/if}
   {#if confirming}
     <ConfirmDialog message={`Discard your unsaved edits to ${MANIFEST}?`} confirmLabel="Discard edits" onconfirm={discard} oncancel={() => (confirming = false)} />
   {/if}

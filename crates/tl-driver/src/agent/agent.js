@@ -78,7 +78,8 @@
     const alt = el.getAttribute('alt');
     if (alt) return norm(alt);
     const title = el.getAttribute('title');
-    const own = norm(el.localName === 'input' ? el.value : el.textContent);
+    const isPw = el.localName === 'input' && (el.getAttribute('type') || '').toLowerCase() === 'password';
+    const own = norm(el.localName === 'input' ? (isPw ? '' : el.value) : el.textContent);
     return own || norm(title);
   };
 
@@ -139,6 +140,26 @@
           if (n.nodeType === 1) out.push(n);
         }
         return out;
+      }
+      case 'near': {
+        const anchorLoc = loc.anchor;
+        const targetLoc = loc.target;
+        if (!anchorLoc || !targetLoc) return [];
+        const anchors = findAll(anchorLoc);
+        if (!anchors.length) return [];
+        const ar = anchors[0].getBoundingClientRect();
+        const ax = ar.x + ar.width / 2;
+        const ay = ar.y + ar.height / 2;
+        const maxDist = typeof loc.maxDistancePx === 'number' ? loc.maxDistancePx : 150;
+        const scored = [];
+        for (const el of findAll(targetLoc)) {
+          if (el === anchors[0]) continue;
+          const r = el.getBoundingClientRect();
+          const dist = Math.hypot((r.x + r.width / 2) - ax, (r.y + r.height / 2) - ay);
+          if (dist <= maxDist) scored.push([dist, el]);
+        }
+        scored.sort((a, b) => a[0] - b[0]);
+        return scored.map((x) => x[1]);
       }
       default:
         throw new Error('unsupported locator kind: ' + loc.kind);
@@ -296,5 +317,524 @@
       return { ok: true };
     }),
     focus: (id) => withEl(id, (el) => { el.focus(); return { ok: true }; }),
+    candidates: (id) => withEl(id, (el) => ({ candidates: buildCandidates(el) })),
+    highlight: (loc) => {
+      try {
+        const hits = findAll(loc);
+        drawHighlights(hits);
+        const samples = hits.slice(0, 5).map((el) => {
+          const isPw = el.localName === 'input' && (el.getAttribute('type') || '').toLowerCase() === 'password';
+          const txt = isPw ? '' : norm(el.innerText != null ? el.innerText : el.textContent || '').slice(0, 80);
+          return `<${el.localName}>${txt ? ' ' + txt : ''}`;
+        });
+        return { count: hits.length, samples };
+      } catch (e) {
+        return { error: String(e && e.message || e) };
+      }
+    },
+    highlightElement: (id) => withEl(id, (el) => { drawHighlights([el]); return { ok: true }; }),
+    startPicker: () => { startPickerOverlay(); return { ok: true }; },
+    stopPicker: () => { stopPickerOverlay(); return { ok: true }; },
+    startRecording: () => { startRec(); return { ok: true }; },
+    stopRecording: () => { stopRec(); return { ok: true }; },
+    detectWidget: (id) => withEl(id, (el) => ({ hint: detectWidgetFor(el) })),
+    widgetOp: (id, adapterId, op, args) => withEl(id, (el) => runWidgetOp(el, adapterId, op, args || {})),
+    animationsFinished: (id) => withEl(id, (el) => checkAnimations(el)),
   };
+
+  function cssEscapeIdent(s) {
+    return typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(s) : s.replace(/[^a-zA-Z0-9_-]/g, '\\$&');
+  }
+
+  function buildCssPath(el) {
+    if (el.id) return '#' + cssEscapeIdent(el.id);
+    const nameAttr = el.getAttribute('name');
+    if (nameAttr && /^(input|select|textarea|button)$/.test(el.localName)) {
+      return `${el.localName}[name="${nameAttr.replace(/"/g, '\\"')}"]`;
+    }
+    const parts = [];
+    let cur = el;
+    let depth = 0;
+    while (cur && cur.nodeType === 1 && cur !== document.documentElement && depth < 5) {
+      let seg = cur.localName;
+      if (cur.id) {
+        parts.unshift('#' + cssEscapeIdent(cur.id));
+        break;
+      }
+      const cls = Array.from(cur.classList || []).filter((c) => c && !/^css-|^sc-|^svelte-|^ng-tns-/.test(c)).slice(0, 2);
+      if (cls.length) seg += '.' + cls.map(cssEscapeIdent).join('.');
+      else if (cur.parentElement) {
+        const sibs = Array.from(cur.parentElement.children).filter((c) => c.localName === cur.localName);
+        if (sibs.length > 1) seg += `:nth-of-type(${sibs.indexOf(cur) + 1})`;
+      }
+      parts.unshift(seg);
+      cur = cur.parentElement;
+      depth++;
+    }
+    return parts.join(' > ');
+  }
+
+  function buildXpath(el) {
+    if (el.id) return `//*[@id="${el.id.replace(/"/g, '\\"')}"]`;
+    const parts = [];
+    let cur = el;
+    while (cur && cur.nodeType === 1 && cur !== document) {
+      let idx = 1;
+      let sib = cur.previousElementSibling;
+      while (sib) {
+        if (sib.localName === cur.localName) idx++;
+        sib = sib.previousElementSibling;
+      }
+      parts.unshift(`${cur.localName}[${idx}]`);
+      cur = cur.parentElement;
+    }
+    return '/' + parts.join('/');
+  }
+
+  function buildCandidates(el) {
+    const out = [];
+    const seen = new Set();
+    const push = (locator) => {
+      const key = JSON.stringify(locator);
+      if (seen.has(key)) return;
+      seen.add(key);
+      let matchCount = 0;
+      try { matchCount = findAll(locator).length; } catch { matchCount = 0; }
+      out.push({ locator, matchCount });
+    };
+    const tidAttr = config.testIdAttribute || 'data-testid';
+    const tid = el.getAttribute(tidAttr);
+    if (tid) push({ kind: 'testid', value: tid });
+
+    const role = roleOf(el);
+    const accName = nameOf(el);
+    if (role && accName) push({ kind: 'role', role, name: accName, exact: true });
+    else if (role) push({ kind: 'role', role });
+
+    if (el.labels && el.labels.length) {
+      const lbl = norm(Array.from(el.labels).map((l) => l.textContent).join(' '));
+      if (lbl) push({ kind: 'label', value: lbl, exact: true });
+    } else if (el.getAttribute('aria-label')) {
+      push({ kind: 'label', value: norm(el.getAttribute('aria-label')), exact: true });
+    }
+
+    const ph = el.getAttribute('placeholder');
+    if (ph) push({ kind: 'placeholder', value: ph, exact: true });
+
+    const isPw = el.localName === 'input' && (el.getAttribute('type') || '').toLowerCase() === 'password';
+    if (!isPw && !/^(input|textarea|select)$/.test(el.localName)) {
+      const txt = norm(el.textContent || '');
+      if (txt && txt.length <= 80) push({ kind: 'text', value: txt, exact: true });
+    }
+
+    const cssSel = buildCssPath(el);
+    if (cssSel) push({ kind: 'css', value: cssSel });
+
+    const xp = buildXpath(el);
+    if (xp) push({ kind: 'xpath', value: xp });
+
+    return out;
+  }
+
+  let hlHost = null;
+  let hlTimer = null;
+  function clearHighlights() {
+    if (hlTimer) { clearTimeout(hlTimer); hlTimer = null; }
+    if (hlHost && hlHost.isConnected) hlHost.remove();
+    hlHost = null;
+  }
+  function drawHighlights(els) {
+    clearHighlights();
+    if (!els.length) return;
+    hlHost = document.createElement('div');
+    hlHost.setAttribute('data-tl-overlay', 'highlight');
+    const sr = hlHost.attachShadow({ mode: 'open' });
+    const wrap = document.createElement('div');
+    wrap.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:2147483646;';
+    for (const el of els.slice(0, 20)) {
+      const r = el.getBoundingClientRect();
+      const box = document.createElement('div');
+      box.style.cssText = `position:fixed;left:${r.x}px;top:${r.y}px;width:${r.width}px;height:${r.height}px;border:2px solid #2563eb;background:rgba(37,99,235,0.12);box-sizing:border-box;`;
+      wrap.appendChild(box);
+    }
+    sr.appendChild(wrap);
+    (document.body || document.documentElement).appendChild(hlHost);
+    hlTimer = setTimeout(clearHighlights, 2000);
+  }
+
+  let pickerActive = false;
+  let pickerHost = null;
+  let pickerBox = null;
+  let pickerTip = null;
+  function onPickerMove(e) {
+    if (!pickerActive || !pickerBox || !pickerTip) return;
+    const el = e.composedPath ? e.composedPath()[0] : e.target;
+    if (!el || el.nodeType !== 1 || el === pickerHost) return;
+    const r = el.getBoundingClientRect();
+    pickerBox.style.cssText = `position:fixed;left:${r.x}px;top:${r.y}px;width:${r.width}px;height:${r.height}px;border:2px solid #16a34a;background:rgba(22,163,74,0.12);pointer-events:none;box-sizing:border-box;`;
+    const role = roleOf(el) || el.localName;
+    const cands = buildCandidates(el);
+    const best = cands.find((c) => c.matchCount === 1) || cands[0];
+    pickerTip.textContent = `${el.localName} (${role}) · ${best ? best.matchCount + ' match' : '0'}`;
+    pickerTip.style.cssText = `position:fixed;left:${Math.max(4, r.x)}px;top:${Math.max(4, r.y - 24)}px;background:#111827;color:#fff;font:12px/1.4 monospace;padding:2px 6px;border-radius:3px;pointer-events:none;`;
+  }
+  function onPickerClick(e) {
+    if (!pickerActive) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    const el = e.composedPath ? e.composedPath()[0] : e.target;
+    if (!el || el.nodeType !== 1) return;
+    const isPassword = el.localName === 'input' && (el.getAttribute('type') || '').toLowerCase() === 'password';
+    const payload = {
+      type: 'pick',
+      tagName: el.localName,
+      isPassword,
+      candidates: buildCandidates(el),
+    };
+    stopPickerOverlay();
+    if (typeof globalThis.__tlBridge === 'function') {
+      globalThis.__tlBridge(JSON.stringify(payload));
+    }
+  }
+  function onPickerKey(e) {
+    if (pickerActive && e.key === 'Escape') {
+      e.preventDefault();
+      stopPickerOverlay();
+      if (typeof globalThis.__tlBridge === 'function') {
+        globalThis.__tlBridge(JSON.stringify({ type: 'pickCancelled' }));
+      }
+    }
+  }
+  function startPickerOverlay() {
+    if (pickerActive) return;
+    pickerActive = true;
+    pickerHost = document.createElement('div');
+    pickerHost.setAttribute('data-tl-overlay', 'picker');
+    const sr = pickerHost.attachShadow({ mode: 'open' });
+    const wrap = document.createElement('div');
+    wrap.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:2147483647;';
+    pickerBox = document.createElement('div');
+    pickerTip = document.createElement('div');
+    wrap.appendChild(pickerBox);
+    wrap.appendChild(pickerTip);
+    sr.appendChild(wrap);
+    (document.body || document.documentElement).appendChild(pickerHost);
+    document.addEventListener('mousemove', onPickerMove, true);
+    document.addEventListener('click', onPickerClick, true);
+    document.addEventListener('keydown', onPickerKey, true);
+  }
+  function stopPickerOverlay() {
+    pickerActive = false;
+    document.removeEventListener('mousemove', onPickerMove, true);
+    document.removeEventListener('click', onPickerClick, true);
+    document.removeEventListener('keydown', onPickerKey, true);
+    if (pickerHost && pickerHost.isConnected) pickerHost.remove();
+    pickerHost = null;
+    pickerBox = null;
+    pickerTip = null;
+  }
+
+  let recActive = false;
+  let assertMenuHost = null;
+  function sendBridge(msg) {
+    if (typeof globalThis.__tlBridge === 'function') {
+      try { globalThis.__tlBridge(JSON.stringify(msg)); } catch {}
+    }
+  }
+  function isPasswordField(el) {
+    if (!el || el.nodeType !== 1) return false;
+    if (el.localName === 'input' && (el.getAttribute('type') || '').toLowerCase() === 'password') return true;
+    const ac = (el.getAttribute('autocomplete') || '').toLowerCase();
+    return ac.includes('password');
+  }
+  function suggestSecretName(el) {
+    const raw = el.getAttribute('name') || el.id || el.getAttribute('aria-label') || 'password';
+    return String(raw).toLowerCase().replace(/[^a-z0-9_]+/g, '_').replace(/^_+|_+$/g, '') || 'password';
+  }
+  function recTarget(e) {
+    const el = e.composedPath ? e.composedPath()[0] : e.target;
+    if (!el || el.nodeType !== 1) return null;
+    if (el.closest && (el.closest('[data-tl-overlay]') || el.getAttribute('data-tl-overlay'))) return null;
+    return el;
+  }
+  function closeAssertMenu() {
+    if (assertMenuHost && assertMenuHost.isConnected) assertMenuHost.remove();
+    assertMenuHost = null;
+  }
+  function onRecClick(e) {
+    if (!recActive || e.button !== 0) return;
+    closeAssertMenu();
+    const el = recTarget(e);
+    if (!el) return;
+    if (el.localName === 'input' && /^(checkbox|radio)$/i.test(el.type)) {
+      sendBridge({ kind: 'record', event: { type: 'check', candidates: buildCandidates(el), checked: !!el.checked } });
+      return;
+    }
+    if (el.localName === 'input' || el.localName === 'textarea' || el.localName === 'select') return;
+    sendBridge({ kind: 'record', event: { type: 'click', candidates: buildCandidates(el) } });
+  }
+  function onRecDblClick(e) {
+    if (!recActive) return;
+    const el = recTarget(e);
+    if (!el) return;
+    sendBridge({ kind: 'record', event: { type: 'doubleClick', candidates: buildCandidates(el) } });
+  }
+  function onRecInput(e) {
+    if (!recActive) return;
+    const el = recTarget(e);
+    if (!el) return;
+    if (isPasswordField(el)) {
+      // SEC-37: never read el.value or event.data on password fields.
+      sendBridge({ kind: 'record', event: { type: 'passwordInput', candidates: buildCandidates(el), suggestedName: suggestSecretName(el) } });
+      return;
+    }
+    if (el.localName === 'input' && (el.type || '').toLowerCase() === 'file') {
+      const files = Array.from(el.files || []).map((f) => f.name);
+      sendBridge({ kind: 'record', event: { type: 'uploadFile', candidates: buildCandidates(el), files } });
+      return;
+    }
+    if (el.localName === 'input' || el.localName === 'textarea') {
+      sendBridge({ kind: 'record', event: { type: 'input', candidates: buildCandidates(el), value: String(el.value || '') } });
+    }
+  }
+  function onRecChange(e) {
+    if (!recActive) return;
+    const el = recTarget(e);
+    if (!el) return;
+    if (el.localName === 'select') {
+      sendBridge({ kind: 'record', event: { type: 'select', candidates: buildCandidates(el), value: String(el.value || '') } });
+    } else if (el.localName === 'input' && (el.type || '').toLowerCase() === 'file') {
+      const files = Array.from(el.files || []).map((f) => f.name);
+      sendBridge({ kind: 'record', event: { type: 'uploadFile', candidates: buildCandidates(el), files } });
+    }
+  }
+  function onRecKeyDown(e) {
+    if (!recActive) return;
+    if (!/^(Enter|Tab|Escape)$/.test(e.key)) return;
+    sendBridge({
+      kind: 'record',
+      event: { type: 'key', key: e.key, control: !!e.ctrlKey, shift: !!e.shiftKey, alt: !!e.altKey, meta: !!e.metaKey },
+    });
+  }
+  function onRecContextMenu(e) {
+    if (!recActive) return;
+    const el = recTarget(e);
+    if (!el) return;
+    e.preventDefault();
+    closeAssertMenu();
+    const cands = buildCandidates(el);
+    const isPw = isPasswordField(el);
+    const txt = isPw ? '' : norm(el.innerText != null ? el.innerText : el.textContent || '');
+    const val = isPw ? '' : ('value' in el && typeof el.value === 'string' ? el.value : '');
+    assertMenuHost = document.createElement('div');
+    assertMenuHost.setAttribute('data-tl-overlay', 'assert-menu');
+    const sr = assertMenuHost.attachShadow({ mode: 'open' });
+    const menu = document.createElement('div');
+    menu.style.cssText = `position:fixed;left:${e.clientX}px;top:${e.clientY}px;z-index:2147483647;background:#111827;color:#fff;border-radius:6px;padding:4px;display:flex;flex-direction:column;gap:2px;font:12px sans-serif;box-shadow:0 4px 16px rgba(0,0,0,0.35);`;
+    const items = [
+      ['Assert visible', { check: 'visible', candidates: cands }],
+      ['Assert text equals', { check: 'textEquals', candidates: cands, expected: txt }],
+      ['Assert value equals', { check: 'valueEquals', candidates: cands, expected: val }],
+      ['Assert enabled', { check: 'enabled', candidates: cands }],
+      ['Assert URL contains', { check: 'urlContains', candidates: [], expected: location.pathname }],
+    ];
+    for (const [label, spec] of items) {
+      const b = document.createElement('button');
+      b.textContent = label;
+      b.style.cssText = 'background:transparent;color:#fff;border:none;text-align:left;padding:4px 8px;cursor:pointer;';
+      b.onclick = () => {
+        sendBridge({ kind: 'record', event: { type: 'insertAssertion', ...spec } });
+        closeAssertMenu();
+      };
+      menu.appendChild(b);
+    }
+    sr.appendChild(menu);
+    (document.body || document.documentElement).appendChild(assertMenuHost);
+  }
+  function startRec() {
+    if (recActive) return;
+    recActive = true;
+    document.addEventListener('click', onRecClick, true);
+    document.addEventListener('dblclick', onRecDblClick, true);
+    document.addEventListener('input', onRecInput, true);
+    document.addEventListener('change', onRecChange, true);
+    document.addEventListener('keydown', onRecKeyDown, true);
+    document.addEventListener('contextmenu', onRecContextMenu, true);
+  }
+  function stopRec() {
+    recActive = false;
+    closeAssertMenu();
+    document.removeEventListener('click', onRecClick, true);
+    document.removeEventListener('dblclick', onRecDblClick, true);
+    document.removeEventListener('input', onRecInput, true);
+    document.removeEventListener('change', onRecChange, true);
+    document.removeEventListener('keydown', onRecKeyDown, true);
+    document.removeEventListener('contextmenu', onRecContextMenu, true);
+  }
+
+  function detectWidgetFor(el) {
+    if (el.closest('.ag-root-wrapper')) return { adapterId: 'ag-grid', meta: {} };
+    if (el.closest('.mat-datepicker-field, .mat-calendar, .mat-datepicker-content')) return { adapterId: 'mat-datepicker', meta: {} };
+    if (el.closest('.p-calendar, .p-datepicker')) return { adapterId: 'primeng-calendar', meta: {} };
+    if (el.closest('.rmdp-wrapper')) return { adapterId: 'multi-date-picker', meta: {} };
+    if (el.closest('.cdk-overlay-container, .MuiModal-root, .MuiPopover-root, [data-base-ui-portal], [role="dialog"], [role="listbox"], [role="menu"]')) {
+      return { adapterId: 'overlay', meta: {} };
+    }
+    return null;
+  }
+
+  function runAgGridOp(el, op, args) {
+    const root = el.closest('.ag-root-wrapper') || (el.classList.contains('ag-root-wrapper') ? el : null);
+    if (!root) return { error: 'not an ag-grid' };
+    if (op === 'waitRows') {
+      const loading = root.querySelector('.ag-overlay-loading-center');
+      const rows = root.querySelectorAll('.ag-row');
+      return { ready: rows.length > 0 && (!loading || !isVisible(loading)), count: rows.length };
+    }
+    const vp = root.querySelector('.ag-body-viewport');
+    const findMatchingRow = () => {
+      for (const row of root.querySelectorAll('.ag-row')) {
+        if (args.rowIndex != null && String(row.getAttribute('row-index')) === String(args.rowIndex)) return row;
+        if (args.column && args.rowText != null) {
+          const cell = row.querySelector(`.ag-cell[col-id="${cssEscapeIdent(String(args.column))}"]`);
+          if (cell && matches(cell.textContent, String(args.rowText), false)) return row;
+        } else if (args.rowText != null && matches(row.textContent, String(args.rowText), false)) {
+          return row;
+        }
+      }
+      return null;
+    };
+    let row = findMatchingRow();
+    if (!row && vp) {
+      vp.scrollTop = 0;
+      vp.dispatchEvent(new Event('scroll'));
+      let prev = -1;
+      for (let i = 0; i < 60 && !row; i++) {
+        row = findMatchingRow();
+        if (row) break;
+        if (vp.scrollTop === prev) break;
+        prev = vp.scrollTop;
+        vp.scrollTop += Math.max(100, Math.floor((vp.clientHeight || 200) * 0.8));
+        vp.dispatchEvent(new Event('scroll'));
+      }
+    }
+    if (!row) return { error: 'row not found' };
+    if (op === 'findRow') {
+      return { found: true, rowIndex: row.getAttribute('row-index') };
+    }
+    const targetCol = args.targetColumn || args.column;
+    const cell = targetCol
+      ? row.querySelector(`.ag-cell[col-id="${cssEscapeIdent(String(targetCol))}"]`)
+      : row.querySelector('.ag-cell');
+    if (!cell) return { error: 'cell not found' };
+    if (op === 'readCell') {
+      return { value: norm(cell.textContent || '') };
+    }
+    if (op === 'clickCell') {
+      const btn = cell.querySelector('button, a, [role="button"]') || cell;
+      btn.click();
+      return { ok: true, value: norm(cell.textContent || '') };
+    }
+    return { error: 'unknown ag-grid op: ' + op };
+  }
+
+  function runDatePickerOp(el, adapterId, op, args) {
+    if (op !== 'setDate') return { error: 'unknown datepicker op: ' + op };
+    const iso = String(args.date || '');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return { error: 'invalid ISO date: ' + iso };
+    const input = el.localName === 'input' ? el : el.querySelector('input');
+    if (adapterId === 'mat-datepicker') {
+      const root = el.closest('.mat-datepicker-field') || el.parentElement || document;
+      const toggle = root.querySelector('.mat-datepicker-toggle');
+      const popup = document.querySelector('.mat-datepicker-content');
+      if (popup && popup.hidden && toggle) toggle.click();
+      const [ty, tm] = iso.split('-').map(Number);
+      for (let i = 0; i < 48; i++) {
+        const cell = document.querySelector(`.mat-calendar-body-cell[data-iso="${iso}"]`);
+        if (cell) {
+          cell.click();
+          return { ok: true, value: input ? input.value : iso };
+        }
+        const cal = document.querySelector('.mat-calendar');
+        const cy = Number(cal && cal.dataset.year || ty);
+        const cm = Number(cal && cal.dataset.month || tm);
+        const diff = (ty - cy) * 12 + (tm - cm);
+        if (diff === 0) break;
+        const nav = document.querySelector(diff > 0 ? '.mat-calendar-next-button' : '.mat-calendar-previous-button');
+        if (!nav) break;
+        nav.click();
+      }
+    }
+    if (input) {
+      nativeSet(input, iso);
+      fire(input, 'input');
+      fire(input, 'change');
+      return { ok: true, value: input.value };
+    }
+    return { error: 'date input not found' };
+  }
+
+  function runOverlayOp(el, op, args) {
+    const portalSelector = '.cdk-overlay-container, .MuiModal-root, .MuiPopover-root, [data-base-ui-portal], [role="dialog"], [role="listbox"], [role="menu"], [role="status"]';
+    if (op === 'selectPortalOption') {
+      const findOpt = () => {
+        for (const p of document.querySelectorAll(portalSelector)) {
+          for (const opt of p.querySelectorAll('[role="option"], [role="menuitem"], li, button')) {
+            if (isVisible(opt) && matches(opt.textContent, String(args.text || ''), false)) return opt;
+          }
+        }
+        return null;
+      };
+      let opt = findOpt();
+      if (!opt) {
+        el.click();
+        opt = findOpt();
+      }
+      if (!opt) return { error: 'overlay option not found: ' + args.text };
+      opt.click();
+      return { ok: true, value: norm(opt.textContent || '') };
+    }
+    if (op === 'targetOverlay') {
+      for (const p of document.querySelectorAll(portalSelector)) {
+        if (!isVisible(p)) continue;
+        if (args.text) {
+          for (const node of p.querySelectorAll('button, a, [role="button"], [role="option"], [role="menuitem"]')) {
+            if (isVisible(node) && matches(node.textContent, String(args.text), false)) {
+              node.click();
+              return { ok: true, value: norm(node.textContent || '') };
+            }
+          }
+        }
+        return { ok: true, value: norm(p.textContent || '') };
+      }
+      return { error: 'no visible overlay found' };
+    }
+    return { error: 'unknown overlay op: ' + op };
+  }
+
+  function runWidgetOp(el, adapterId, op, args) {
+    if (adapterId === 'ag-grid') return runAgGridOp(el, op, args);
+    if (adapterId === 'mat-datepicker' || adapterId === 'primeng-calendar' || adapterId === 'multi-date-picker') {
+      return runDatePickerOp(el, adapterId, op, args);
+    }
+    if (adapterId === 'overlay') return runOverlayOp(el, op, args);
+    return { error: 'unknown widget adapter: ' + adapterId };
+  }
+
+  function checkAnimations(el) {
+    if (typeof el.getAnimations !== 'function') return { settled: true, animations: [] };
+    const targets = [el];
+    const overlay = el.closest('.cdk-overlay-container, .MuiModal-root, [data-base-ui-portal], [role="dialog"]');
+    if (overlay && overlay !== el) targets.push(overlay);
+    const active = [];
+    for (const t of targets) {
+      for (const anim of t.getAnimations({ subtree: false })) {
+        if (anim.playState !== 'running') continue;
+        const timing = anim.effect && anim.effect.getComputedTiming ? anim.effect.getComputedTiming() : null;
+        if (timing && timing.iterations === Infinity) continue;
+        active.push(anim.animationName || anim.transitionProperty || 'animation');
+      }
+    }
+    return { settled: active.length === 0, animations: active };
+  }
 })();

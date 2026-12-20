@@ -11,7 +11,9 @@ mod update;
 use std::sync::{Arc, Mutex};
 
 use tauri::Manager;
-use tl_store::{AppSettingsStore, Deps, RecentWorkspaces, StdFileSystem, SystemClock};
+use tl_store::{
+    AppSettingsStore, Deps, KeyringSecretStore, RecentWorkspaces, StdFileSystem, SystemClock,
+};
 
 fn main() {
     let result = tauri::Builder::default()
@@ -25,10 +27,12 @@ fn main() {
                 current: Arc::new(Mutex::new(None)),
                 recent: Arc::new(RecentWorkspaces::new(fs.clone(), clock.clone(), &dir)),
                 settings: Arc::new(AppSettingsStore::new(fs.clone(), &dir)),
+                secrets: Arc::new(KeyringSecretStore::new()),
                 pending_update: Arc::new(Mutex::new(None)),
                 deps: Deps { fs, clock },
                 op_lock: Arc::new(Mutex::new(())),
                 run: Arc::new(Mutex::new(None)),
+                recorder: Arc::new(Mutex::new(None)),
             });
             Ok(())
         })
@@ -56,6 +60,24 @@ fn main() {
             commands::run_get,
             commands::history_list,
             commands::run_delete,
+            commands::secret_list,
+            commands::secret_set,
+            commands::secret_bind,
+            commands::secret_delete,
+            commands::element_list,
+            commands::element_save,
+            commands::element_delete,
+            commands::element_usage,
+            commands::locator_test,
+            commands::try_step,
+            commands::run_replace_and_resume,
+            commands::picker_start,
+            commands::picker_stop,
+            commands::record_start,
+            commands::record_control,
+            commands::draft_list,
+            commands::draft_commit,
+            commands::draft_discard,
             update::app_settings_get,
             update::app_settings_set_update_check,
             update::update_check,

@@ -6,8 +6,8 @@ use tauri::ipc::Channel;
 use tauri::{AppHandle, Emitter, State};
 use tauri_plugin_dialog::DialogExt;
 use tl_core::{
-    BrowserKind, EditCommand, ErrorCode, RunControl, RunError, RunErrorCode, RunEvent, RunObserver,
-    RunSelection, RunStatus,
+    validate_secret_name, BrowserKind, EditCommand, ErrorCode, RunControl, RunError, RunErrorCode,
+    RunEvent, RunObserver, RunSelection, RunStatus, Secret, DEFAULT_SECRET_ENV,
 };
 use tl_driver::cdp::{CdpDriver, Emulation};
 use tl_driver::detect::{detect, DetectEnv};
@@ -18,12 +18,13 @@ use tl_store::{
 };
 
 use crate::dto::{
-    BrowserDetectionDto, EditResultDto, HistoryCursorDto, HistoryFilterDto, HistoryPageDto,
-    IpcError, NamedProfileDto, ProfileDto, ProfileListDto, ProfileSaveDto, RecentEntryDto,
-    RunDetailDto, RunStartedDto, TestDocDto, TestSummaryDto, ValidationIssueDto,
-    WorkspaceChangedDto, WorkspaceInfoDto,
+    BrowserDetectionDto, EditResultDto, ElementEntryDto, ElementUsageDto, HistoryCursorDto,
+    HistoryFilterDto, HistoryPageDto, IpcError, LocatorTestResultDto, NamedProfileDto, ProfileDto,
+    ProfileListDto, ProfileSaveDto, RecentEntryDto, RecordControlDto, RecorderDraftDto,
+    RecorderEventDto, RunDetailDto, RunStartedDto, SecretEntryDto, SecretListDto, TestDocDto,
+    TestSummaryDto, ValidationIssueDto, WorkspaceChangedDto, WorkspaceInfoDto,
 };
-use crate::state::{request_stop, AppState, NoElements, RunClaim};
+use crate::state::{request_stop, ActiveRecorder, AppState, RunClaim};
 
 const CHANGED_EVENT: &str = "workspace-changed";
 
@@ -394,19 +395,26 @@ pub async fn run_start(
     .await
     .ok()
     .flatten();
+    let driver: Arc<dyn tl_driver::port::BrowserDriver> = Arc::new(driver);
     let ports = EnginePorts {
-        driver: Arc::new(driver),
+        driver: driver.clone(),
         clock: state.deps.clock.clone(),
         tests: Arc::new(snap.test_source),
-        elements: Arc::new(NoElements),
+        elements: Arc::new(snap.element_source),
         fs: state.deps.fs.clone(),
+        secrets: state.secrets.clone(),
     };
     let req = RunRequest {
         run_id: run_id.clone(),
         test_path,
         test: snap.test,
         selection,
+        workspace_id: snap.workspace_id,
         workspace_vars: snap.variables,
+        secret_env: DEFAULT_SECRET_ENV.into(),
+        secret_names: snap.secret_names,
+        locator_order: snap.locator_order,
+        pause_on_failure: false,
         default_timeout_ms: snap.default_timeout_ms,
         workspace_root: snap.workspace_root,
     };
@@ -417,7 +425,7 @@ pub async fn run_start(
         members.push(r);
     }
     let (handle, join) = tl_engine::start(ports, req, Arc::new(TeeObserver::new(members)));
-    claim.set_handle(handle);
+    claim.set_handle(handle, driver);
     tauri::async_runtime::spawn(async move {
         // The claim frees the slot when this task ends, panic or not.
         let _claim = claim;
@@ -545,4 +553,509 @@ pub async fn run_control(
             format!("no active run: {run_id}"),
         )),
     }
+}
+
+#[tauri::command]
+pub async fn secret_list(state: State<'_, AppState>) -> Result<SecretListDto, IpcError> {
+    let current = Arc::clone(&state.current);
+    let secrets = Arc::clone(&state.secrets);
+    blocking(move || {
+        let (ws_id, names, read_only) = with_current(&current, |ws| {
+            let info = ws.info();
+            Ok((info.id, ws.secret_names(), info.read_only.is_some()))
+        })?;
+        let mut entries = Vec::with_capacity(names.len());
+        for name in names {
+            let is_set = match ws_id.as_ref() {
+                Some(id) => secrets
+                    .exists(id, DEFAULT_SECRET_ENV, &name)
+                    .map_err(tl_store::StoreError::from)?,
+                None => false,
+            };
+            entries.push(SecretEntryDto { name, is_set });
+        }
+        Ok(SecretListDto {
+            secrets: entries,
+            read_only,
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn secret_set(
+    state: State<'_, AppState>,
+    name: String,
+    value: String,
+) -> Result<SecretEntryDto, IpcError> {
+    let current = Arc::clone(&state.current);
+    let secrets = Arc::clone(&state.secrets);
+    blocking(move || {
+        validate_secret_name(&name).map_err(tl_store::StoreError::from)?;
+        let secret = Secret::new(value).map_err(tl_store::StoreError::from)?;
+        let ws_id = with_current(&current, |ws| {
+            ws.bind_secret(&name)?;
+            ws.info()
+                .id
+                .ok_or_else(|| tl_store::StoreError::InvalidArgument("workspace has no id".into()))
+        })?;
+        secrets
+            .set(&ws_id, DEFAULT_SECRET_ENV, &name, &secret)
+            .map_err(tl_store::StoreError::from)?;
+        drop(secret);
+        Ok(SecretEntryDto { name, is_set: true })
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn secret_bind(
+    state: State<'_, AppState>,
+    name: String,
+) -> Result<SecretEntryDto, IpcError> {
+    let current = Arc::clone(&state.current);
+    let secrets = Arc::clone(&state.secrets);
+    blocking(move || {
+        validate_secret_name(&name).map_err(tl_store::StoreError::from)?;
+        let ws_id = with_current(&current, |ws| {
+            ws.bind_secret(&name)?;
+            Ok(ws.info().id)
+        })?;
+        let is_set = match ws_id.as_ref() {
+            Some(id) => secrets
+                .exists(id, DEFAULT_SECRET_ENV, &name)
+                .map_err(tl_store::StoreError::from)?,
+            None => false,
+        };
+        Ok(SecretEntryDto { name, is_set })
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn secret_delete(
+    state: State<'_, AppState>,
+    name: String,
+    unbind: bool,
+) -> Result<(), IpcError> {
+    let current = Arc::clone(&state.current);
+    let secrets = Arc::clone(&state.secrets);
+    blocking(move || {
+        let ws_id = with_current(&current, |ws| {
+            let id = ws.info().id;
+            if unbind {
+                ws.unbind_secret(&name)?;
+            }
+            Ok(id)
+        })?;
+        if let Some(id) = ws_id.as_ref() {
+            secrets
+                .delete(id, DEFAULT_SECRET_ENV, &name)
+                .map_err(tl_store::StoreError::from)?;
+        }
+        Ok(())
+    })
+    .await
+}
+
+fn to_element_dto(s: tl_store::StoredElement) -> ElementEntryDto {
+    let fragile = s
+        .entry
+        .locators
+        .iter()
+        .any(|l| !tl_core::fragile_reasons(l).is_empty());
+    let locators_json = serde_json::to_string(&s.entry.locators).unwrap_or_else(|_| "[]".into());
+    ElementEntryDto {
+        key: s.key,
+        file: s.file,
+        name: s.name,
+        description: s.entry.description,
+        locators_json,
+        fragile,
+    }
+}
+
+#[tauri::command]
+pub async fn element_list(state: State<'_, AppState>) -> Result<Vec<ElementEntryDto>, IpcError> {
+    let current = Arc::clone(&state.current);
+    blocking(move || {
+        let items = with_current(&current, |ws| ws.list_elements())?;
+        Ok(items.into_iter().map(to_element_dto).collect())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn element_save(
+    state: State<'_, AppState>,
+    key: String,
+    description: Option<String>,
+    locators_json: String,
+) -> Result<ElementEntryDto, IpcError> {
+    let current = Arc::clone(&state.current);
+    blocking(move || {
+        let locators: Vec<tl_core::Locator> = serde_json::from_str(&locators_json)
+            .map_err(|e| IpcError::new(ErrorCode::InvalidArgument, format!("bad locators: {e}")))?;
+        let entry = tl_core::ElementEntry {
+            description,
+            locators,
+            extra: Default::default(),
+        };
+        let saved = with_current(&current, |ws| ws.save_element(&key, entry))?;
+        Ok(to_element_dto(saved))
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn element_delete(state: State<'_, AppState>, key: String) -> Result<(), IpcError> {
+    let current = Arc::clone(&state.current);
+    blocking(move || with_current(&current, |ws| ws.delete_element(&key))).await
+}
+
+#[tauri::command]
+pub async fn element_usage(
+    state: State<'_, AppState>,
+    key: String,
+) -> Result<Vec<ElementUsageDto>, IpcError> {
+    let current = Arc::clone(&state.current);
+    blocking(move || {
+        let items = with_current(&current, |ws| ws.element_usage(&key))?;
+        Ok(items
+            .into_iter()
+            .map(|u| ElementUsageDto {
+                test_path: u.test_path,
+                step_id: u.step_id,
+                step_index: u.step_index,
+            })
+            .collect())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn locator_test(
+    state: State<'_, AppState>,
+    locator_json: String,
+) -> Result<LocatorTestResultDto, IpcError> {
+    let locator: tl_core::Locator = serde_json::from_str(&locator_json)
+        .map_err(|e| IpcError::new(ErrorCode::InvalidArgument, format!("bad locator: {e}")))?;
+    let driver = {
+        let g = lock(&state.run)?;
+        g.as_ref().and_then(|r| r.driver.clone())
+    }
+    .ok_or_else(|| {
+        IpcError::new(
+            ErrorCode::InvalidArgument,
+            "start or pause a run first to test locators in the browser",
+        )
+    })?;
+    let masker = tl_engine::Masker::new();
+    let res = tl_engine::test_locator(
+        &*driver,
+        &masker,
+        &locator,
+        std::time::Duration::from_secs(5),
+    )
+    .await
+    .map_err(|e| IpcError::new(ErrorCode::Internal, e.to_string()))?;
+    Ok(LocatorTestResultDto {
+        count: res.count,
+        samples: res.samples,
+    })
+}
+
+#[tauri::command]
+pub async fn try_step(
+    state: State<'_, AppState>,
+    run_id: String,
+    step_json: String,
+) -> Result<(), IpcError> {
+    let step: tl_core::Step = serde_json::from_str(&step_json)
+        .map_err(|e| IpcError::new(ErrorCode::InvalidArgument, format!("bad step: {e}")))?;
+    let g = lock(&state.run)?;
+    match g
+        .as_ref()
+        .filter(|r| r.id == run_id)
+        .and_then(|r| r.handle.as_ref())
+    {
+        Some(h) => {
+            h.try_step(step);
+            Ok(())
+        }
+        None => Err(IpcError::new(
+            ErrorCode::InvalidArgument,
+            format!("no active run: {run_id}"),
+        )),
+    }
+}
+
+#[tauri::command]
+pub async fn run_replace_and_resume(
+    state: State<'_, AppState>,
+    run_id: String,
+    step_json: String,
+) -> Result<(), IpcError> {
+    let step: tl_core::Step = serde_json::from_str(&step_json)
+        .map_err(|e| IpcError::new(ErrorCode::InvalidArgument, format!("bad step: {e}")))?;
+    let g = lock(&state.run)?;
+    match g
+        .as_ref()
+        .filter(|r| r.id == run_id)
+        .and_then(|r| r.handle.as_ref())
+    {
+        Some(h) => {
+            h.replace_and_resume(step);
+            Ok(())
+        }
+        None => Err(IpcError::new(
+            ErrorCode::InvalidArgument,
+            format!("no active run: {run_id}"),
+        )),
+    }
+}
+
+#[tauri::command]
+pub async fn picker_start(state: State<'_, AppState>) -> Result<(), IpcError> {
+    let driver = {
+        let g = lock(&state.run)?;
+        g.as_ref().and_then(|r| r.driver.clone())
+    }
+    .ok_or_else(|| {
+        IpcError::new(
+            ErrorCode::InvalidArgument,
+            "start or pause a run first to use the element picker",
+        )
+    })?;
+    let cx = tl_driver::port::CallCtx::timeout(std::time::Duration::from_secs(5));
+    driver
+        .start_picker(&cx)
+        .await
+        .map_err(|e| IpcError::new(ErrorCode::Internal, e.to_string()))
+}
+
+#[tauri::command]
+pub async fn picker_stop(state: State<'_, AppState>) -> Result<(), IpcError> {
+    let driver = {
+        let g = lock(&state.run)?;
+        g.as_ref().and_then(|r| r.driver.clone())
+    };
+    if let Some(driver) = driver {
+        let cx = tl_driver::port::CallCtx::timeout(std::time::Duration::from_secs(3));
+        let _ = driver.stop_picker(&cx).await;
+    }
+    Ok(())
+}
+
+fn step_summary(step: &tl_core::Step) -> String {
+    if let Some(v) = &step.value {
+        format!("{} {}", step.action.name(), v)
+    } else if let Some(el) = step.target.as_ref().and_then(|t| t.element.as_ref()) {
+        format!("{} {el}", step.action.name())
+    } else {
+        step.action.name().to_owned()
+    }
+}
+
+#[tauri::command]
+pub async fn record_start(
+    state: State<'_, AppState>,
+    url: String,
+    on_event: Channel<RecorderEventDto>,
+) -> Result<(), IpcError> {
+    {
+        let g = lock(&state.recorder)?;
+        if g.is_some() {
+            return Err(IpcError::new(
+                ErrorCode::RunInProgress,
+                "a recording session is already active",
+            ));
+        }
+    }
+    let current = Arc::clone(&state.current);
+    let (profile, test_id_attr, locator_order) = blocking(move || {
+        with_current(&current, |ws| {
+            let (profiles, default_name) = ws.list_profiles();
+            let profile = default_name
+                .as_deref()
+                .and_then(|n| {
+                    profiles
+                        .iter()
+                        .find(|(k, _)| k == n)
+                        .map(|(_, p)| p.clone())
+                })
+                .unwrap_or_default();
+            Ok((profile, "data-testid".to_owned(), Vec::new()))
+        })
+    })
+    .await?;
+
+    let env = DetectEnv::from_process();
+    let fs = state.deps.fs.clone();
+    let detect_env = env.clone();
+    let det = blocking(move || Ok(detect(fs.as_ref(), &detect_env))).await?;
+    let wanted = profile.browser.as_deref().and_then(BrowserKind::from_name);
+    let Some(found) = det.choose(wanted) else {
+        return Err(IpcError::new(
+            ErrorCode::BrowserUnavailable,
+            "no Chrome or Edge was found",
+        ));
+    };
+    let proc = BrowserProcess::launch(found, &profile, &env)
+        .await
+        .map_err(|e| IpcError::new(ErrorCode::BrowserLaunchFailed, e.to_string()))?;
+    let driver = CdpDriver::connect_launched(proc, test_id_attr, Emulation::from_profile(&profile))
+        .await
+        .map_err(|e| IpcError::new(ErrorCode::BrowserLaunchFailed, e.to_string()))?;
+    let driver: Arc<dyn tl_driver::port::BrowserDriver> = Arc::new(driver);
+
+    let cx = tl_driver::port::CallCtx::timeout(std::time::Duration::from_secs(30));
+    if !url.trim().is_empty() {
+        driver
+            .navigate(&cx, url.trim())
+            .await
+            .map_err(|e| IpcError::new(ErrorCode::Internal, e.to_string()))?;
+    }
+    let raw_rx = driver
+        .start_recording(&cx)
+        .await
+        .map_err(|e| IpcError::new(ErrorCode::Internal, e.to_string()))?;
+
+    let service = tl_engine::RecorderService::new(
+        url.clone(),
+        locator_order,
+        Arc::new(tl_engine::Masker::new()),
+    );
+    let chan = on_event.clone();
+    let (handle, join) = tl_engine::spawn_recorder(service, raw_rx, move |ev| {
+        let dto = match ev {
+            tl_engine::RecorderEvent::Started { start_url } => {
+                RecorderEventDto::Started { start_url }
+            }
+            tl_engine::RecorderEvent::StepAdded { step } => RecorderEventDto::StepAdded {
+                summary: step_summary(&step),
+                step_id: step.id,
+                action: step.action.name().to_owned(),
+            },
+            tl_engine::RecorderEvent::StepUpdated { step } => RecorderEventDto::StepUpdated {
+                summary: step_summary(&step),
+                step_id: step.id,
+                action: step.action.name().to_owned(),
+            },
+            tl_engine::RecorderEvent::StepRemoved { step_id } => {
+                RecorderEventDto::StepRemoved { step_id }
+            }
+            tl_engine::RecorderEvent::SecretPlaceholderSuggested { step_id, name } => {
+                RecorderEventDto::SecretPlaceholderSuggested { step_id, name }
+            }
+            tl_engine::RecorderEvent::Paused => RecorderEventDto::Paused,
+            tl_engine::RecorderEvent::Resumed => RecorderEventDto::Resumed,
+            tl_engine::RecorderEvent::Stopped { .. } => return,
+        };
+        let _ = chan.send(dto);
+    });
+
+    {
+        let mut g = lock(&state.recorder)?;
+        *g = Some(ActiveRecorder { handle });
+    }
+
+    let rec_slot = Arc::clone(&state.recorder);
+    let current_ws = Arc::clone(&state.current);
+    let clock = Arc::clone(&state.deps.clock);
+    tauri::async_runtime::spawn(async move {
+        let steps = join.await.unwrap_or_default();
+        let cx = tl_driver::port::CallCtx::timeout(std::time::Duration::from_secs(3));
+        let _ = driver.stop_recording(&cx).await;
+        let _ = driver.close(&cx).await;
+        if let Ok(mut g) = rec_slot.lock() {
+            *g = None;
+        }
+        let step_count = steps.len();
+        let draft_id = if step_count > 0 {
+            let id = tl_store::new_run_id()
+                .map(|r| format!("draft_{r}"))
+                .unwrap_or_else(|_| "draft_0".into());
+            let draft = tl_store::RecorderDraft {
+                id: id.clone(),
+                created_at: tl_core::format_utc_millis(clock.now_utc_millis()),
+                start_url: url,
+                steps,
+            };
+            let saved =
+                blocking(move || with_current(&current_ws, |ws| ws.save_draft(draft))).await;
+            if saved.is_ok() {
+                Some(id)
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        let _ = on_event.send(RecorderEventDto::Stopped {
+            draft_id,
+            step_count,
+        });
+    });
+
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn record_control(
+    state: State<'_, AppState>,
+    control: RecordControlDto,
+) -> Result<(), IpcError> {
+    let g = lock(&state.recorder)?;
+    let Some(active) = g.as_ref() else {
+        return Err(IpcError::new(
+            ErrorCode::InvalidArgument,
+            "no active recording session",
+        ));
+    };
+    let ctrl = match control {
+        RecordControlDto::Pause => tl_engine::RecorderControl::Pause,
+        RecordControlDto::Resume => tl_engine::RecorderControl::Resume,
+        RecordControlDto::UndoLast => tl_engine::RecorderControl::UndoLast,
+        RecordControlDto::Stop => tl_engine::RecorderControl::Stop,
+    };
+    active.handle.send(ctrl);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn draft_list(state: State<'_, AppState>) -> Result<Vec<RecorderDraftDto>, IpcError> {
+    let current = Arc::clone(&state.current);
+    blocking(move || {
+        let drafts = with_current(&current, |ws| ws.list_drafts())?;
+        Ok(drafts
+            .into_iter()
+            .map(|d| RecorderDraftDto {
+                id: d.id,
+                created_at: d.created_at,
+                start_url: d.start_url,
+                step_count: d.steps.len(),
+            })
+            .collect())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn draft_commit(
+    state: State<'_, AppState>,
+    draft_id: String,
+    test_name: String,
+) -> Result<TestDocDto, IpcError> {
+    let current = Arc::clone(&state.current);
+    blocking(move || {
+        with_current(&current, |ws| ws.commit_draft(&draft_id, &test_name)).map(Into::into)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn draft_discard(state: State<'_, AppState>, draft_id: String) -> Result<(), IpcError> {
+    let current = Arc::clone(&state.current);
+    blocking(move || with_current(&current, |ws| ws.delete_draft(&draft_id))).await
 }

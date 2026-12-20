@@ -26,7 +26,8 @@ lc_enum!(RunStatus {
 });
 lc_enum!(PauseReason {
     Requested,
-    StepOver
+    StepOver,
+    Failure
 });
 lc_enum!(RunControl {
     Pause,
@@ -167,6 +168,14 @@ pub enum RunEvent {
         reason: PauseReason,
     },
     Resumed,
+    TryStepFinished {
+        result: StepResult,
+    },
+    DiagnosticsUpdated {
+        url: Option<String>,
+        console_errors: Vec<ConsoleEntry>,
+        network_failures: Vec<NetworkFailure>,
+    },
     Finished {
         status: RunStatus,
         error: Option<RunError>,

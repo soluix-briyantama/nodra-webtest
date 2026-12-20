@@ -115,13 +115,19 @@ fn engine_runs_a_test_through_cdp() {
             tests: Arc::new(NoTests),
             elements: Arc::new(NoElements),
             fs: Arc::new(StdFs),
+            secrets: Arc::new(tl_core::NoSecrets),
         };
         let req = RunRequest {
             run_id: "run-e2e".into(),
             test_path: "e2e".into(),
             test,
             selection: RunSelection::All,
+            workspace_id: None,
             workspace_vars: Default::default(),
+            secret_env: tl_core::DEFAULT_SECRET_ENV.into(),
+            secret_names: Default::default(),
+            locator_order: vec![],
+            pause_on_failure: false,
             default_timeout_ms: 10_000,
             workspace_root: std::env::temp_dir(),
         };

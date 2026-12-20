@@ -9,7 +9,9 @@ import type { IpcError } from './generated/IpcError';
 import type { IssueCode } from './generated/IssueCode';
 import type { Param } from './generated/Param';
 import type { RecentEntryDto } from './generated/RecentEntryDto';
+import type { ConsoleEntry } from './generated/ConsoleEntry';
 import type { Evidence } from './generated/Evidence';
+import type { NetworkFailure } from './generated/NetworkFailure';
 import type { RunControl } from './generated/RunControl';
 import type { RunError } from './generated/RunError';
 import type { RunEvent } from './generated/RunEvent';
@@ -42,6 +44,14 @@ import type { HistoryCursorDto } from './generated/HistoryCursorDto';
 import type { HistoryFilterDto } from './generated/HistoryFilterDto';
 import type { RunSummaryDto } from './generated/RunSummaryDto';
 import type { AppSettingsDto } from './generated/AppSettingsDto';
+import type { ElementEntryDto } from './generated/ElementEntryDto';
+import type { ElementUsageDto } from './generated/ElementUsageDto';
+import type { LocatorTestResultDto } from './generated/LocatorTestResultDto';
+import type { RecordControlDto } from './generated/RecordControlDto';
+import type { RecorderDraftDto } from './generated/RecorderDraftDto';
+import type { RecorderEventDto } from './generated/RecorderEventDto';
+import type { SecretEntryDto } from './generated/SecretEntryDto';
+import type { SecretListDto } from './generated/SecretListDto';
 import type { UpdateInfoDto } from './generated/UpdateInfoDto';
 
 export type {
@@ -57,6 +67,14 @@ export type {
   ProfileIssue,
   RunSummaryDto,
   AppSettingsDto,
+  ElementEntryDto,
+  ElementUsageDto,
+  LocatorTestResultDto,
+  RecordControlDto,
+  RecorderDraftDto,
+  RecorderEventDto,
+  SecretEntryDto,
+  SecretListDto,
   UpdateInfoDto,
   HistoryFilterDto,
   HistoryCursorDto,
@@ -66,9 +84,11 @@ export type {
 
   EditCommand,
   EditResultDto,
+  ConsoleEntry,
   ErrorCode,
   Evidence,
   IpcError,
+  NetworkFailure,
   IssueCode,
   Param,
   RecentEntryDto,
@@ -138,6 +158,38 @@ export const listHistory = (filter: HistoryFilterDto, cursor: HistoryCursorDto |
   call<HistoryPageDto>('history_list', { filter, cursor, limit: limit ?? null });
 export const getRun = (runId: string) => call<RunDetailDto>('run_get', { runId });
 export const deleteRun = (runId: string) => call<void>('run_delete', { runId });
+
+export const listSecrets = () => call<SecretListDto>('secret_list');
+export const setSecret = (name: string, value: string) =>
+  call<SecretEntryDto>('secret_set', { name, value });
+export const bindSecret = (name: string) => call<SecretEntryDto>('secret_bind', { name });
+export const deleteSecret = (name: string, unbind: boolean) =>
+  call<void>('secret_delete', { name, unbind });
+
+export const listElements = () => call<ElementEntryDto[]>('element_list');
+export const saveElement = (key: string, description: string | null, locatorsJson: string) =>
+  call<ElementEntryDto>('element_save', { key, description, locatorsJson });
+export const deleteElement = (key: string) => call<void>('element_delete', { key });
+export const elementUsage = (key: string) => call<ElementUsageDto[]>('element_usage', { key });
+export const testLocator = (locatorJson: string) =>
+  call<LocatorTestResultDto>('locator_test', { locatorJson });
+export const tryStep = (runId: string, stepJson: string) =>
+  call<void>('try_step', { runId, stepJson });
+export const replaceAndResume = (runId: string, stepJson: string) =>
+  call<void>('run_replace_and_resume', { runId, stepJson });
+export const startPicker = () => call<void>('picker_start');
+export const stopPicker = () => call<void>('picker_stop');
+export const recordStart = (url: string, onEvent: (e: RecorderEventDto) => void) => {
+  const onEventChannel = new Channel<RecorderEventDto>();
+  onEventChannel.onmessage = onEvent;
+  return call<void>('record_start', { url, onEvent: onEventChannel });
+};
+export const recordControl = (control: RecordControlDto) =>
+  call<void>('record_control', { control });
+export const listDrafts = () => call<RecorderDraftDto[]>('draft_list');
+export const commitDraft = (draftId: string, testName: string) =>
+  call<TestDocDto>('draft_commit', { draftId, testName });
+export const discardDraft = (draftId: string) => call<void>('draft_discard', { draftId });
 
 export const appSettingsGet = () => call<AppSettingsDto>('app_settings_get');
 export const appSettingsSetUpdateCheck = (enabled: boolean) =>

@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Fixture Frames & Shadow DOM</title>
+</head>
+<body>
+  <main>
+    <h1>Shadow Host &amp; Iframe</h1>
+    <div id="shadow-host"></div>
+    <iframe title="Embedded form" srcdoc="<form><label for='f-in'>Frame note</label><input id='f-in' type='text' /><button type='button'>Save note</button></form>"></iframe>
+  </main>
+  <script>
+    const host = document.getElementById('shadow-host');
+    const sr = host.attachShadow({ mode: 'open' });
+    sr.innerHTML = `<button type="button">Shadow submit</button><span id="shadow-out"></span>`;
+    sr.querySelector('button').addEventListener('click', () => {
+      sr.querySelector('#shadow-out').textContent = 'Shadow clicked';
+    });
+  </script>
+</body>
+</html>

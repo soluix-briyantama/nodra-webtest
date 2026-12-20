@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-element-delete"
+description = "Enables the element_delete command without any pre-configured scope."
+commands.allow = ["element_delete"]
+
+[[permission]]
+identifier = "deny-element-delete"
+description = "Denies the element_delete command without any pre-configured scope."
+commands.deny = ["element_delete"]

@@ -135,6 +135,7 @@ mod tests {
             .with_capabilities(Capabilities {
                 console_capture: false,
                 network_capture: false,
+                recording: false,
             })
             .fail("screenshot", DriverError::Protocol("x".into()), 1);
         let ev = capture_failure(&d, &CancellationToken::new(), 0, None).await;

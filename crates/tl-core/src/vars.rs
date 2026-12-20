@@ -20,10 +20,11 @@ pub fn placeholders(s: &str) -> Vec<&str> {
     out
 }
 
-/// Variable sources, highest precedence first: run, params, workspace.
+/// Variable sources, highest precedence first: run, params, secrets, workspace.
 pub struct VarScope<'a> {
     pub run: &'a BTreeMap<String, String>,
     pub params: &'a BTreeMap<String, String>,
+    pub secrets: &'a BTreeMap<String, String>,
     pub workspace: &'a BTreeMap<String, String>,
 }
 
@@ -49,6 +50,7 @@ pub fn resolve_text(s: &str, scope: &VarScope) -> Result<String, VarError> {
             .run
             .get(name)
             .or_else(|| scope.params.get(name))
+            .or_else(|| scope.secrets.get(name))
             .or_else(|| scope.workspace.get(name))
             .ok_or_else(|| VarError::Unknown(name.to_owned()))?;
         out.push_str(&rest[..i]);
@@ -94,25 +96,31 @@ mod tests {
 
     #[test]
     fn precedence_run_params_workspace() {
-        let (r, p, w) = (
+        let (r, p, sec, w) = (
             m(&[("a", "r")]),
             m(&[("a", "p"), ("b", "p")]),
-            m(&[("a", "w"), ("b", "w"), ("c", "w")]),
+            m(&[("a", "s"), ("b", "s"), ("s", "sec")]),
+            m(&[("a", "w"), ("b", "w"), ("s", "w"), ("c", "w")]),
         );
         let s = VarScope {
             run: &r,
             params: &p,
+            secrets: &sec,
             workspace: &w,
         };
-        assert_eq!(resolve_text("{{a}}{{b}}{{ c }}", &s).unwrap(), "rpw");
+        assert_eq!(
+            resolve_text("{{a}}{{b}}{{s}}{{ c }}", &s).unwrap(),
+            "rpsecw"
+        );
     }
 
     #[test]
     fn errors_literals_and_no_reexpansion() {
-        let (r, p, w) = (m(&[("a", "{{b}}"), ("b", "B")]), m(&[]), m(&[]));
+        let (r, p, sec, w) = (m(&[("a", "{{b}}"), ("b", "B")]), m(&[]), m(&[]), m(&[]));
         let s = VarScope {
             run: &r,
             params: &p,
+            secrets: &sec,
             workspace: &w,
         };
         assert_eq!(resolve_text("{{a}}", &s).unwrap(), "{{b}}");
@@ -129,10 +137,11 @@ mod tests {
 
     #[test]
     fn json_leaves_only() {
-        let (r, p, w) = (m(&[("a", "1")]), m(&[]), m(&[]));
+        let (r, p, sec, w) = (m(&[("a", "1")]), m(&[]), m(&[]), m(&[]));
         let s = VarScope {
             run: &r,
             params: &p,
+            secrets: &sec,
             workspace: &w,
         };
         let v = serde_json::json!({"k": ["{{a}}", 5, true], "n": null});

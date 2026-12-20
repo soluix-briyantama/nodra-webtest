@@ -33,6 +33,7 @@ pub struct FakeElement {
     pub stable_at: Duration,
     pub detach_at: Option<Duration>,
     pub obscured_until: Duration,
+    pub animating_until: Duration,
     pub text: String,
     pub value: Option<String>,
     pub attrs: BTreeMap<String, String>,
@@ -55,6 +56,7 @@ struct Inner {
     hangs: Vec<&'static str>,
     calls: Vec<String>,
     strict_deadline: bool,
+    recorder_tx: Option<tokio::sync::mpsc::UnboundedSender<crate::recorder::RawEvent>>,
 }
 
 pub struct FakeDriver {
@@ -79,12 +81,14 @@ impl FakeDriver {
                 caps: Capabilities {
                     console_capture: true,
                     network_capture: true,
+                    recording: true,
                 },
                 timeline: Vec::new(),
                 fails: Vec::new(),
                 hangs: Vec::new(),
                 calls: Vec::new(),
                 strict_deadline: false,
+                recorder_tx: None,
             }),
         }
     }
@@ -113,6 +117,11 @@ impl FakeDriver {
     pub fn with_capabilities(self, caps: Capabilities) -> Self {
         self.st().caps = caps;
         self
+    }
+    pub fn push_raw_event(&self, ev: crate::recorder::RawEvent) {
+        if let Some(tx) = self.st().recorder_tx.as_ref() {
+            let _ = tx.send(ev);
+        }
     }
     pub fn console_error_at(self, at: Duration, text: &str) -> Self {
         self.push_event(
@@ -481,6 +490,129 @@ impl BrowserDriver for FakeDriver {
 
     async fn close(&self, cx: &CallCtx) -> Result<(), DriverError> {
         self.begin(cx, "close", "").await
+    }
+
+    async fn candidates(
+        &self,
+        cx: &CallCtx,
+        el: &ElementRef,
+    ) -> Result<Vec<tl_core::CandidateLocator>, DriverError> {
+        self.begin(cx, "candidates", &el.0).await?;
+        let s = self.st();
+        let found = s
+            .elements
+            .iter()
+            .find(|e| e.id == el.0)
+            .ok_or(DriverError::Detached)?;
+        let out = found
+            .matches
+            .iter()
+            .map(|loc| {
+                let count = s
+                    .elements
+                    .iter()
+                    .filter(|e| e.matches.contains(loc))
+                    .count() as u32;
+                tl_core::CandidateLocator {
+                    locator: loc.clone(),
+                    match_count: count,
+                    fragile_reasons: tl_core::fragile_reasons(loc),
+                }
+            })
+            .collect();
+        Ok(out)
+    }
+
+    async fn highlight_locator(
+        &self,
+        cx: &CallCtx,
+        locator: &Locator,
+    ) -> Result<crate::port::LocatorTestResult, DriverError> {
+        self.begin(cx, "highlight_locator", &locator.kind).await?;
+        let s = self.st();
+        let hits: Vec<_> = s
+            .elements
+            .iter()
+            .filter(|e| e.matches.contains(locator))
+            .collect();
+        Ok(crate::port::LocatorTestResult {
+            count: hits.len(),
+            samples: hits.iter().take(5).map(|e| e.text.clone()).collect(),
+        })
+    }
+
+    async fn highlight_element(&self, cx: &CallCtx, el: &ElementRef) -> Result<(), DriverError> {
+        self.begin(cx, "highlight_element", &el.0).await
+    }
+
+    async fn start_picker(&self, cx: &CallCtx) -> Result<(), DriverError> {
+        self.begin(cx, "start_picker", "").await
+    }
+
+    async fn stop_picker(&self, cx: &CallCtx) -> Result<(), DriverError> {
+        self.begin(cx, "stop_picker", "").await
+    }
+
+    async fn start_recording(
+        &self,
+        cx: &CallCtx,
+    ) -> Result<tokio::sync::mpsc::UnboundedReceiver<crate::recorder::RawEvent>, DriverError> {
+        self.begin(cx, "start_recording", "").await?;
+        let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+        self.st().recorder_tx = Some(tx);
+        Ok(rx)
+    }
+
+    async fn stop_recording(&self, cx: &CallCtx) -> Result<(), DriverError> {
+        self.begin(cx, "stop_recording", "").await?;
+        self.st().recorder_tx = None;
+        Ok(())
+    }
+
+    async fn widget_op(
+        &self,
+        cx: &CallCtx,
+        el: &ElementRef,
+        adapter_id: &str,
+        op: &str,
+        args: serde_json::Value,
+    ) -> Result<serde_json::Value, DriverError> {
+        self.begin(cx, "widget_op", &format!("{adapter_id}:{op}"))
+            .await?;
+        let s = self.st();
+        let found = s
+            .elements
+            .iter()
+            .find(|e| e.id == el.0)
+            .ok_or(DriverError::Detached)?;
+        Ok(serde_json::json!({
+            "ok": true,
+            "adapter": adapter_id,
+            "op": op,
+            "value": args.get("date").and_then(|v| v.as_str()).unwrap_or(&found.text),
+        }))
+    }
+
+    async fn wait_settled(&self, cx: &CallCtx, el: &ElementRef) -> Result<(), DriverError> {
+        self.begin(cx, "wait_settled", &el.0).await?;
+        let until = {
+            let s = self.st();
+            s.elements
+                .iter()
+                .find(|e| e.id == el.0)
+                .ok_or(DriverError::Detached)?
+                .animating_until
+        };
+        let now = self.elapsed();
+        if until > now {
+            let need = until - now;
+            if need > cx.deadline {
+                sleep_or_cancel(cx).await?;
+                return Err(DriverError::NotActionable("animating".into()));
+            }
+            sleep(need).await;
+        }
+        Ok(())
     }
 }
 

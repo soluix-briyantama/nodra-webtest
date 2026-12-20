@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use tl_core::run::{DriverError, RunError, RunErrorCode};
 use tl_core::testcase::Locator;
-use tl_core::ElementSource;
+use tl_core::{ElementSource, LocatorKind};
 use tl_driver::port::{BrowserDriver, CallCtx, ElementRef};
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
@@ -89,6 +89,7 @@ pub(crate) struct StepCx<'a> {
     /// Step deadline.
     pub deadline: Instant,
     pub elements: &'a dyn ElementSource,
+    pub locator_order: &'a [LocatorKind],
     pub attempt_console_mark: u64,
     /// Last element a query resolved in this step (evidence for failed assert/wait).
     pub seen: std::sync::Mutex<Option<ElementRef>>,
@@ -199,6 +200,7 @@ mod tests {
             cancel: t,
             deadline: Instant::now() + Duration::from_millis(ms),
             elements: &NoEl,
+            locator_order: &[],
             attempt_console_mark: 0,
             seen: Default::default(),
         }

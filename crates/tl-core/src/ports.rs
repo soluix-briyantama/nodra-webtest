@@ -3,7 +3,9 @@
 use std::io;
 use std::path::Path;
 
+use crate::ids::WorkspaceId;
 use crate::run::RunEvent;
+use crate::secrets::{Secret, SecretError};
 
 /// Gets every event of a run, in order. Must not block.
 pub trait RunObserver: Send + Sync {
@@ -46,4 +48,30 @@ pub trait TestSource: Send + Sync {
 /// Element repository lookup (arrives with E06-S02).
 pub trait ElementSource: Send + Sync {
     fn locators(&self, element: &str) -> Option<Vec<crate::testcase::Locator>>;
+}
+
+/// OS credential store / environment / memory secret storage port (E08-S01).
+pub trait SecretStore: Send + Sync {
+    fn get(
+        &self,
+        workspace_id: &WorkspaceId,
+        env: &str,
+        name: &str,
+    ) -> Result<Option<Secret>, SecretError>;
+    fn set(
+        &self,
+        workspace_id: &WorkspaceId,
+        env: &str,
+        name: &str,
+        value: &Secret,
+    ) -> Result<(), SecretError>;
+    fn delete(&self, workspace_id: &WorkspaceId, env: &str, name: &str) -> Result<(), SecretError>;
+    fn exists(
+        &self,
+        workspace_id: &WorkspaceId,
+        env: &str,
+        name: &str,
+    ) -> Result<bool, SecretError> {
+        Ok(self.get(workspace_id, env, name)?.is_some())
+    }
 }

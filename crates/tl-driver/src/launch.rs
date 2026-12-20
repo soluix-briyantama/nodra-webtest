@@ -301,6 +301,14 @@ impl BrowserProcess {
         let dir = prepare_dir(profile, env)?;
 
         let mut cmd = Command::new(&browser.path);
+        // SEC-39: never leak TESTLITE_SECRET_* env vars to spawned browser child processes.
+        for (k, _) in std::env::vars_os() {
+            if k.to_str()
+                .is_some_and(|s| s.starts_with("TESTLITE_SECRET_"))
+            {
+                cmd.env_remove(&k);
+            }
+        }
         cmd.args(launch_args(profile, dir.path()))
             .stdin(Stdio::null())
             .stdout(Stdio::null())

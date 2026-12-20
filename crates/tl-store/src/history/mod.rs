@@ -1,5 +1,5 @@
 //! Per-workspace SQLite history: one writer thread, short-lived read-only readers.
-mod migrations;
+pub(crate) mod migrations;
 mod queries;
 pub mod recorder;
 pub mod types;
@@ -133,6 +133,37 @@ impl SqliteHistoryStore {
     pub fn stale_runs_marked(&self) -> usize {
         self.stale_runs
     }
+
+    pub fn save_draft(&self, draft: crate::drafts::RecorderDraft) -> Result<(), StoreError> {
+        let writer = self.writer()?;
+        writer.with_writer(move |conn| {
+            let steps_json = serde_json::to_string(&draft.steps).unwrap_or_else(|_| "[]".into());
+            conn.execute(
+                "INSERT OR REPLACE INTO recorder_drafts (id, created_at, start_url, steps_json)
+                 VALUES (?1, ?2, ?3, ?4)",
+                rusqlite::params![draft.id, draft.created_at, draft.start_url, steps_json],
+            )?;
+            Ok(())
+        })
+    }
+
+    pub fn list_drafts(&self) -> Result<Vec<crate::drafts::RecorderDraft>, StoreError> {
+        let conn = self.reader()?;
+        crate::drafts::list_drafts(&conn)
+    }
+
+    pub fn get_draft(&self, id: &str) -> Result<Option<crate::drafts::RecorderDraft>, StoreError> {
+        let conn = self.reader()?;
+        crate::drafts::get_draft(&conn, id)
+    }
+
+    pub fn delete_draft(&self, id: String) -> Result<(), StoreError> {
+        let writer = self.writer()?;
+        writer.with_writer(move |conn| {
+            conn.execute("DELETE FROM recorder_drafts WHERE id = ?1", [id.as_str()])?;
+            Ok(())
+        })
+    }
 }
 
 /// Owned handle to the writer thread, see [`SqliteHistoryStore::writer`].
@@ -254,7 +285,7 @@ mod tests {
             .unwrap();
         assert_eq!(fk, 1);
         let r = s.reader().unwrap();
-        assert_eq!(pragma(&r, "user_version"), "2");
+        assert_eq!(pragma(&r, "user_version"), "3");
         assert_eq!(pragma(&r, "journal_mode"), "wal");
         assert_eq!(pragma(&r, "integrity_check"), "ok");
         let tables: i64 = r
@@ -276,7 +307,7 @@ mod tests {
         drop(r);
         drop(s);
         let s = SqliteHistoryStore::open(&p, clock()).unwrap();
-        assert_eq!(pragma(&s.reader().unwrap(), "user_version"), "2");
+        assert_eq!(pragma(&s.reader().unwrap(), "user_version"), "3");
     }
 
     #[test]
@@ -295,7 +326,7 @@ mod tests {
             err,
             StoreError::UnsupportedSchemaVersion {
                 found: 99,
-                supported: 2,
+                supported: 3,
                 ..
             }
         ));

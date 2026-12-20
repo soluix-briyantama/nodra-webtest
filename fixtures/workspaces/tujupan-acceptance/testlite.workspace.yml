@@ -1,0 +1,12 @@
+schemaVersion: 1
+id: 01ARZ3NDEKTSV4RRFFQ69G5FAV
+name: Tujupan Reference Acceptance
+settings:
+  timeoutMs: 10000
+variables:
+  base_url: https://tujupan.vercel.app
+  admin_email: admin@tujupan.com
+  cashier_email: kasir@tujupan.com
+secrets:
+  - tujupan_admin_password
+  - tujupan_cashier_password

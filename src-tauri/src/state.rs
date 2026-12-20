@@ -1,8 +1,9 @@
 //! Process-wide state managed by Tauri.
 use std::sync::{Arc, Mutex};
 
-use tl_core::{ElementSource, Locator};
-use tl_engine::RunHandle;
+use tl_core::SecretStore;
+use tl_driver::port::BrowserDriver;
+use tl_engine::{RecorderHandle, RunHandle};
 use tl_store::{AppSettingsStore, Deps, OpenWorkspace, RecentWorkspaces};
 
 #[derive(Clone)]
@@ -10,6 +11,7 @@ pub struct AppState {
     pub current: Arc<Mutex<Option<OpenWorkspace>>>,
     pub recent: Arc<RecentWorkspaces>,
     pub settings: Arc<AppSettingsStore>,
+    pub secrets: Arc<dyn SecretStore>,
     /// The update the user confirmed, waiting to be installed.
     pub pending_update: Arc<Mutex<Option<tauri_plugin_updater::Update>>>,
     pub deps: Deps,
@@ -17,12 +19,19 @@ pub struct AppState {
     pub op_lock: Arc<Mutex<()>>,
     /// The single active run, if any.
     pub run: RunSlot,
+    /// The single active recorder session, if any (E05-S04).
+    pub recorder: Arc<Mutex<Option<ActiveRecorder>>>,
+}
+
+pub struct ActiveRecorder {
+    pub handle: RecorderHandle,
 }
 
 pub struct ActiveRun {
     pub id: String,
     /// `None` while the run is still connecting to the browser.
     pub handle: Option<RunHandle>,
+    pub driver: Option<Arc<dyn BrowserDriver>>,
     /// A stop arrived before the handle existed; `set_handle` applies it.
     pub stop_requested: bool,
 }
@@ -45,6 +54,7 @@ impl RunClaim {
         *g = Some(ActiveRun {
             id: id.to_owned(),
             handle: None,
+            driver: None,
             stop_requested: false,
         });
         Some(Self {
@@ -53,14 +63,15 @@ impl RunClaim {
         })
     }
 
-    /// Makes the run reachable by `run_control` and workspace close.
-    pub fn set_handle(&self, handle: RunHandle) {
+    /// Makes the run reachable by `run_control`, `try_step`, `locator_test`, and workspace close.
+    pub fn set_handle(&self, handle: RunHandle, driver: Arc<dyn BrowserDriver>) {
         if let Ok(mut g) = self.slot.lock() {
             if let Some(r) = g.as_mut().filter(|r| r.id == self.id) {
                 if r.stop_requested {
                     handle.stop();
                 }
                 r.handle = Some(handle);
+                r.driver = Some(driver);
             }
         }
     }
@@ -86,15 +97,6 @@ pub fn request_stop(slot: &RunSlot) {
                 None => r.stop_requested = true,
             }
         }
-    }
-}
-
-/// Element repository arrives with E06-S02; until then no element name resolves.
-pub struct NoElements;
-
-impl ElementSource for NoElements {
-    fn locators(&self, _element: &str) -> Option<Vec<Locator>> {
-        None
     }
 }
 
@@ -132,6 +134,7 @@ mod tests {
         *s.lock().unwrap() = Some(ActiveRun {
             id: "other".into(),
             handle: None,
+            driver: None,
             stop_requested: false,
         });
         drop(a);

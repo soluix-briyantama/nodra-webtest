@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Fixture Material Datepicker</title>
+</head>
+<body>
+  <main>
+    <h1>Angular Material Datepicker</h1>
+    <div class="mat-datepicker-field">
+      <label for="mat-date">Start date</label>
+      <input id="mat-date" class="mat-datepicker-input" type="text" placeholder="YYYY-MM-DD" />
+      <button type="button" class="mat-datepicker-toggle" aria-label="Open calendar">Calendar</button>
+    </div>
+    <div class="cdk-overlay-container">
+      <div class="mat-datepicker-content" hidden>
+        <div class="mat-calendar" data-year="2026" data-month="12">
+          <div class="mat-calendar-header">
+            <button type="button" class="mat-calendar-previous-button" aria-label="Previous month">&lt;</button>
+            <span class="mat-calendar-period-button">2026-12</span>
+            <button type="button" class="mat-calendar-next-button" aria-label="Next month">&gt;</button>
+          </div>
+          <div class="mat-calendar-body"></div>
+        </div>
+      </div>
+    </div>
+  </main>
+  <script>
+    const input = document.getElementById('mat-date');
+    const popup = document.querySelector('.mat-datepicker-content');
+    const cal = document.querySelector('.mat-calendar');
+    const body = document.querySelector('.mat-calendar-body');
+    const period = document.querySelector('.mat-calendar-period-button');
+    let year = 2026, month = 12;
+
+    function renderCal() {
+      cal.dataset.year = String(year);
+      cal.dataset.month = String(month);
+      period.textContent = `${year}-${String(month).padStart(2, '0')}`;
+      body.innerHTML = '';
+      for (let d = 1; d <= 31; d++) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'mat-calendar-body-cell';
+        b.dataset.iso = `${year}-${String(month).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+        b.textContent = String(d);
+        b.addEventListener('click', () => {
+          input.value = b.dataset.iso;
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+          input.dispatchEvent(new Event('change', { bubbles: true }));
+          popup.hidden = true;
+        });
+        body.appendChild(b);
+      }
+    }
+    document.querySelector('.mat-datepicker-toggle').addEventListener('click', () => {
+      popup.hidden = !popup.hidden;
+      renderCal();
+    });
+    document.querySelector('.mat-calendar-previous-button').addEventListener('click', () => {
+      month--; if (month < 1) { month = 12; year--; } renderCal();
+    });
+    document.querySelector('.mat-calendar-next-button').addEventListener('click', () => {
+      month++; if (month > 12) { month = 1; year++; } renderCal();
+    });
+    renderCal();
+  </script>
+</body>
+</html>

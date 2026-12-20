@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Fixture AG-Grid</title>
+  <style>
+    .ag-root-wrapper { border: 1px solid #ccc; width: 640px; font-family: sans-serif; }
+    .ag-header { display: flex; background: #f3f4f6; font-weight: bold; }
+    .ag-header-cell, .ag-cell { width: 200px; padding: 6px 8px; box-sizing: border-box; }
+    .ag-body-viewport { height: 200px; overflow-y: auto; position: relative; }
+    .ag-center-cols-container { position: relative; }
+    .ag-row { display: flex; position: absolute; left: 0; right: 0; height: 32px; border-bottom: 1px solid #eee; align-items: center; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Sales Incentive Grid</h1>
+    <div class="ag-root-wrapper" role="grid" aria-label="Incentive records">
+      <div class="ag-header" role="row">
+        <div class="ag-header-cell" col-id="code">Code</div>
+        <div class="ag-header-cell" col-id="dealer">Dealer</div>
+        <div class="ag-header-cell" col-id="action">Action</div>
+      </div>
+      <div class="ag-body-viewport" id="vp">
+        <div class="ag-center-cols-container" id="rows"></div>
+      </div>
+    </div>
+    <p id="clicked" role="status"></p>
+  </main>
+  <script>
+    const ROW_H = 32;
+    const TOTAL = 100;
+    const vp = document.getElementById('vp');
+    const container = document.getElementById('rows');
+    container.style.height = (TOTAL * ROW_H) + 'px';
+
+    function render() {
+      const start = Math.max(0, Math.floor(vp.scrollTop / ROW_H) - 2);
+      const end = Math.min(TOTAL, start + 12);
+      container.innerHTML = '';
+      for (let i = start; i < end; i++) {
+        const row = document.createElement('div');
+        row.className = 'ag-row';
+        row.setAttribute('role', 'row');
+        row.setAttribute('row-index', String(i));
+        row.style.top = (i * ROW_H) + 'px';
+        const code = 'INC-' + String(i + 1).padStart(3, '0');
+        const dealer = 'Dealer ' + (i + 1);
+        row.innerHTML = `
+          <div class="ag-cell" role="gridcell" col-id="code">${code}</div>
+          <div class="ag-cell" role="gridcell" col-id="dealer">${dealer}</div>
+          <div class="ag-cell" role="gridcell" col-id="action"><button type="button">Open ${code}</button></div>
+        `;
+        row.querySelector('button').addEventListener('click', () => {
+          document.getElementById('clicked').textContent = 'Opened ' + code;
+        });
+        container.appendChild(row);
+      }
+    }
+    vp.addEventListener('scroll', render);
+    render();
+  </script>
+</body>
+</html>

@@ -152,6 +152,7 @@ struct Inner {
     /// target id of an auto-attached target -> its session.
     children: Mutex<HashMap<String, String>>,
     dialog: Mutex<Option<(bool, Option<String>)>>,
+    recorder_tx: Mutex<Option<tokio::sync::mpsc::UnboundedSender<crate::recorder::RawEvent>>>,
     task: Mutex<Option<JoinHandle<()>>>,
     emulation: Emulation,
     /// Launched mode only: dropping it kills the browser tree.
@@ -563,6 +564,17 @@ impl Inner {
         ] {
             self.raw(b, s, m, json!({})).await?;
         }
+        let _ = self
+            .raw(
+                b,
+                s,
+                "Runtime.addBinding",
+                json!({
+                    "name": crate::recorder::BRIDGE_BINDING_NAME,
+                    "executionContextName": WORLD
+                }),
+            )
+            .await;
         self.raw(
             b,
             s,
@@ -713,7 +725,30 @@ impl Inner {
                 }
             }
             "Runtime.executionContextsCleared" => lock(&self.worlds).retain(|k, _| k.0 != session),
+            "Runtime.bindingCalled" => {
+                let binding = str_of(p, "name").unwrap_or("");
+                let payload = str_of(p, "payload").unwrap_or("");
+                let ctx_id = p["executionContextId"].as_i64();
+                let known_world =
+                    ctx_id.is_some_and(|id| lock(&self.worlds).values().any(|v| *v == id));
+                if known_world {
+                    if let Some(crate::recorder::BridgeMessage::Record { event }) =
+                        crate::recorder::parse_bridge_payload(binding, payload)
+                    {
+                        if let Some(tx) = lock(&self.recorder_tx).as_ref() {
+                            let _ = tx.send(event);
+                        }
+                    }
+                }
+            }
             "Page.javascriptDialogOpening" => {
+                if let Some(tx) = lock(&self.recorder_tx).as_ref() {
+                    let _ = tx.send(crate::recorder::RawEvent::Dialog {
+                        accept: true,
+                        prompt_text: None,
+                        tab_index: 0,
+                    });
+                }
                 let this = Arc::clone(self);
                 tokio::spawn(async move { this.answer_dialog(&session).await });
             }
@@ -887,6 +922,7 @@ impl CdpDriver {
             worlds: Mutex::new(HashMap::new()),
             children: Mutex::new(HashMap::new()),
             dialog: Mutex::new(None),
+            recorder_tx: Mutex::new(None),
             task: Mutex::new(None),
             emulation,
             process: Mutex::new(process),
@@ -972,6 +1008,7 @@ impl BrowserDriver for CdpDriver {
         Capabilities {
             console_capture: true,
             network_capture: true,
+            recording: true,
         }
     }
 
@@ -1464,6 +1501,161 @@ impl BrowserDriver for CdpDriver {
             h.abort();
         }
         Ok(())
+    }
+
+    async fn candidates(
+        &self,
+        cx: &CallCtx,
+        el: &ElementRef,
+    ) -> Result<Vec<tl_core::CandidateLocator>, DriverError> {
+        let b = Budget::of(cx);
+        let v = self
+            .inner
+            .agent_ok(&b, "candidates", vec![json!(el.0)])
+            .await?;
+        let arr = v["candidates"]
+            .as_array()
+            .ok_or_else(|| DriverError::Protocol("candidates without array".into()))?;
+        let mut out = Vec::with_capacity(arr.len());
+        for item in arr {
+            if let Ok(locator) = serde_json::from_value::<Locator>(item["locator"].clone()) {
+                let match_count = item["matchCount"].as_u64().unwrap_or(0) as u32;
+                let fragile_reasons = tl_core::fragile_reasons(&locator);
+                out.push(tl_core::CandidateLocator {
+                    locator,
+                    match_count,
+                    fragile_reasons,
+                });
+            }
+        }
+        Ok(out)
+    }
+
+    async fn highlight_locator(
+        &self,
+        cx: &CallCtx,
+        locator: &Locator,
+    ) -> Result<crate::port::LocatorTestResult, DriverError> {
+        let b = Budget::of(cx);
+        let loc =
+            serde_json::to_value(locator).map_err(|e| DriverError::Protocol(e.to_string()))?;
+        let v = self.inner.agent(&b, "highlight", vec![loc]).await?;
+        if let Some(e) = str_of(&v, "error") {
+            return Err(DriverError::Unsupported(format!("bad locator: {e}")));
+        }
+        let count = v["count"]
+            .as_u64()
+            .and_then(|n| usize::try_from(n).ok())
+            .unwrap_or(0);
+        let samples = v["samples"]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .filter_map(|x| x.as_str().map(str::to_owned))
+                    .collect()
+            })
+            .unwrap_or_default();
+        Ok(crate::port::LocatorTestResult { count, samples })
+    }
+
+    async fn highlight_element(&self, cx: &CallCtx, el: &ElementRef) -> Result<(), DriverError> {
+        let b = Budget::of(cx);
+        let _ = self
+            .inner
+            .agent_ok(&b, "highlightElement", vec![json!(el.0)])
+            .await?;
+        Ok(())
+    }
+
+    async fn start_picker(&self, cx: &CallCtx) -> Result<(), DriverError> {
+        let b = Budget::of(cx);
+        let _ = self.inner.agent_ok(&b, "startPicker", vec![]).await?;
+        Ok(())
+    }
+
+    async fn stop_picker(&self, cx: &CallCtx) -> Result<(), DriverError> {
+        let b = Budget::of(cx);
+        let _ = self.inner.agent_ok(&b, "stopPicker", vec![]).await?;
+        Ok(())
+    }
+
+    async fn start_recording(
+        &self,
+        cx: &CallCtx,
+    ) -> Result<tokio::sync::mpsc::UnboundedReceiver<crate::recorder::RawEvent>, DriverError> {
+        let b = Budget::of(cx);
+        let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+        *lock(&self.inner.recorder_tx) = Some(tx);
+        let _ = self.inner.agent_ok(&b, "startRecording", vec![]).await?;
+        Ok(rx)
+    }
+
+    async fn stop_recording(&self, cx: &CallCtx) -> Result<(), DriverError> {
+        *lock(&self.inner.recorder_tx) = None;
+        let b = Budget::of(cx);
+        let _ = self.inner.agent_ok(&b, "stopRecording", vec![]).await;
+        Ok(())
+    }
+
+    async fn detect_widget(
+        &self,
+        cx: &CallCtx,
+        el: &ElementRef,
+    ) -> Result<Option<crate::recorder::WidgetHint>, DriverError> {
+        let b = Budget::of(cx);
+        let v = self
+            .inner
+            .agent_ok(&b, "detectWidget", vec![json!(el.0)])
+            .await?;
+        if v["hint"].is_null() {
+            return Ok(None);
+        }
+        Ok(serde_json::from_value(v["hint"].clone()).ok())
+    }
+
+    async fn widget_op(
+        &self,
+        cx: &CallCtx,
+        el: &ElementRef,
+        adapter_id: &str,
+        op: &str,
+        args: Value,
+    ) -> Result<Value, DriverError> {
+        let b = Budget::of(cx);
+        self.inner
+            .agent_ok(
+                &b,
+                "widgetOp",
+                vec![json!(el.0), json!(adapter_id), json!(op), args],
+            )
+            .await
+    }
+
+    async fn wait_settled(&self, cx: &CallCtx, el: &ElementRef) -> Result<(), DriverError> {
+        let b = Budget::of(cx);
+        loop {
+            let v = self
+                .inner
+                .agent_ok(&b, "animationsFinished", vec![json!(el.0)])
+                .await?;
+            if v["settled"].as_bool().unwrap_or(true) {
+                return Ok(());
+            }
+            let left = b.left();
+            if left.is_zero() {
+                let names: Vec<&str> = v["animations"]
+                    .as_array()
+                    .map(|a| a.iter().filter_map(|x| x.as_str()).collect())
+                    .unwrap_or_default();
+                let label = if names.is_empty() {
+                    "animating".to_owned()
+                } else {
+                    format!("animating ({})", names.join(", "))
+                };
+                return Err(DriverError::NotActionable(label));
+            }
+            tokio::time::sleep(left.min(Duration::from_millis(50))).await;
+        }
     }
 }
 

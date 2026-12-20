@@ -239,7 +239,11 @@ impl Worker {
                 })?;
                 self.finished = true;
             }
-            RunEvent::StepStarted { .. } | RunEvent::Paused { .. } | RunEvent::Resumed => {}
+            RunEvent::StepStarted { .. }
+            | RunEvent::Paused { .. }
+            | RunEvent::Resumed
+            | RunEvent::TryStepFinished { .. }
+            | RunEvent::DiagnosticsUpdated { .. } => {}
         }
         Ok(())
     }

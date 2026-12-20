@@ -45,6 +45,21 @@ pub enum StoreError {
     TestNotFound { path: String },
     #[error("circular call: {}", cycle.join(" -> "))]
     CircularCall { path: String, cycle: Vec<String> },
+    #[error("secret store unavailable: {reason}")]
+    SecretStoreUnavailable { reason: String },
+}
+
+impl From<tl_core::SecretError> for StoreError {
+    fn from(e: tl_core::SecretError) -> Self {
+        match e {
+            tl_core::SecretError::TooShort { .. } | tl_core::SecretError::InvalidName(_) => {
+                Self::InvalidArgument(e.to_string())
+            }
+            tl_core::SecretError::Unavailable(reason) | tl_core::SecretError::Io(reason) => {
+                Self::SecretStoreUnavailable { reason }
+            }
+        }
+    }
 }
 
 fn loc(line: Option<u32>, column: Option<u32>) -> String {
@@ -79,6 +94,7 @@ impl StoreError {
             Self::InvalidArgument(_) => ErrorCode::InvalidArgument,
             Self::TestNotFound { .. } => ErrorCode::TestNotFound,
             Self::CircularCall { .. } => ErrorCode::CircularCall,
+            Self::SecretStoreUnavailable { .. } => ErrorCode::SecretStoreUnavailable,
         }
     }
 }

@@ -359,6 +359,7 @@ mod tests {
             cancel: &t,
             deadline: Instant::now() + ms(timeout),
             elements: &NoEl,
+            locator_order: &[],
             attempt_console_mark: 0,
             seen: Default::default(),
         };
@@ -501,6 +502,7 @@ mod tests {
             cancel: &t,
             deadline: Instant::now() + ms(5000),
             elements: &NoEl,
+            locator_order: &[],
             attempt_console_mark: 0,
             seen: Default::default(),
         };

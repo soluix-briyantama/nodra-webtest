@@ -7,6 +7,7 @@ pub mod detect;
 pub mod fake;
 pub mod launch;
 pub mod port;
+pub mod recorder;
 pub mod webdriver;
 
 #[cfg(test)]

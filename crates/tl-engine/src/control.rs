@@ -1,14 +1,21 @@
 //! Run controls: pause, resume, step over, stop.
 #![allow(dead_code)] // wired by the run loop
 use tl_core::run::{PauseReason, RunControl, RunEvent};
+use tl_core::testcase::Step;
 use tl_core::RunObserver;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
+pub(crate) enum ControlMsg {
+    Basic(RunControl),
+    TryStep(Step),
+    ReplaceAndResume(Step),
+}
+
 /// Handle given to the caller of `start`.
 #[derive(Clone)]
 pub struct RunHandle {
-    tx: mpsc::UnboundedSender<RunControl>,
+    tx: mpsc::UnboundedSender<ControlMsg>,
     cancel: CancellationToken,
 }
 
@@ -18,8 +25,18 @@ impl RunHandle {
             self.stop();
         } else {
             // A closed channel means the run is over: nothing to control.
-            let _ = self.tx.send(c);
+            let _ = self.tx.send(ControlMsg::Basic(c));
         }
+    }
+
+    /// Executes a single ad-hoc step against the paused session without advancing the run cursor (E06-S06).
+    pub fn try_step(&self, step: Step) {
+        let _ = self.tx.send(ControlMsg::TryStep(step));
+    }
+
+    /// Replaces the current paused failed step and retries it to resume the run (E06-S06).
+    pub fn replace_and_resume(&self, step: Step) {
+        let _ = self.tx.send(ControlMsg::ReplaceAndResume(step));
     }
 
     pub fn stop(&self) {
@@ -27,14 +44,16 @@ impl RunHandle {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Gate {
     Go,
     Stop,
+    TryStep(Step),
+    ReplaceAndResume(Step),
 }
 
 pub(crate) struct Controller {
-    rx: mpsc::UnboundedReceiver<RunControl>,
+    rx: mpsc::UnboundedReceiver<ControlMsg>,
     cancel: CancellationToken,
     /// Pause requested while running.
     pending: Option<PauseReason>,
@@ -80,11 +99,50 @@ impl Controller {
     fn absorb(&mut self) {
         while let Ok(c) = self.rx.try_recv() {
             match c {
-                RunControl::Pause => self.pending = Some(PauseReason::Requested),
-                RunControl::StepOver => {
+                ControlMsg::Basic(RunControl::Pause) => self.pending = Some(PauseReason::Requested),
+                ControlMsg::Basic(RunControl::StepOver) => {
                     self.pending.get_or_insert(PauseReason::Requested);
                 }
-                RunControl::Resume | RunControl::Stop => {}
+                ControlMsg::Basic(RunControl::Resume | RunControl::Stop)
+                | ControlMsg::TryStep(_)
+                | ControlMsg::ReplaceAndResume(_) => {}
+            }
+        }
+    }
+
+    pub(crate) async fn wait_paused(
+        &mut self,
+        next_seq: u32,
+        reason: PauseReason,
+        emit_paused: bool,
+        observer: &dyn RunObserver,
+    ) -> Gate {
+        if emit_paused {
+            observer.on_event(RunEvent::Paused { next_seq, reason });
+        }
+        loop {
+            tokio::select! {
+                () = self.cancel.cancelled() => return Gate::Stop,
+                c = self.rx.recv() => match c {
+                    Some(ControlMsg::Basic(RunControl::Resume)) => {
+                        observer.on_event(RunEvent::Resumed);
+                        return Gate::Go;
+                    }
+                    Some(ControlMsg::Basic(RunControl::StepOver)) => {
+                        observer.on_event(RunEvent::Resumed);
+                        self.stepping = true;
+                        return Gate::Go;
+                    }
+                    Some(ControlMsg::TryStep(step)) => {
+                        return Gate::TryStep(step);
+                    }
+                    Some(ControlMsg::ReplaceAndResume(step)) => {
+                        observer.on_event(RunEvent::Resumed);
+                        return Gate::ReplaceAndResume(step);
+                    }
+                    Some(ControlMsg::Basic(RunControl::Pause)) => {}
+                    None | Some(ControlMsg::Basic(RunControl::Stop)) => return Gate::Stop,
+                },
             }
         }
     }
@@ -97,27 +155,7 @@ impl Controller {
         let Some(reason) = self.pending.take() else {
             return Gate::Go;
         };
-        observer.on_event(RunEvent::Paused { next_seq, reason });
-        loop {
-            tokio::select! {
-                () = self.cancel.cancelled() => return Gate::Stop,
-                c = self.rx.recv() => match c {
-                    Some(RunControl::Resume) => {
-                        observer.on_event(RunEvent::Resumed);
-                        return Gate::Go;
-                    }
-                    Some(RunControl::StepOver) => {
-                        observer.on_event(RunEvent::Resumed);
-                        self.stepping = true;
-                        return Gate::Go;
-                    }
-                    Some(RunControl::Pause) => {}
-                    // Handle dropped: nobody can resume.
-                    None => return Gate::Stop,
-                    Some(RunControl::Stop) => return Gate::Stop,
-                },
-            }
-        }
+        self.wait_paused(next_seq, reason, true, observer).await
     }
 }
 

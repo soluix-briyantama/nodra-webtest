@@ -187,13 +187,19 @@ fn launch(env: Env, test: Test, d: &Arc<FakeDriver>, selection: RunSelection) ->
         tests: Arc::new(Tests(env.tests)),
         elements: Arc::new(NoEl),
         fs: Arc::new(Files(env.files)),
+        secrets: Arc::new(tl_core::NoSecrets),
     };
     let req = RunRequest {
         run_id: "run1".into(),
         test_path: "main".into(),
         test,
         selection,
+        workspace_id: None,
         workspace_vars: BTreeMap::new(),
+        secret_env: tl_core::DEFAULT_SECRET_ENV.into(),
+        secret_names: Default::default(),
+        locator_order: vec![],
+        pause_on_failure: false,
         default_timeout_ms: 10_000,
         workspace_root: PathBuf::from("/ws"),
     };
@@ -1112,6 +1118,7 @@ async fn evidence_omitted_when_capability_absent() {
         .with_capabilities(Capabilities {
             console_capture: false,
             network_capture: false,
+            recording: false,
         });
     let (_, r, _) = one(
         asrt("s1", "textEquals")

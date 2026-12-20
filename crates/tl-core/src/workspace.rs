@@ -3,7 +3,7 @@ use crate::ids::WorkspaceId;
 use crate::schema::WORKSPACE_SCHEMA_VERSION;
 use serde::{Deserialize, Serialize};
 use serde_json::Map;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Opaque carrier of unknown keys; preserved after the known keys.
 pub type Extra = Map<String, serde_json::Value>;
@@ -18,6 +18,9 @@ pub struct Workspace {
     pub settings: Option<Settings>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub variables: BTreeMap<String, String>,
+    /// Declared secret names (names only, never values; E08-S01).
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub secrets: BTreeSet<String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub profiles: BTreeMap<String, Profile>,
     #[serde(flatten, default, skip_serializing_if = "Map::is_empty")]
@@ -32,6 +35,7 @@ impl Workspace {
             name,
             settings: None,
             variables: BTreeMap::new(),
+            secrets: BTreeSet::new(),
             profiles: BTreeMap::new(),
             extra: Extra::new(),
         }

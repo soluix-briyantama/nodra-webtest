@@ -1,0 +1,256 @@
+//! Engine-level secret masking choke point (E08-S01, SEC-34..SEC-36).
+use std::sync::{Arc, Mutex};
+
+use base64::Engine as _;
+use serde_json::Value;
+use tl_core::run::{Evidence, RunError, RunEvent};
+use tl_core::{RunObserver, Secret, SECRET_MASK};
+
+/// Holds all active secret forms (raw, URL-encoded, JSON-escaped, Base64) and scrubs outputs.
+#[derive(Debug, Default)]
+pub struct Masker {
+    patterns: Mutex<Vec<String>>,
+}
+
+impl Masker {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Registers a secret and its common encodings. Longer forms are matched first.
+    pub fn register(&self, secret: &Secret) {
+        let raw = secret.expose();
+        if raw.is_empty() {
+            return;
+        }
+        let mut forms = Vec::with_capacity(6);
+        forms.push(raw.to_owned());
+
+        let url_upper = percent_encode(raw, true);
+        if url_upper != raw {
+            forms.push(url_upper);
+            let url_lower = percent_encode(raw, false);
+            forms.push(url_lower);
+        }
+
+        if let Ok(json_quoted) = serde_json::to_string(raw) {
+            let inner = &json_quoted[1..json_quoted.len() - 1];
+            if inner != raw {
+                forms.push(inner.to_owned());
+            }
+        }
+
+        let b64 = base64::engine::general_purpose::STANDARD.encode(raw.as_bytes());
+        if b64 != raw {
+            forms.push(b64);
+        }
+        let b64_url = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(raw.as_bytes());
+        if b64_url != raw {
+            forms.push(b64_url);
+        }
+
+        let mut guard = self.patterns.lock().unwrap_or_else(|p| p.into_inner());
+        for f in forms {
+            if !f.is_empty() && !guard.contains(&f) {
+                guard.push(f);
+            }
+        }
+        guard.sort_by(|a, b| b.len().cmp(&a.len()).then_with(|| a.cmp(b)));
+    }
+
+    pub fn mask_str(&self, s: &str) -> String {
+        let guard = self.patterns.lock().unwrap_or_else(|p| p.into_inner());
+        if guard.is_empty() || s.is_empty() {
+            return s.to_owned();
+        }
+        let mut out = s.to_owned();
+        for pat in guard.iter() {
+            if out.contains(pat.as_str()) {
+                out = out.replace(pat.as_str(), SECRET_MASK);
+            }
+        }
+        out
+    }
+
+    pub fn mask_opt(&self, s: &mut Option<String>) {
+        if let Some(v) = s.as_mut() {
+            *v = self.mask_str(v);
+        }
+    }
+
+    pub fn mask_json(&self, v: &mut Value) {
+        match v {
+            Value::String(s) => *s = self.mask_str(s),
+            Value::Array(arr) => {
+                for item in arr {
+                    self.mask_json(item);
+                }
+            }
+            Value::Object(map) => {
+                for (_, item) in map.iter_mut() {
+                    self.mask_json(item);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    pub fn mask_error(&self, err: &mut RunError) {
+        err.message = self.mask_str(&err.message);
+        self.mask_opt(&mut err.expected);
+        self.mask_opt(&mut err.actual);
+    }
+
+    pub fn mask_evidence(&self, ev: &mut Evidence) {
+        self.mask_opt(&mut ev.url);
+        self.mask_opt(&mut ev.dom_snippet);
+        for c in &mut ev.console_errors {
+            c.text = self.mask_str(&c.text);
+        }
+        for n in &mut ev.network_failures {
+            n.url = self.mask_str(&n.url);
+            n.reason = self.mask_str(&n.reason);
+        }
+    }
+
+    pub fn mask_event(&self, event: &mut RunEvent) {
+        match event {
+            RunEvent::StepFinished { result } => {
+                if let Some(err) = result.error.as_mut() {
+                    self.mask_error(err);
+                }
+                if let Some(ev) = result.evidence.as_mut() {
+                    self.mask_evidence(ev);
+                }
+                if let Some(loc) = result.locator.as_mut() {
+                    for (_, v) in loc.locator.extra.iter_mut() {
+                        self.mask_json(v);
+                    }
+                }
+            }
+            RunEvent::TryStepFinished { result } => {
+                if let Some(err) = result.error.as_mut() {
+                    self.mask_error(err);
+                }
+                if let Some(ev) = result.evidence.as_mut() {
+                    self.mask_evidence(ev);
+                }
+                if let Some(loc) = result.locator.as_mut() {
+                    for (_, v) in loc.locator.extra.iter_mut() {
+                        self.mask_json(v);
+                    }
+                }
+            }
+            RunEvent::DiagnosticsUpdated {
+                url,
+                console_errors,
+                network_failures,
+            } => {
+                self.mask_opt(url);
+                for c in console_errors {
+                    c.text = self.mask_str(&c.text);
+                }
+                for n in network_failures {
+                    n.url = self.mask_str(&n.url);
+                    n.reason = self.mask_str(&n.reason);
+                }
+            }
+            RunEvent::Finished { error, .. } => {
+                if let Some(err) = error.as_mut() {
+                    self.mask_error(err);
+                }
+            }
+            RunEvent::Started { .. }
+            | RunEvent::AttemptStarted { .. }
+            | RunEvent::StepStarted { .. }
+            | RunEvent::Paused { .. }
+            | RunEvent::Resumed => {}
+        }
+    }
+}
+
+/// Wraps any `RunObserver` so every `RunEvent` leaving `tl-engine` is masked first (SEC-34).
+pub struct MaskingObserver {
+    inner: Arc<dyn RunObserver>,
+    masker: Arc<Masker>,
+}
+
+impl MaskingObserver {
+    pub fn new(inner: Arc<dyn RunObserver>, masker: Arc<Masker>) -> Self {
+        Self { inner, masker }
+    }
+}
+
+impl RunObserver for MaskingObserver {
+    fn on_event(&self, mut event: RunEvent) {
+        self.masker.mask_event(&mut event);
+        self.inner.on_event(event);
+    }
+}
+
+fn percent_encode(s: &str, upper: bool) -> String {
+    let mut out = String::with_capacity(s.len());
+    for b in s.as_bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+            out.push(*b as char);
+        } else if upper {
+            out.push_str(&format!("%{b:02X}"));
+        } else {
+            out.push_str(&format!("%{b:02x}"));
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tl_core::run::{ConsoleEntry, NetworkFailure, RunErrorCode};
+
+    #[test]
+    fn masks_raw_url_json_and_base64_forms() {
+        let masker = Masker::new();
+        let sec = Secret::new("S3cr3t!Pass\"x".into()).unwrap();
+        masker.register(&sec);
+
+        let raw = sec.expose();
+        let url_enc = percent_encode(raw, true);
+        let b64 = base64::engine::general_purpose::STANDARD.encode(raw.as_bytes());
+        let json_esc = serde_json::to_string(raw).unwrap();
+        let json_inner = &json_esc[1..json_esc.len() - 1];
+
+        let mut ev = Evidence {
+            screenshot_png_base64: None,
+            url: Some(format!("https://example.test/?p={url_enc}")),
+            dom_snippet: Some(format!("<div>{raw} {json_inner}</div>")),
+            console_errors: vec![ConsoleEntry {
+                level: "error".into(),
+                text: format!("auth={b64}"),
+            }],
+            network_failures: vec![NetworkFailure {
+                url: format!("https://api.test/{url_enc}"),
+                status: Some(401),
+                reason: format!("bad {raw}"),
+            }],
+            omitted: vec![],
+        };
+        masker.mask_evidence(&mut ev);
+
+        assert_eq!(ev.url.as_deref(), Some("https://example.test/?p=******"));
+        assert_eq!(ev.dom_snippet.as_deref(), Some("<div>****** ******</div>"));
+        assert_eq!(ev.console_errors[0].text, "auth=******");
+        assert_eq!(ev.network_failures[0].url, "https://api.test/******");
+        assert_eq!(ev.network_failures[0].reason, "bad ******");
+
+        let mut err = RunError {
+            code: RunErrorCode::AssertionFailed,
+            message: format!("got {raw}"),
+            expected: Some(raw.into()),
+            actual: Some(b64),
+        };
+        masker.mask_error(&mut err);
+        assert_eq!(err.message, "got ******");
+        assert_eq!(err.expected.as_deref(), Some(SECRET_MASK));
+        assert_eq!(err.actual.as_deref(), Some(SECRET_MASK));
+    }
+}

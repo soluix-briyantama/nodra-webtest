@@ -92,6 +92,11 @@ class RunState {
       case 'resumed':
         this.phase = 'running';
         break;
+      case 'tryStepFinished':
+        this.results = { ...this.results, [e.result.stepId]: e.result };
+        break;
+      case 'diagnosticsUpdated':
+        break;
       case 'finished':
         this.phase = 'finished';
         this.current = null;

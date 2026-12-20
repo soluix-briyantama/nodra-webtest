@@ -1,0 +1,30 @@
+schemaVersion: 1
+elements:
+  email_input:
+    description: Login email field (no data-testid)
+    locators:
+      - kind: label
+        value: Email
+        exact: false
+      - kind: placeholder
+        value: email
+        exact: false
+      - kind: css
+        value: input[type="email"]
+  password_input:
+    description: Login password field (no data-testid)
+    locators:
+      - kind: label
+        value: Password
+        exact: false
+      - kind: css
+        value: input[type="password"]
+  login_submit:
+    description: Login submit button
+    locators:
+      - kind: role
+        role: button
+        name: Masuk
+        exact: false
+      - kind: css
+        value: button[type="submit"]

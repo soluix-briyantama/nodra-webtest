@@ -1,0 +1,7 @@
+schemaVersion: 1
+id: 01ARZ3NDEKTSV4RRFFQ69G5FB0
+name: AG-Grid Widget Acceptance
+settings:
+  timeoutMs: 10000
+variables:
+  grid_url: http://127.0.0.1:4173/grid.html

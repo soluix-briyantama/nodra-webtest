@@ -46,6 +46,8 @@ export function describeError(e: IpcError, operation = 'Request'): string {
       return f('another run is still active', 'Stop it or wait until it finishes, then run again');
     case 'UPDATE_FAILED':
       return f(e.message, 'Try again later or download the new version manually');
+    case 'SECRET_STORE_UNAVAILABLE':
+      return f(e.message, 'Check that your OS credential store is unlocked, then try again');
     case 'INTERNAL':
       return f(e.message, 'Try again; report it if it persists');
     default: {

@@ -45,7 +45,20 @@ async fn once(
         } => {
             let c = cx.call_ctx();
             match raw(cx, &c, cx.driver.wait_actionable(&c, &element, need)).await? {
-                Ok(()) => Ok(Once::Done(ResolvedLocator { rank, locator }, element)),
+                Ok(()) => {
+                    let c2 = cx.call_ctx();
+                    match raw(cx, &c2, cx.driver.wait_settled(&c2, &element)).await? {
+                        Ok(()) => Ok(Once::Done(ResolvedLocator { rank, locator }, element)),
+                        Err(e @ (DriverError::Detached | DriverError::Obscured)) => {
+                            Ok(Once::Retry(Some(e), Vec::new()))
+                        }
+                        Err(DriverError::NotActionable(r)) => Err(failed(
+                            RunErrorCode::NotActionable,
+                            format!("Element is {r} after {} ms", elapsed_ms(started)),
+                        )),
+                        Err(e) => Err(map_driver_error(e)),
+                    }
+                }
                 Err(e @ (DriverError::Detached | DriverError::Obscured)) => {
                     Ok(Once::Retry(Some(e), Vec::new()))
                 }
@@ -66,11 +79,12 @@ pub(crate) async fn resolve_actionable(
     locators: &[Locator],
     need: Actionability,
 ) -> Result<(ResolvedLocator, ElementRef), StepError> {
+    let ranked = tl_core::rank_locators(locators, cx.locator_order);
     let started = Instant::now();
     let mut restart: Option<DriverError> = None;
     let mut counts: Vec<usize> = Vec::new();
     loop {
-        match once(cx, locators, need, started).await {
+        match once(cx, &ranked, need, started).await {
             Ok(Once::Done(rl, el)) => return Ok((rl, el)),
             Ok(Once::Retry(r, c)) => {
                 restart = r;

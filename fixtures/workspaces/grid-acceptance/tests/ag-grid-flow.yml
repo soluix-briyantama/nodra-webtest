@@ -1,0 +1,50 @@
+schemaVersion: 1
+id: 01ARZ3NDEKTSV4RRFFQ69G5FB1
+name: AG-Grid Virtual Scroll Read and Click
+steps:
+  - id: s1
+    action: navigate
+    value: "{{grid_url}}"
+  - id: s2
+    action: widget
+    target:
+      locators:
+        - kind: css
+          value: .ag-root-wrapper
+    options:
+      adapter: ag-grid
+      op: waitRows
+  - id: s3
+    action: widget
+    target:
+      locators:
+        - kind: css
+          value: .ag-root-wrapper
+    value: INC-055
+    options:
+      adapter: ag-grid
+      op: readCell
+      column: code
+      targetColumn: dealer
+      storeAs: dealer_name
+  - id: s4
+    action: widget
+    target:
+      locators:
+        - kind: css
+          value: .ag-root-wrapper
+    value: INC-055
+    options:
+      adapter: ag-grid
+      op: clickCell
+      column: code
+      targetColumn: action
+  - id: s5
+    action: assert
+    target:
+      locators:
+        - kind: role
+          role: status
+    value: Opened INC-055
+    options:
+      check: textEquals

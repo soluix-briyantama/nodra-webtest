@@ -440,7 +440,12 @@ pub(crate) async fn execute(
             RunErrorCode::Internal,
             "runTest is handled by the run loop",
         )),
-        A::Widget | A::Script => Err(failed(
+        A::Widget => {
+            let locs = locators_of(cx, step)?;
+            let (rl, el) = resolve_actionable(cx, &locs, REACH).await?;
+            crate::widgets::execute_widget(cx, step, &el, rl, rt).await
+        }
+        A::Script => Err(failed(
             RunErrorCode::UnsupportedAction,
             format!("Action {} is not supported yet", step.action.name()),
         )),
