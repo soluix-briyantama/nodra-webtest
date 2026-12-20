@@ -2,6 +2,7 @@
 
 pub mod app_settings;
 pub mod atomic;
+pub mod baselines;
 pub mod clock;
 pub mod data;
 pub mod drafts;
@@ -26,6 +27,7 @@ pub mod yaml;
 
 pub use app_settings::{AppSettings, AppSettingsStore};
 pub use atomic::{atomic_write, clean_stale_temps, TEMP_SUFFIX};
+pub use baselines::{delete_baseline, list_baselines, read_baseline, save_baseline, BASELINES_DIR};
 pub use clock::SystemClock;
 pub use data::load_data_file;
 pub use drafts::RecorderDraft;

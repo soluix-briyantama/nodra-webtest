@@ -223,6 +223,10 @@ impl Step {
         u32::try_from(self.options.as_ref()?.get(key)?.as_u64()?).ok()
     }
 
+    pub fn option_f64(&self, key: &str) -> Option<f64> {
+        self.options.as_ref()?.get(key)?.as_f64()
+    }
+
     pub fn option_bool(&self, key: &str) -> Option<bool> {
         self.options.as_ref()?.get(key)?.as_bool()
     }

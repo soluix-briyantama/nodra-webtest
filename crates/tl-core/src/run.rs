@@ -100,7 +100,20 @@ pub struct NetworkFailure {
     pub reason: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct VisualDiffSummary {
+    pub baseline_name: String,
+    pub diff_percent: f64,
+    pub threshold_percent: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub baseline_png_base64: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub diff_png_base64: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct Evidence {
@@ -111,6 +124,8 @@ pub struct Evidence {
     pub network_failures: Vec<NetworkFailure>,
     /// Evidence the adapter could not provide.
     pub omitted: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub visual_diff: Option<VisualDiffSummary>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

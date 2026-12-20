@@ -23,6 +23,7 @@ named_enum!(AssertCheck {
     AttributeEquals => "attributeEquals", Checked => "checked", Count => "count",
     UrlEquals => "urlEquals", UrlMatches => "urlMatches", TitleEquals => "titleEquals",
     TitleContains => "titleContains", NoConsoleErrors => "noConsoleErrors",
+    ScreenshotMatches => "screenshotMatches",
 });
 
 named_enum!(WaitKind {
@@ -39,6 +40,7 @@ impl AssertCheck {
                 | Self::TitleEquals
                 | Self::TitleContains
                 | Self::NoConsoleErrors
+                | Self::ScreenshotMatches
         )
     }
 }
@@ -49,7 +51,7 @@ mod tests {
 
     #[test]
     fn names_round_trip() {
-        assert_eq!(AssertCheck::ALL.len(), 17);
+        assert_eq!(AssertCheck::ALL.len(), 18);
         for c in AssertCheck::ALL {
             assert_eq!(AssertCheck::from_name(c.name()), Some(c));
             assert_eq!(serde_json::to_value(c).unwrap(), c.name());

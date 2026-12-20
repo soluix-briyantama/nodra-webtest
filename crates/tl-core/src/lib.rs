@@ -19,6 +19,7 @@ pub mod testcase;
 pub mod time;
 pub mod validate;
 pub mod vars;
+pub mod visual;
 pub mod workspace;
 
 pub use data::{parse_csv, parse_json_rows, DataError, DataRow};
@@ -48,6 +49,7 @@ pub use profile::{
 pub use run::{
     ConsoleEntry, DriverError, Evidence, NetworkFailure, PauseReason, ResolvedLocator, RunControl,
     RunError, RunErrorCode, RunEvent, RunSelection, RunStatus, StepResult, StepStatus,
+    VisualDiffSummary,
 };
 pub use schema::{classify_schema, SchemaError, SchemaStatus, WORKSPACE_SCHEMA_VERSION};
 pub use secrets::{
@@ -68,6 +70,9 @@ pub use validate::{
 pub use vars::{
     resolve_json, resolve_json_with_dynamic, resolve_text, resolve_text_with_dynamic, DynamicCtx,
     VarError, VarScope,
+};
+pub use visual::{
+    compare_png, validate_baseline_name, validate_png_bytes, VisualDiff, VisualDiffError,
 };
 pub use workspace::{
     Extra, Geolocation, Profile, Retention, Settings, Viewport, Workspace, WorkspaceHeader,

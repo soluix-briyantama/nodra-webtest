@@ -205,6 +205,7 @@ async fn evaluate(
             let pass = re.map_or_else(|| url == expected, |r| r.is_match(&url));
             eval(pass, url, None)
         }
+        A::ScreenshotMatches => Err(invalid("screenshotMatches is handled in steps.rs")),
         A::TitleEquals | A::TitleContains => {
             let c = cx.call_ctx();
             let t = cx.guard(&c, cx.driver.title(&c)).await?;

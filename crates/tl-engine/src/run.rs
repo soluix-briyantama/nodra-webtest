@@ -191,6 +191,7 @@ impl Engine {
             fs: ports.fs.clone(),
             workspace_root: req.workspace_root.clone(),
             element: None,
+            visual_diff: None,
         };
         let now_ms = ports.clock.now_utc_millis();
         let seed = req.seed.unwrap_or(now_ms as u64);
@@ -510,13 +511,13 @@ impl Engine {
             let t0 = Instant::now();
             let mark = self.ports.driver.diagnostics_mark();
             self.state.element = None;
+            self.state.visual_diff = None;
             let outcome = self.perform(&active_step, test, params, seq, stack).await;
             result.duration_ms = millis_u32(t0.elapsed());
             let (status, err) = match outcome {
                 Ok(o) => {
                     result.locator = o.locator;
                     result.evidence = o.evidence;
-                    result.status = StepStatus::Passed;
                     self.emit(RunEvent::StepFinished { result });
                     self.ctl.step_done();
                     return Ok(());
@@ -532,13 +533,17 @@ impl Engine {
             result.status = status;
             // The called test's own failing step already carries the evidence.
             if active_step.action != ActionKind::RunTest {
-                let ev = capture_failure(
+                let mut ev = capture_failure(
                     &*self.ports.driver,
                     &self.cancel,
                     mark,
                     self.state.element.as_ref(),
                 )
                 .await;
+                if let Some((vd, actual_b64)) = self.state.visual_diff.take() {
+                    ev.visual_diff = Some(vd);
+                    ev.screenshot_png_base64 = Some(actual_b64);
+                }
                 self.emit(RunEvent::DiagnosticsUpdated {
                     url: ev.url.clone(),
                     console_errors: ev.console_errors.clone(),

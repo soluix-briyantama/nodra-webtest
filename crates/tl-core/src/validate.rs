@@ -539,7 +539,7 @@ mod tests {
         let mut a = step("s1", ActionKind::Assert, None);
         let i = validate_test(&test(vec![a.clone()]), &vars(&[]));
         assert_eq!(codes(&i), [IssueCode::InvalidOption]);
-        assert_eq!(i[0].message, "Assert needs options.check, one of: exists, notExists, visible, hidden, enabled, disabled, textEquals, textContains, valueEquals, attributeEquals, checked, count, urlEquals, urlMatches, titleEquals, titleContains, noConsoleErrors");
+        assert_eq!(i[0].message, "Assert needs options.check, one of: exists, notExists, visible, hidden, enabled, disabled, textEquals, textContains, valueEquals, attributeEquals, checked, count, urlEquals, urlMatches, titleEquals, titleContains, noConsoleErrors, screenshotMatches");
         a.options = opts(r#"{"check":"urlEquals"}"#);
         assert!(validate_test(&test(vec![a.clone()]), &vars(&[])).is_empty());
         a.options = opts(r#"{"check":"textEquals"}"#);

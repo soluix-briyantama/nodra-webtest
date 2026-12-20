@@ -238,6 +238,7 @@ mod tests {
                 reason: format!("bad {raw}"),
             }],
             omitted: vec![],
+            visual_diff: None,
         };
         masker.mask_evidence(&mut ev);
 

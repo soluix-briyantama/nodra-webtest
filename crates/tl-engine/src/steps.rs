@@ -4,8 +4,9 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use base64::Engine as _;
 use tl_core::options::{AssertCheck, WaitKind};
-use tl_core::run::{DriverError, Evidence, ResolvedLocator, RunErrorCode};
+use tl_core::run::{DriverError, Evidence, ResolvedLocator, RunErrorCode, VisualDiffSummary};
 use tl_core::testcase::{ActionKind, Locator, Step};
 use tl_core::FileSystem;
 use tl_driver::port::{Actionability, ClickKind, ElementRef, FrameTarget, KeyPress, TabTarget};
@@ -23,6 +24,8 @@ pub(crate) struct RunState {
     pub workspace_root: PathBuf,
     /// Element the current step resolved; read by the run loop for failure evidence.
     pub element: Option<ElementRef>,
+    /// Visual diff payload from a failed `screenshotMatches` assertion.
+    pub visual_diff: Option<(VisualDiffSummary, String)>,
 }
 
 #[derive(Default)]
@@ -409,8 +412,83 @@ pub(crate) async fn execute(
                 return Ok(StepOutcome::default());
             }
             let check = step.option_str("check").and_then(AssertCheck::from_name).ok_or_else(|| {
-                invalid("Assert needs options.check, one of: exists, notExists, visible, hidden, enabled, disabled, textEquals, textContains, valueEquals, attributeEquals, checked, count, urlEquals, urlMatches, titleEquals, titleContains, noConsoleErrors, download")
+                invalid("Assert needs options.check, one of: exists, notExists, visible, hidden, enabled, disabled, textEquals, textContains, valueEquals, attributeEquals, checked, count, urlEquals, urlMatches, titleEquals, titleContains, noConsoleErrors, screenshotMatches, download")
             })?;
+            if check == AssertCheck::ScreenshotMatches {
+                let baseline_name = value.trim();
+                tl_core::visual::validate_baseline_name(baseline_name)
+                    .map_err(|e| invalid(e.to_string()))?;
+                let threshold = step.option_f64("threshold").unwrap_or(0.5);
+                let c = cx.call_ctx();
+                let actual_b64 = cx.guard(&c, cx.driver.screenshot_png_base64(&c)).await?;
+                let actual_bytes = base64::engine::general_purpose::STANDARD
+                    .decode(actual_b64.trim())
+                    .map_err(|e| {
+                        failed(
+                            RunErrorCode::Internal,
+                            format!("Invalid screenshot PNG: {e}"),
+                        )
+                    })?;
+                let baseline_path = rt
+                    .workspace_root
+                    .join("baselines")
+                    .join(format!("{baseline_name}.png"));
+                let baseline_bytes = match rt.fs.read(&baseline_path) {
+                    Ok(b) => b,
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                        rt.visual_diff = Some((
+                            VisualDiffSummary {
+                                baseline_name: baseline_name.to_owned(),
+                                diff_percent: 100.0,
+                                threshold_percent: threshold,
+                                baseline_png_base64: None,
+                                diff_png_base64: None,
+                            },
+                            actual_b64,
+                        ));
+                        return Err(failed(
+                            RunErrorCode::AssertionFailed,
+                            format!(
+                                "Baseline '{baseline_name}' not found; accept actual screenshot to create it"
+                            ),
+                        ));
+                    }
+                    Err(e) => {
+                        return Err(failed(
+                            RunErrorCode::Internal,
+                            format!("Failed to read baseline '{baseline_name}': {e}"),
+                        ));
+                    }
+                };
+                let diff = tl_core::visual::compare_png(&baseline_bytes, &actual_bytes, 4)
+                    .map_err(|e| {
+                        failed(
+                            RunErrorCode::AssertionFailed,
+                            format!("Visual diff failed for '{baseline_name}': {e}"),
+                        )
+                    })?;
+                if diff.diff_percent > threshold {
+                    let b64 = &base64::engine::general_purpose::STANDARD;
+                    rt.visual_diff = Some((
+                        VisualDiffSummary {
+                            baseline_name: baseline_name.to_owned(),
+                            diff_percent: diff.diff_percent,
+                            threshold_percent: threshold,
+                            baseline_png_base64: Some(b64.encode(&baseline_bytes)),
+                            diff_png_base64: Some(b64.encode(&diff.diff_png_bytes)),
+                        },
+                        actual_b64,
+                    ));
+                    return Err(failed(
+                        RunErrorCode::AssertionFailed,
+                        format!(
+                            "Screenshot diff {:.2}% exceeds threshold {:.2}% for baseline '{baseline_name}'",
+                            diff.diff_percent, threshold
+                        ),
+                    ));
+                }
+                return Ok(StepOutcome::default());
+            }
             let locators = if check.needs_target() {
                 locators_of(cx, step)?
             } else {
