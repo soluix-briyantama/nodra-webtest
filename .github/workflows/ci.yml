@@ -16,6 +16,8 @@ jobs:
           toolchain: 1.100.1
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-always: true
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -44,9 +46,12 @@ jobs:
         run: node scripts/check-network-surface.mjs
       - name: Heal local-only policy
         run: node scripts/check-heal-deps.mjs
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-binstall
       - name: cargo deny
         run: |
-          cargo install --locked cargo-deny
+          cargo binstall --no-confirm --locked cargo-deny
           cargo deny check
         shell: bash
       - name: Crate graph
@@ -63,7 +68,7 @@ jobs:
       - run: cargo build --workspace --release --locked
       - name: SBOM (rust)
         run: |
-          cargo install --locked cargo-cyclonedx
+          cargo binstall --no-confirm --locked cargo-cyclonedx
           cargo cyclonedx --format json
         shell: bash
       - name: SBOM (ui)

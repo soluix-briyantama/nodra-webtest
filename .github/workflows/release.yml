@@ -21,6 +21,8 @@ jobs:
           toolchain: 1.100.1
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-always: true
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -37,11 +39,11 @@ jobs:
       - name: UI install + build
         run: npm ci && npm run build
         working-directory: ui
-      - name: Install tauri CLI
-        run: cargo install --locked tauri-cli --version "^2"
+      - name: Install tauri CLI (prebuilt)
+        run: npm install -g @tauri-apps/cli@^2
         shell: bash
       - name: Build installer (updater artifacts; signed when a key is set)
-        run: cargo tauri build --bundles nsis --config '{"bundle":{"createUpdaterArtifacts":true}}'
+        run: tauri build --bundles nsis --config '{"bundle":{"createUpdaterArtifacts":true}}'
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
@@ -94,9 +96,12 @@ jobs:
       - name: Network surface
         run: node scripts/check-network-surface.mjs
         shell: bash
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-binstall
       - name: SBOM (rust)
         run: |
-          cargo install --locked cargo-cyclonedx
+          cargo binstall --no-confirm --locked cargo-cyclonedx
           cargo cyclonedx --format json
         shell: bash
       - name: SBOM (ui)
@@ -198,6 +203,8 @@ jobs:
         with:
           toolchain: 1.100.1
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-always: true
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -206,11 +213,11 @@ jobs:
       - name: UI install + build
         run: npm ci && npm run build
         working-directory: ui
-      - name: Install tauri CLI
-        run: cargo install --locked tauri-cli --version "^2"
+      - name: Install tauri CLI (prebuilt)
+        run: npm install -g @tauri-apps/cli@^2
         shell: bash
       - name: Build dmg (no notarization, dry run only)
-        run: cargo tauri build --bundles dmg
+        run: tauri build --bundles dmg
         shell: bash
       - uses: actions/upload-artifact@v4
         with:
@@ -225,6 +232,8 @@ jobs:
         with:
           toolchain: 1.100.1
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-always: true
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -235,11 +244,11 @@ jobs:
       - name: UI install + build
         run: npm ci && npm run build
         working-directory: ui
-      - name: Install tauri CLI
-        run: cargo install --locked tauri-cli --version "^2"
+      - name: Install tauri CLI (prebuilt)
+        run: npm install -g @tauri-apps/cli@^2
         shell: bash
       - name: Build deb + appimage
-        run: cargo tauri build --bundles deb,appimage
+        run: tauri build --bundles deb,appimage
         shell: bash
       - uses: actions/upload-artifact@v4
         with:
