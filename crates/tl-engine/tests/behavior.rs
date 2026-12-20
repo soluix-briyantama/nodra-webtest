@@ -1339,13 +1339,11 @@ async fn navigate_scheme_check() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn widget_and_script_are_unsupported() {
-    for (a, n) in [(A::Widget, "widget"), (A::Script, "script")] {
-        let (s, r, _) = one(st("s1", a).at(".x"), FakeDriver::new()).await;
-        assert_eq!(s.status, RunStatus::Failed);
-        assert_eq!(code(&r), C::UnsupportedAction);
-        assert_eq!(msg(&r), format!("Action {n} is not supported yet"));
-    }
+async fn script_is_unsupported() {
+    let (s, r, _) = one(st("s1", A::Script).at(".x"), FakeDriver::new()).await;
+    assert_eq!(s.status, RunStatus::Failed);
+    assert_eq!(code(&r), C::UnsupportedAction);
+    assert_eq!(msg(&r), "Action script is not supported yet");
 }
 
 #[tokio::test]
