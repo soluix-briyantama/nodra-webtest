@@ -49,6 +49,7 @@
   let curRow = $state(0);
   let col = $state(1);
   let scrollTop = $state(0);
+  let viewport = $state(600);
   let inside = false;
   let editing = $state<{ row: number; col: number; draft: string; error: string | null } | null>(null);
   let menu = $state<{ x: number; y: number; row: number } | null>(null);
@@ -57,9 +58,19 @@
 
   const locked = $derived(readOnly || busy);
   const virtual = $derived(steps.length > VIRTUAL_ABOVE);
-  const viewport = $derived(wrap?.clientHeight || 600);
   const start = $derived(virtual ? Math.max(0, Math.floor(scrollTop / ROW_H) - OVERSCAN) : 0);
   const end = $derived(virtual ? Math.min(steps.length, Math.ceil((scrollTop + viewport) / ROW_H) + OVERSCAN) : steps.length);
+
+  $effect(() => {
+    if (!wrap) return;
+    viewport = wrap.clientHeight || 600;
+    if (typeof ResizeObserver === 'undefined') return;
+    const obs = new ResizeObserver(() => {
+      viewport = wrap.clientHeight || 600;
+    });
+    obs.observe(wrap);
+    return () => obs.disconnect();
+  });
   const visible = $derived(steps.slice(start, end));
   const issuesByStep = $derived.by(() => {
     const m: Record<string, ValidationIssueDto[]> = {};
@@ -112,6 +123,7 @@
   }
 
   async function commitEdit() {
+    if (locked) return;
     const ed = editing;
     const s = ed && steps[ed.row];
     const f = ed && FIELDS[ed.col];
@@ -160,7 +172,7 @@
   };
 
   function openMenuAt(row: number, x: number, y: number) {
-    if (readOnly) return;
+    if (locked) return;
     menu = { x, y, row };
   }
 
@@ -277,7 +289,7 @@
   {onfocusout}
   onscroll={() => (scrollTop = wrap.scrollTop)}
 >
-  <table class="steps" role="grid" aria-label="Steps" aria-rowcount={steps.length + 1}>
+  <table class="steps step-grid" role="grid" aria-label="Steps" aria-rowcount={steps.length + 1}>
     <thead>
       <tr aria-rowindex="1">
         {#each HEADERS as h (h)}
@@ -313,9 +325,10 @@
           <td role="gridcell" data-row={i} data-col="0" tabindex={i === curRow && col === 0 ? 0 : -1}>
             <span
               class="drag"
+              class:locked
               draggable={!locked}
               aria-hidden="true"
-              title="Drag to reorder"
+              title={locked ? undefined : 'Drag to reorder'}
               ondragstart={(e) => {
                 if (locked) return e.preventDefault();
                 dragId = step.id;
@@ -335,29 +348,28 @@
             <td role="gridcell" data-row={i} data-col={c} tabindex={i === curRow && col === c ? 0 : -1} title={text} ondblclick={() => startEdit(i, c)}>
               {#if editing && editing.row === i && editing.col === c}
                 {#if f === 'action'}
-                  <select class="cell-edit" aria-label="{HEADERS[c]} of step {i + 1}" aria-invalid={editing.error ? 'true' : undefined} bind:value={editing.draft} use:init>
+                  <select class="cell-edit" aria-label="{HEADERS[c]} of step {i + 1}" aria-invalid={editing.error ? 'true' : undefined} aria-describedby={editing.error ? 'step-edit-error' : undefined} bind:value={editing.draft} use:init>
                     {#each step.action === 'widget' || step.action === 'script' ? [step.action, ...EDITOR_ACTIONS] : EDITOR_ACTIONS as a (a)}
                       <option value={a}>{ACTION_LABELS[a]}</option>
                     {/each}
                   </select>
                 {:else}
-                  <input class="cell-edit" aria-label="{HEADERS[c]} of step {i + 1}" aria-invalid={editing.error ? 'true' : undefined} bind:value={editing.draft} use:init />
+                  <input class="cell-edit" aria-label="{HEADERS[c]} of step {i + 1}" aria-invalid={editing.error ? 'true' : undefined} aria-describedby={editing.error ? 'step-edit-error' : undefined} bind:value={editing.draft} use:init />
                 {/if}
-                {#if editing.error}<span class="field-error" role="alert">{editing.error}</span>{/if}
               {:else if f === 'action'}
-                {#if step.action === 'script'}<span class="b" title="Sandboxed JavaScript step" aria-label="Script step">&lt;/&gt;</span>{/if}<span class="a-text">{text}</span>{#if !step.enabled}<span class="b"><i class="ic ic-ban" aria-hidden="true"></i>Disabled</span>{/if}{@const r = results[step.id]}{#if step.id === running}<StepBadge kind="running" />{:else if r}<StepBadge kind={r.status} soft={r.soft} durationMs={r.durationMs} />{/if}
+                {#if step.action === 'script'}<span class="b" title="Sandboxed JavaScript step" aria-label="Script step">&lt;/&gt;</span>{/if}<span class="a-text">{text}</span>{#if !step.enabled}<span class="b off"><i class="ic ic-ban" aria-hidden="true"></i>Disabled</span>{/if}{@const r = results[step.id]}{#if step.id === running}<StepBadge kind="running" />{:else if r}<StepBadge kind={r.status} soft={r.soft} durationMs={r.durationMs} />{/if}
               {:else}
                 {text}
               {/if}
             </td>
           {/each}
           <td role="gridcell" data-row={i} data-col="5" tabindex={i === curRow && col === 5 ? 0 : -1}>
-            <div role="group" aria-label="Row actions" class="row-actions">
-              <button type="button" class="btn icon" tabindex="-1" aria-label="Move up" disabled={locked || i === 0} onclick={() => run(moveCmd(i, -1))}><i class="ic ic-up" aria-hidden="true"></i></button>
-              <button type="button" class="btn icon" tabindex="-1" aria-label="Move down" disabled={locked || i === steps.length - 1} onclick={() => run(moveCmd(i, 1))}><i class="ic ic-down" aria-hidden="true"></i></button>
-              <button type="button" class="btn icon" tabindex="-1" aria-label="Duplicate" disabled={locked} onclick={() => run(dupCmd(i))}><i class="ic ic-copy" aria-hidden="true"></i></button>
-              <button type="button" class="btn icon" tabindex="-1" aria-label={step.enabled ? 'Disable' : 'Enable'} disabled={locked} onclick={() => run(toggleCmd(i))}><i class="ic ic-ban" aria-hidden="true"></i></button>
-              <button type="button" class="btn icon" tabindex="-1" aria-label="Delete" disabled={locked} onclick={() => run(delCmd(i))}><i class="ic ic-x" aria-hidden="true"></i></button>
+            <div role="group" aria-label="Actions for step {i + 1}" class="row-actions">
+              <button type="button" class="btn icon" tabindex="-1" aria-label="Move step {i + 1} up" disabled={locked || i === 0} onclick={() => run(moveCmd(i, -1))}><i class="ic ic-up" aria-hidden="true"></i></button>
+              <button type="button" class="btn icon" tabindex="-1" aria-label="Move step {i + 1} down" disabled={locked || i === steps.length - 1} onclick={() => run(moveCmd(i, 1))}><i class="ic ic-down" aria-hidden="true"></i></button>
+              <button type="button" class="btn icon" tabindex="-1" aria-label="Duplicate step {i + 1}" disabled={locked} onclick={() => run(dupCmd(i))}><i class="ic ic-copy" aria-hidden="true"></i></button>
+              <button type="button" class="btn icon" tabindex="-1" aria-label="{step.enabled ? 'Disable' : 'Enable'} step {i + 1}" disabled={locked} onclick={() => run(toggleCmd(i))}><i class="ic ic-ban" aria-hidden="true"></i></button>
+              <button type="button" class="btn icon" tabindex="-1" aria-label="Delete step {i + 1}" disabled={locked} onclick={() => run(delCmd(i))}><i class="ic ic-x" aria-hidden="true"></i></button>
             </div>
           </td>
         </tr>
@@ -367,7 +379,15 @@
       {/if}
     </tbody>
   </table>
+  {#if steps.length === 0}
+    <div class="empty-state">
+      <p class="muted">No steps yet. Press Insert or use Add step to begin.</p>
+    </div>
+  {/if}
 </div>
+{#if editing?.error}
+  <p id="step-edit-error" class="edit-error-bar" role="alert">{editing.error}</p>
+{/if}
 <p role="status" class="step-status">
   {#each selectedIssues as issue, n (n)}<span>Step {selectedIndex + 1}: {issue.message}</span>{/each}
 </p>

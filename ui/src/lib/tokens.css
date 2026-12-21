@@ -1,0 +1,218 @@
+/* Nodra - NOJ Test design tokens. Three layers: primitive -> semantic -> component.
+ *
+ * Themes: dark is the default (:root); light is [data-theme="light"].
+ * Only the semantic and component layers are used by views/components;
+ * never use a primitive (--gray-*, --indigo-* ...) outside this file.
+ *
+ * Contrast (WCAG 2.2 AA, computed from sRGB luminance, worst case over
+ * --bg, --panel, --surface plus hover and selected-row tints):
+ *   text tokens >= 4.5:1   (muted, meta, success, warn, danger, accent-fg)
+ *   --border-control >= 3:1 against --bg, --panel, --surface
+ *   --focus          >= 3:1 against --bg, --panel, --surface
+ *   white on --btn-pri-bg (rest, hover, active) >= 4.5:1
+ */
+
+/* ─── Fonts (bundled, SIL OFL; licenses in public/fonts/). No network. ── */
+@font-face {
+  font-family: "Inter Variable";
+  src: url("/fonts/inter-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("/fonts/jetbrains-mono-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 800;
+  font-style: normal;
+  font-display: block;
+}
+
+:root {
+  /* ═══ Layer 1: primitives (raw values, theme independent) ════════ */
+  --gray-0:   #ffffff;
+  --gray-50:  #f7f8f8;
+  --gray-75:  #f6f7f9;
+  --gray-100: #f3f4f6;
+  --gray-200: #d0d6e0;
+  --gray-300: #a3a8b1;
+  --gray-400: #8a8f98;
+  --gray-450: #767b84;
+  --gray-500: #71767e;
+  --gray-550: #5f636a;
+  --gray-600: #53575e;
+  --gray-700: #34363b;
+  --gray-800: #191a1b;
+  --gray-850: #0f1011;
+  --gray-900: #08090a;
+
+  --indigo-300: #828fff;
+  --indigo-400: #7170ff;
+  --indigo-500: #5e6ad2;
+  --indigo-550: #4f5bc8;
+  --indigo-600: #4752c4;
+  --indigo-650: #3f49b5;
+
+  --green-400: #3dbb5a;
+  --green-700: #146a2a;
+  --amber-400: #eab308;
+  --amber-700: #7d5200;
+  --red-400:   #f87171;
+  --red-700:   #b01a25;
+
+  /* Type, space, radius, motion: same in both themes. */
+  --font-body: "Inter Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, Consolas, "SF Mono", Menlo, monospace;
+
+  --text-2xs:  11px;   /* uppercase labels */
+  --text-xs:   12px;   /* code, meta, badges */
+  --text-sm:   14px;   /* UI body */
+  --text-base: 16px;
+  --text-lg:   18px;
+  --text-xl:   24px;
+  --text-2xl:  32px;
+
+  --weight-regular:  400;
+  --weight-medium:   510;   /* needs the bundled variable font */
+  --weight-semibold: 590;
+
+  --leading-body:     1.5;
+  --leading-code:     1.6;
+  --tracking-display: -0.022em;
+  --tracking-label:   0.06em;
+
+  --space-1:  4px;
+  --space-2:  8px;
+  --space-3:  12px;
+  --space-4:  16px;
+  --space-5:  20px;
+  --space-6:  24px;
+  --space-8:  32px;
+  --space-12: 48px;
+
+  --radius-sm:   6px;   /* buttons, inputs */
+  --radius-md:   8px;   /* cards, tables */
+  --radius-lg:   12px;  /* panels */
+  --radius-pill: 9999px;
+
+  /* Layout. */
+  --win-min-w:     960px;
+  --win-min-h:     600px;
+  --topbar-h:      48px;
+  --statusbar-h:   28px;
+  --sidebar-w:     232px;
+  --inspector-w:   320px;
+  --row-h:         36px;   /* step table row; target size >= 24px (SC 2.5.8) */
+  --control-h:     32px;
+
+  /* Overlay. */
+  --z-sticky:   10;
+  --z-overlay:  100;
+  --z-toast:    200;
+  --scrim:      rgba(0, 0, 0, 0.55);
+  --dialog-w:   480px;
+  --toast-w:    360px;
+  --palette-w:  560px;
+  --elev-overlay: 0 8px 24px rgba(0, 0, 0, 0.35), 0 0 0 1px var(--border);
+
+  --motion-fast:   150ms;
+  --motion-base:   200ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+
+  /* ═══ Layer 2: semantic, dark (default) ══════════════════════════ */
+  color-scheme: dark;
+
+  --bg:      var(--gray-900);
+  --panel:   var(--gray-850);
+  --surface: var(--gray-800);
+
+  --fg:    var(--gray-50);
+  --fg-2:  var(--gray-200);
+  --muted: var(--gray-300);   /* secondary text */
+  --meta:  var(--gray-400);   /* tertiary text: labels, timestamps */
+
+  --border:         rgba(255, 255, 255, 0.08);  /* dividers, card edges */
+  --border-soft:    rgba(255, 255, 255, 0.05);
+  --border-control: var(--gray-500);            /* buttons, inputs: >= 3:1 */
+
+  --hover:  rgba(255, 255, 255, 0.03);
+  --hover2: rgba(255, 255, 255, 0.06);
+  --sel:    color-mix(in srgb, var(--indigo-400) 14%, transparent);
+
+  --accent:        var(--indigo-500);   /* fills; white text on it */
+  --accent-hover:  var(--indigo-550);
+  --accent-active: var(--indigo-600);
+  --accent-on:     var(--gray-0);
+  --accent-fg:     var(--indigo-300);   /* accent as text or icon */
+  --focus:         var(--indigo-300);
+
+  --success: var(--green-400);
+  --warn:    var(--amber-400);
+  --danger:  var(--red-400);
+
+  /* Compatibility aliases */
+  --text: var(--fg);
+  --info: var(--accent-fg);
+
+  /* Status = one fg and one tint per run state. Meaning is always also
+   * carried by icon and text (WCAG 1.4.1); color alone is never enough. */
+  --status-passed-fg:  var(--success);
+  --status-failed-fg:  var(--danger);
+  --status-healed-fg:  var(--warn);
+  --status-skipped-fg: var(--muted);
+  --status-errored-fg: var(--danger);
+  --status-running-fg: var(--accent-fg);
+  --status-paused-fg:  var(--warn);
+
+  --status-passed-bg:  color-mix(in srgb, var(--status-passed-fg) 10%, transparent);
+  --status-failed-bg:  color-mix(in srgb, var(--status-failed-fg) 10%, transparent);
+  --status-healed-bg:  color-mix(in srgb, var(--status-healed-fg) 10%, transparent);
+  --status-skipped-bg: color-mix(in srgb, var(--status-skipped-fg) 10%, transparent);
+  --status-errored-bg: color-mix(in srgb, var(--status-errored-fg) 10%, transparent);
+  --status-running-bg: color-mix(in srgb, var(--status-running-fg) 10%, transparent);
+  --status-paused-bg:  color-mix(in srgb, var(--status-paused-fg) 10%, transparent);
+
+  /* ═══ Layer 3: component ═════════════════════════════════════════ */
+  --btn-bg:            var(--surface);
+  --btn-bg-hover:      var(--hover2);
+  --btn-fg:            var(--fg-2);
+  --btn-border:        var(--border-control);
+  --btn-pri-bg:        var(--accent);
+  --btn-pri-bg-hover:  var(--accent-hover);
+  --btn-pri-bg-active: var(--accent-active);
+  --btn-pri-fg:        var(--accent-on);
+}
+
+/* ═══ Layer 2: semantic, light (overrides only what differs) ═══════ */
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --bg:      var(--gray-0);
+  --panel:   var(--gray-100);
+  --surface: var(--gray-75);
+
+  --fg:    var(--gray-850);
+  --fg-2:  var(--gray-700);
+  --muted: var(--gray-600);
+  --meta:  var(--gray-550);
+
+  --border:         rgba(0, 0, 0, 0.10);
+  --border-soft:    rgba(0, 0, 0, 0.06);
+  --border-control: var(--gray-450);
+
+  --hover:  rgba(0, 0, 0, 0.03);
+  --hover2: rgba(0, 0, 0, 0.07);
+  --sel:    color-mix(in srgb, var(--indigo-500) 12%, transparent);
+
+  --accent-fg: var(--indigo-650);
+  --focus:     var(--indigo-600);
+
+  --success: var(--green-700);
+  --warn:    var(--amber-700);
+  --danger:  var(--red-700);
+
+  --scrim: rgba(15, 16, 17, 0.42);
+  --elev-overlay: 0 8px 24px rgba(0, 0, 0, 0.14), 0 0 0 1px var(--border);
+
+  --btn-bg: var(--gray-0);
+}

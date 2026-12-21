@@ -42,8 +42,10 @@
   const detail = $derived(history.detail);
   let selected = $state.raw<{ test: string; stepId: string } | null>(null);
   let exportMsg = $state<string | null>(null);
+  let exporting = $state<ReportFormatDto | null>(null);
   async function exportAs(format: ReportFormatDto) {
-    if (!run) return;
+    if (!run || exporting !== null) return;
+    exporting = format;
     exportMsg = null;
     try {
       const saved = await ipc.exportReport(run.id, format);
@@ -51,6 +53,8 @@
     } catch (e) {
       history.error = ipc.normalize(e);
       history.errorOp = 'Export report';
+    } finally {
+      exporting = null;
     }
   }
 
@@ -82,30 +86,41 @@
   }
 </script>
 
-<section aria-label="Run">
+<section class="stack" aria-label="Run">
   <div class="row">
     <button type="button" class="btn" bind:this={backBtn} onclick={back}>Back to history</button>
     {#if run}
-      <button type="button" class="btn" style="margin-left:auto" onclick={() => void exportAs('html')}>Export HTML</button>
-      <button type="button" class="btn" onclick={() => void exportAs('junit')}>Export JUnit</button>
-      <button type="button" class="btn" onclick={() => void exportAs('json')}>Export JSON</button>
+      <div class="row-end">
+        <button type="button" class="btn" disabled={exporting !== null} onclick={() => void exportAs('html')}>
+          {exporting === 'html' ? 'Exporting…' : 'Export HTML'}
+        </button>
+        <button type="button" class="btn" disabled={exporting !== null} onclick={() => void exportAs('junit')}>
+          {exporting === 'junit' ? 'Exporting…' : 'Export JUnit'}
+        </button>
+        <button type="button" class="btn" disabled={exporting !== null} onclick={() => void exportAs('json')}>
+          {exporting === 'json' ? 'Exporting…' : 'Export JSON'}
+        </button>
+      </div>
     {/if}
   </div>
   {#if exportMsg}<p role="status">{exportMsg}</p>{/if}
   {#if history.error}<p class="error" role="alert">{describeError(history.error, history.errorOp)}</p>{/if}
   {#if history.detailLoading}
-    <p class="muted" role="status">Loading run…</p>
+    <div class="loading-state" role="status"><p>Loading run…</p></div>
   {:else if run}
     <h2>Run: {run.title ?? run.target}</h2>
-    <p>{summaryText}</p>
+    <p class="muted">{summaryText}</p>
     {#if run.status === 'running'}<p role="status">This run is still running.</p>{/if}
     {#if detail?.videoRelPath}
-      <p>Failure video: <code>{detail.videoRelPath}</code></p>
+      <p class="video-path">Failure video: <code>{detail.videoRelPath}</code></p>
+    {/if}
+    {#if tests.length === 0 && run.status !== 'running'}
+      <div class="empty-state"><p>No steps recorded for this run.</p></div>
     {/if}
     {#each tests as t, ti (t.id)}
       {#if tests.length > 1}<h3>Attempt {ti + 1} of {tests.length}</h3>{/if}
       <div class="table-wrap">
-        <table class="steps" aria-label="Steps" aria-rowcount={t.steps.length + 1}>
+        <table class="steps run-steps-table" aria-label="Steps" aria-rowcount={t.steps.length + 1}>
           <thead>
             <tr aria-rowindex="1">
               <th scope="col">#</th><th scope="col">Test</th><th scope="col">Action</th><th scope="col">Status</th>
@@ -113,9 +128,11 @@
           </thead>
           <tbody>
             {#each t.steps as s, i (s.seq)}
+              {@const isSelected = selected?.test === t.id && selected.stepId === s.stepId}
               <tr
                 aria-rowindex={i + 2}
-                class:sel={selected?.test === t.id && selected.stepId === s.stepId}
+                aria-selected={isSelected}
+                class:sel={isSelected}
                 tabindex="0"
                 onclick={() => select(t.id, s.stepId)}
                 onkeydown={(e) => onkey(e, t.id, s.stepId)}
@@ -139,5 +156,12 @@
         attempt={null}
       />
     {/if}
+  {:else if !history.error}
+    <div class="empty-state"><p>Run not found or no longer available.</p></div>
   {/if}
 </section>
+
+<style>
+  .video-path { overflow-wrap: anywhere; }
+  tbody tr { cursor: pointer; }
+</style>

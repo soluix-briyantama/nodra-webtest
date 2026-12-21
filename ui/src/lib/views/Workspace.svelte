@@ -20,8 +20,8 @@
   import { history } from '../state/history.svelte';
   import { view } from '../state/view.svelte';
   import { MANIFEST, workspace } from '../state/workspace.svelte';
+  import { theme } from '../theme.svelte';
   import { onDestroy, onMount } from 'svelte';
-  import '../editor.css';
 
   function enterHistory() {
     history.stale = true;
@@ -61,63 +61,50 @@
 
 {#if info}
   <div class="shell">
-  <header class="row">
+  <header class="topbar">
     <div class="brand-head">
       <BrandMark size={22} />
-      <div>
+      <div class="topbar-title">
         <h1 tabindex="-1" data-focus-fallback>{info.name}</h1>
-        <span class="muted">{info.root}</span>
+        <span class="meta topbar-path" title={info.root}>{info.root}</span>
       </div>
     </div>
-    <label style="margin-left:auto">
-      <span class="sr-only">Active environment</span>
-      <select aria-label="Active environment" bind:value={environments.active} disabled={workspace.busy}>
-        <option value="">Default env</option>
-        {#each environments.items as env (env.name)}
-          <option value={env.name}>{env.name}</option>
-        {/each}
-      </select>
-    </label>
-    <button type="button" class="btn" onclick={() => (editingEnvironments = true)} disabled={workspace.busy}>Environments</button>
-    <button type="button" class="btn" onclick={enterHistory} disabled={workspace.busy}>History</button>
-    <button type="button" class="btn" onclick={() => (recording = true)} disabled={workspace.busy}>Record</button>
-    <button type="button" class="btn" onclick={() => (editingSecrets = true)} disabled={workspace.busy}>Secrets</button>
-    <button type="button" class="btn" onclick={() => (importing = true)} disabled={workspace.busy}>Import / Export</button>
-    <button type="button" class="btn" onclick={() => (editingProfiles = true)} disabled={workspace.busy}>Browser profiles</button>
-    <button type="button" class="btn" onclick={() => workspace.close()} disabled={workspace.busy}>Close workspace</button>
+    <div class="row-end">
+      <label class="env-select">
+        <span class="sr-only">Active environment</span>
+        <select aria-label="Active environment" bind:value={environments.active} disabled={workspace.busy}>
+          <option value="">Default env</option>
+          {#each environments.items as env (env.name)}
+            <option value={env.name}>{env.name}</option>
+          {/each}
+        </select>
+      </label>
+      <button type="button" class="btn pri" onclick={() => (recording = true)} disabled={workspace.busy}>Record</button>
+      <div class="btn-group">
+        <button type="button" class="btn" onclick={enterHistory} disabled={workspace.busy}>History</button>
+        <button type="button" class="btn" onclick={() => (editingEnvironments = true)} disabled={workspace.busy}>Environments</button>
+        <button type="button" class="btn" onclick={() => (editingSecrets = true)} disabled={workspace.busy}>Secrets</button>
+        <button type="button" class="btn" onclick={() => (importing = true)} disabled={workspace.busy}>Import / Export</button>
+        <button type="button" class="btn" onclick={() => (editingProfiles = true)} disabled={workspace.busy}>Browser profiles</button>
+        <button type="button" class="btn" onclick={() => workspace.close()} disabled={workspace.busy}>Close workspace</button>
+      </div>
+      <button
+        type="button"
+        class="btn icon"
+        aria-label={theme.current === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+        title={theme.current === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+        onclick={() => theme.toggle()}
+      ><i class="ic {theme.current === 'dark' ? 'ic-sun' : 'ic-moon'}" aria-hidden="true"></i></button>
+    </div>
   </header>
 
     <div class="grid">
       <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
       <nav aria-label="Workspace navigation" onclick={navClick}>
-        <div class="row" role="tablist" aria-label="Sidebar view">
-          <button
-            type="button"
-            role="tab"
-            class="btn"
-            aria-selected={sidebarTab === 'tests'}
-            onclick={() => (sidebarTab = 'tests')}
-          >
-            Tests
-          </button>
-          <button
-            type="button"
-            role="tab"
-            class="btn"
-            aria-selected={sidebarTab === 'elements'}
-            onclick={() => (sidebarTab = 'elements')}
-          >
-            Elements
-          </button>
-          <button
-            type="button"
-            role="tab"
-            class="btn"
-            aria-selected={sidebarTab === 'suites'}
-            onclick={() => (sidebarTab = 'suites')}
-          >
-            Suites
-          </button>
+        <div class="sidebar-tabs" role="tablist" aria-label="Sidebar view">
+          <button type="button" role="tab" aria-selected={sidebarTab === 'tests'} onclick={() => (sidebarTab = 'tests')}>Tests</button>
+          <button type="button" role="tab" aria-selected={sidebarTab === 'elements'} onclick={() => (sidebarTab = 'elements')}>Elements</button>
+          <button type="button" role="tab" aria-selected={sidebarTab === 'suites'} onclick={() => (sidebarTab = 'suites')}>Suites</button>
         </div>
         {#if sidebarTab === 'tests'}
           <TestList />
@@ -127,7 +114,7 @@
           <SuiteManager />
         {/if}
       </nav>
-      <main class="wide">
+      <main class="wide stack">
     {#if info.history.kind === 'unavailable'}
       <Banner tone="warning" message={`History unavailable: ${info.history.message} (${info.history.code})`} />
     {/if}

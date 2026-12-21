@@ -12,27 +12,56 @@
   } = $props();
 </script>
 
-<aside class="stack" aria-label="Live run diagnostics">
+<aside class="stack diag-panel" aria-label="Live run diagnostics" aria-live="polite">
   <h3>Live diagnostics</h3>
   <p class="muted">URL: <code>{url ?? '—'}</code></p>
-  <div>
-    <strong>Console errors ({consoleErrors.length})</strong>
+  <div class="diag-group">
+    <strong>Console errors (<span class="tabular">{consoleErrors.length}</span>)</strong>
     {#if consoleErrors.length > 0}
       <ul>
         {#each consoleErrors as entry, i (i)}
           <li>[{entry.level}] {entry.text}</li>
         {/each}
       </ul>
+    {:else}
+      <p class="muted">No console errors.</p>
     {/if}
   </div>
-  <div>
-    <strong>Network failures ({networkFailures.length})</strong>
+  <div class="diag-group">
+    <strong>Network failures (<span class="tabular">{networkFailures.length}</span>)</strong>
     {#if networkFailures.length > 0}
       <ul>
         {#each networkFailures as fail, i (i)}
           <li>{fail.status ?? 'ERR'} {fail.url} — {fail.reason}</li>
         {/each}
       </ul>
+    {:else}
+      <p class="muted">No network failures.</p>
     {/if}
   </div>
 </aside>
+
+<style>
+  .diag-panel {
+    overflow-wrap: anywhere;
+    max-height: 45vh;
+    overflow-y: auto;
+    padding: var(--space-3);
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+  }
+  .diag-group {
+    display: grid;
+    gap: var(--space-1);
+    min-width: 0;
+  }
+  .diag-panel ul {
+    margin: 0;
+    padding-left: var(--space-4);
+    display: grid;
+    gap: var(--space-1);
+    font-size: var(--text-xs);
+    font-family: var(--font-mono);
+  }
+</style>

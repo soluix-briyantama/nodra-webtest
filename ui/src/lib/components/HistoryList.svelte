@@ -20,7 +20,10 @@
   ] as const;
   let deleting = $state<string | null>(null);
   let pruneMsg = $state<string | null>(null);
+  let pruning = $state(false);
   async function pruneOld() {
+    if (pruning) return;
+    pruning = true;
     pruneMsg = null;
     try {
       const r = await ipc.pruneRetention();
@@ -29,6 +32,8 @@
     } catch (e) {
       history.error = ipc.normalize(e);
       history.errorOp = 'Prune runs';
+    } finally {
+      pruning = false;
     }
   }
   const filtered = $derived(Object.values(history.filter).some((v) => v !== null));
@@ -85,10 +90,14 @@
   const when = (iso: string) => iso.replace('T', ' ').replace(/\.\d+Z$/, ' UTC');
 </script>
 
-<section aria-label="History" bind:this={root}>
+<section class="stack" aria-label="History" bind:this={root}>
   <div class="row">
     <h2 tabindex="-1" bind:this={heading}>History</h2>
-    <button type="button" class="btn" style="margin-left:auto" onclick={() => void pruneOld()}>Prune old runs</button>
+    <div class="row-end">
+      <button type="button" class="btn" disabled={pruning} onclick={() => void pruneOld()}>
+        {pruning ? 'Pruning…' : 'Prune old runs'}
+      </button>
+    </div>
   </div>
   {#if pruneMsg}<p role="status">{pruneMsg}</p>{/if}
   <div class="row filters">
@@ -107,47 +116,63 @@
     <label>Environment <input type="text" value={history.filter.environment ?? ''} onchange={text('environment')} /></label>
     <label>From (UTC) <input type="date" value={from} onchange={(e) => date('from', e)} /></label>
     <label>To (UTC) <input type="date" value={to} onchange={(e) => date('to', e)} /></label>
-    <button type="button" class="btn" onclick={clear}>Clear filters</button>
+    <button type="button" class="btn" disabled={!filtered} onclick={clear}>Clear filters</button>
   </div>
   {#if history.error}<p class="error" role="alert">{describeError(history.error, history.errorOp)}</p>{/if}
-  {#if history.runs.length === 0 && !history.loading}
-    {#if filtered}
-      <p class="muted">No runs match these filters.</p>
-    {:else}
-      <p class="muted">No runs yet. Run a test to see its result here.</p>
-      <button type="button" class="btn pri" onclick={() => view.showEditor()}>Run a test</button>
-    {/if}
+  {#if history.loading && history.runs.length === 0}
+    <div class="loading-state" role="status"><p>Loading run history…</p></div>
+  {:else if history.runs.length === 0}
+    <div class="empty-state">
+      {#if filtered}
+        <p class="muted">No runs match these filters.</p>
+      {:else}
+        <p class="muted">No runs yet. Run a test to see its result here.</p>
+        <button type="button" class="btn pri" onclick={() => view.showEditor()}>Run a test</button>
+      {/if}
+    </div>
   {:else}
     <div class="table-wrap">
-      <table class="steps" aria-label="Runs" aria-rowcount={history.next ? -1 : history.runs.length + 1}>
+      <table class="steps runs-table" aria-label="Runs" aria-rowcount={history.next ? -1 : history.runs.length + 1}>
         <thead>
           <tr aria-rowindex="1">
-            <th scope="col">Started</th><th scope="col">Test or suite</th><th scope="col">Status</th>
-            <th scope="col">Duration</th><th scope="col">Environment</th><th scope="col">Browser</th>
+            <th scope="col">Started</th>
+            <th scope="col">Test or suite</th>
+            <th scope="col">Status</th>
+            <th scope="col" class="col-num">Duration</th>
+            <th scope="col">Environment</th>
+            <th scope="col">Browser</th>
             <th scope="col"><span class="sr-only">Actions</span></th>
           </tr>
         </thead>
         <tbody>
           {#each history.runs as r, i (r.id)}
             {@const title = r.title ?? r.target}
+            {@const browser = `${r.browserName} ${r.browserVersion}`.trim()}
             <tr aria-rowindex={i + 2}>
-              <td><button type="button" class="btn" data-run={r.id} aria-label={`Open run ${title}, ${when(r.startedAt)}`} onclick={() => open(r.id)}>{when(r.startedAt)}</button></td>
+              <td><button type="button" class="btn sm" data-run={r.id} aria-label={`Open run ${title}, ${when(r.startedAt)}`} onclick={() => open(r.id)}>{when(r.startedAt)}</button></td>
               <td title={title}>{title}</td>
               <td><StepBadge kind={runKind(r.status)} /></td>
-              <td>{fmtDuration(r.durationMs)}</td>
-              <td>{r.environment ?? '-'}</td>
-              <td>{r.browserName} {r.browserVersion}</td>
-              <td><button type="button" class="btn" aria-label={`Delete run ${title}, ${when(r.startedAt)}`} onclick={() => (deleting = r.id)}>Delete run</button></td>
+              <td class="col-num">{fmtDuration(r.durationMs)}</td>
+              <td class="col-trunc" title={r.environment ?? undefined}>{r.environment ?? '-'}</td>
+              <td class="col-trunc" title={browser}>{browser}</td>
+              <td><button type="button" class="btn sm danger" aria-label={`Delete run ${title}, ${when(r.startedAt)}`} onclick={() => (deleting = r.id)}>Delete run</button></td>
             </tr>
           {/each}
         </tbody>
       </table>
     </div>
     {#if history.next}
-      <button type="button" class="btn" onclick={() => void history.more()} disabled={history.loading}>Load more</button>
+      <div>
+        <button type="button" class="btn" onclick={() => void history.more()} disabled={history.loading}>Load more</button>
+      </div>
     {/if}
   {/if}
 </section>
 {#if deleting}
   <ConfirmDialog message="Delete this run and its screenshots?" confirmLabel="Delete run" onconfirm={() => void confirmDelete()} oncancel={() => (deleting = null)} />
 {/if}
+
+<style>
+  .filters { align-items: end; }
+  .filters select { max-width: 220px; }
+</style>

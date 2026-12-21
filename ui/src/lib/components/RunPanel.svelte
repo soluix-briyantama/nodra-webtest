@@ -25,10 +25,25 @@
   );
   const err = $derived(shown?.error ?? null);
   const ev = $derived(shown?.evidence ?? null);
-  let baselineStatus = $state<string | null>(null);
+  type Feedback = { kind: 'ok' | 'error'; text: string } | null;
+
+  let baselineFeedback = $state<Feedback>(null);
   let acceptingBaseline = $state(false);
-  let healStatus = $state<string | null>(null);
+  let healFeedback = $state<Feedback>(null);
+  let promoting = $state(false);
   let dismissedSteps = $state<Record<string, boolean>>({});
+
+  $effect(() => {
+    void selectedStepId;
+    void results;
+    baselineFeedback = null;
+    healFeedback = null;
+  });
+
+  $effect(() => {
+    void results;
+    dismissedSteps = {};
+  });
 
   const healSteps = $derived(
     results.filter(
@@ -39,13 +54,17 @@
   );
 
   async function promoteLocator(elementKey: string, locator: unknown, stepId: string) {
-    healStatus = null;
+    if (promoting) return;
+    promoting = true;
+    healFeedback = null;
     try {
       await ipc.healAcceptPromotion(elementKey, JSON.stringify(locator));
       dismissedSteps = { ...dismissedSteps, [stepId]: true };
-      healStatus = `Updated element '${elementKey}' with promoted locator.`;
+      healFeedback = { kind: 'ok', text: `Updated element '${elementKey}' with promoted locator.` };
     } catch (e) {
-      healStatus = ipc.normalize(e).message;
+      healFeedback = { kind: 'error', text: ipc.normalize(e).message };
+    } finally {
+      promoting = false;
     }
   }
 
@@ -54,12 +73,12 @@
     const actual = ev?.screenshotPngBase64;
     if (!vd || !actual || acceptingBaseline) return;
     acceptingBaseline = true;
-    baselineStatus = null;
+    baselineFeedback = null;
     try {
       const saved = await ipc.baselineAccept(vd.baselineName, actual);
-      baselineStatus = `Saved baseline to ${saved}`;
+      baselineFeedback = { kind: 'ok', text: `Saved baseline to ${saved}` };
     } catch (e) {
-      baselineStatus = ipc.normalize(e).message;
+      baselineFeedback = { kind: 'error', text: ipc.normalize(e).message };
     } finally {
       acceptingBaseline = false;
     }
@@ -94,32 +113,44 @@
           <div class="visual-diff">
             <p>
               Visual diff ({ev.visualDiff.baselineName}):
-              <strong>{ev.visualDiff.diffPercent.toFixed(2)}%</strong>
-              (threshold {ev.visualDiff.thresholdPercent.toFixed(2)}%)
+              <strong class="tabular">{ev.visualDiff.diffPercent.toFixed(2)}%</strong>
+              (threshold <span class="tabular">{ev.visualDiff.thresholdPercent.toFixed(2)}%</span>)
             </p>
             {#if ev.screenshotPngBase64}
-              <button type="button" class="btn" disabled={acceptingBaseline} onclick={acceptBaseline}>
-                {acceptingBaseline ? 'Saving...' : 'Accept as baseline'}
+              <button
+                type="button"
+                class="btn"
+                disabled={acceptingBaseline}
+                aria-label={`Accept actual screenshot as baseline ${ev.visualDiff.baselineName}`}
+                onclick={acceptBaseline}
+              >
+                {acceptingBaseline ? 'Saving…' : 'Accept as baseline'}
               </button>
             {/if}
-            {#if baselineStatus}<p role="status">{baselineStatus}</p>{/if}
+            {#if baselineFeedback}
+              {#if baselineFeedback.kind === 'error'}
+                <p class="error" role="alert">{baselineFeedback.text}</p>
+              {:else}
+                <p role="status">{baselineFeedback.text}</p>
+              {/if}
+            {/if}
             <div class="diff-grid">
               {#if ev.visualDiff.baselinePngBase64}
                 <figure>
-                  <figcaption>Baseline</figcaption>
-                  <img alt="Baseline screenshot" src="data:image/png;base64,{ev.visualDiff.baselinePngBase64}" />
+                  <figcaption class="meta">Baseline</figcaption>
+                  <img alt={`Baseline screenshot for ${ev.visualDiff.baselineName}`} src="data:image/png;base64,{ev.visualDiff.baselinePngBase64}" />
                 </figure>
               {/if}
               {#if ev.screenshotPngBase64}
                 <figure>
-                  <figcaption>Actual</figcaption>
-                  <img alt="Actual screenshot" src="data:image/png;base64,{ev.screenshotPngBase64}" />
+                  <figcaption class="meta">Actual</figcaption>
+                  <img alt={`Actual screenshot for ${ev.visualDiff.baselineName}`} src="data:image/png;base64,{ev.screenshotPngBase64}" />
                 </figure>
               {/if}
               {#if ev.visualDiff.diffPngBase64}
                 <figure>
-                  <figcaption>Diff</figcaption>
-                  <img alt="Visual diff" src="data:image/png;base64,{ev.visualDiff.diffPngBase64}" />
+                  <figcaption class="meta">Diff</figcaption>
+                  <img alt={`Visual diff for ${ev.visualDiff.baselineName}`} src="data:image/png;base64,{ev.visualDiff.diffPngBase64}" />
                 </figure>
               {/if}
             </div>
@@ -127,14 +158,20 @@
         {:else if ev.screenshotPngBase64}
           <img alt="Screenshot at failure" src="data:image/png;base64,{ev.screenshotPngBase64}" />
         {/if}
-        {#if ev.omitted.length > 0}<p>Not captured: {ev.omitted.join(', ')}</p>{/if}
+        {#if ev.omitted.length > 0}<p class="muted">Not captured: {ev.omitted.join(', ')}</p>{/if}
       {/if}
     </div>
   {/if}
-  {#if healSteps.length > 0}
-    <div class="heal-panel">
+  {#if healSteps.length > 0 || healFeedback}
+    <div class="heal-panel" aria-label="Healing proposals">
       <h3>Healing Proposals</h3>
-      {#if healStatus}<p role="status">{healStatus}</p>{/if}
+      {#if healFeedback}
+        {#if healFeedback.kind === 'error'}
+          <p class="error" role="alert">{healFeedback.text}</p>
+        {:else}
+          <p role="status">{healFeedback.text}</p>
+        {/if}
+      {/if}
       {#each healSteps as hs (hs.stepId)}
         <div class="heal-card">
           <p>
@@ -143,20 +180,24 @@
             {#if hs.status === 'healed'} · <strong>Healed via fallback</strong>{/if}
           </p>
           {#if hs.status === 'healed' && hs.locator}
-            <p>Working fallback: <code>{JSON.stringify(hs.locator.locator)}</code></p>
+            <p>Working fallback: <code class="locator-code">{JSON.stringify(hs.locator.locator)}</code></p>
             <div class="row">
               {#if hs.elementKey}
                 <button
                   type="button"
-                  class="btn pri"
+                  class="btn pri sm"
+                  disabled={promoting}
+                  aria-label={`Promote fallback locator to primary for ${hs.elementKey}`}
                   onclick={() => void promoteLocator(hs.elementKey!, hs.locator!.locator, hs.stepId)}
                 >
-                  Promote to primary
+                  {promoting ? 'Promoting…' : 'Promote to primary'}
                 </button>
               {/if}
               <button
                 type="button"
-                class="btn"
+                class="btn sm"
+                disabled={promoting}
+                aria-label={`Reject healing proposal for step ${hs.stepId}`}
                 onclick={() => (dismissedSteps = { ...dismissedSteps, [hs.stepId]: true })}
               >
                 Reject
@@ -164,21 +205,23 @@
             </div>
           {/if}
           {#if hs.healCandidates && hs.healCandidates.length > 0}
-            <ul>
+            <ul class="heal-candidates">
               {#each hs.healCandidates as cand, idx (idx)}
-                <li>
-                  <strong>{cand.confidence}%</strong>
-                  <code>{JSON.stringify(cand.locator)}</code>
+                <li class="row">
+                  <strong class="tabular">{cand.confidence}%</strong>
+                  <code class="locator-code">{JSON.stringify(cand.locator)}</code>
                   {#if cand.reasons.length > 0}
                     <span class="muted">({cand.reasons.join(', ')})</span>
                   {/if}
                   {#if hs.elementKey}
                     <button
                       type="button"
-                      class="btn"
+                      class="btn sm"
+                      disabled={promoting}
+                      aria-label={`Apply candidate locator (${cand.confidence}% confidence) for ${hs.elementKey}`}
                       onclick={() => void promoteLocator(hs.elementKey!, cand.locator, hs.stepId)}
                     >
-                      Apply
+                      {promoting ? 'Applying…' : 'Apply'}
                     </button>
                   {/if}
                 </li>
@@ -192,10 +235,65 @@
 </section>
 
 <style>
-  .details { margin-top: var(--space-2); }
-  pre { overflow: auto; max-height: 12em; }
-  img { max-width: 100%; }
-  .visual-diff { margin-top: var(--space-2); }
-  .diff-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--space-2); margin-top: var(--space-2); }
-  .diff-grid figure { margin: 0; }
+  section {
+    display: grid;
+    gap: var(--space-3);
+    min-width: 0;
+  }
+  .details {
+    display: grid;
+    gap: var(--space-2);
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .details ul {
+    margin: 0;
+    padding-left: var(--space-4);
+    display: grid;
+    gap: var(--space-1);
+    overflow-wrap: anywhere;
+  }
+  .details code,
+  .locator-code {
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+  pre {
+    overflow: auto;
+    max-height: 12em;
+    padding: var(--space-2);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+  }
+  img {
+    display: block;
+    max-width: 100%;
+    max-height: 360px;
+    object-fit: contain;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg);
+  }
+  .visual-diff {
+    display: grid;
+    gap: var(--space-2);
+    margin-top: var(--space-1);
+  }
+  .diff-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: var(--space-2);
+  }
+  .diff-grid figure {
+    margin: 0;
+    display: grid;
+    gap: var(--space-1);
+  }
+  .heal-candidates {
+    margin: 0;
+    padding-left: var(--space-4);
+    display: grid;
+    gap: var(--space-2);
+  }
 </style>

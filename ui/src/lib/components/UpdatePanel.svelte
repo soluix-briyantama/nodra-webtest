@@ -7,15 +7,17 @@
   }
 </script>
 
-<section class="updates">
-  <label class="chk">
-    <input type="checkbox" checked={update.settings.updateCheck} onchange={ontoggle} />
-    Check for updates automatically
-  </label>
-  <button type="button" class="btn" onclick={() => update.checkNow()} disabled={update.busy}>
-    {update.busy ? 'Checking…' : 'Check for updates'}
-  </button>
-  {#if update.message}<p class="muted" role="status">{update.message}</p>{/if}
+<section class="card updates" aria-label="Updates">
+  <div class="row-between">
+    <label>
+      <input type="checkbox" checked={update.settings.updateCheck} onchange={ontoggle} />
+      Check for updates automatically
+    </label>
+    <button type="button" class="btn sm" onclick={() => update.checkNow()} disabled={update.busy}>
+      {update.busy ? 'Checking…' : 'Check for updates'}
+    </button>
+  </div>
+  {#if update.message}<p class="meta" role="status">{update.message}</p>{/if}
   {#if update.error}<p class="error" role="alert">{update.error}</p>{/if}
   {#if update.available}
     <ConfirmDialog
@@ -29,15 +31,6 @@
 
 <style>
   .updates {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.75rem;
-    margin-top: 1.5rem;
-  }
-  .chk {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
+    gap: var(--space-2);
   }
 </style>

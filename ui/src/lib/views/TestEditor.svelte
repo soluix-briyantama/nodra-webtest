@@ -2,12 +2,13 @@
   import { PRODUCT_NAME } from '../product';
   import Banner from '../components/Banner.svelte';
   import ConfirmDialog from '../components/ConfirmDialog.svelte';
+  import { openFocus, trapTab } from '../components/dialog';
   import StepTable from '../components/StepTable.svelte';
   import { describeError } from '../ipc/errors';
   import RunPanel from '../components/RunPanel.svelte';
   import { onMount } from 'svelte';
   import * as ipc from '../ipc';
-  import type { FfmpegStatusDto, SnippetExport } from '../ipc';
+  import type { SnippetExport } from '../ipc';
   import { environments } from '../state/environments.svelte';
   import { run as runState } from '../state/run.svelte';
   import { tests } from '../state/tests.svelte';
@@ -15,12 +16,28 @@
 
   let confirming = $state(false);
   let snippetModal = $state<SnippetExport | null>(null);
+  let snippetDlg = $state<HTMLDivElement>();
   let snippetErr = $state<string | null>(null);
   let dataPath = $state('');
   let recordVideo = $state(false);
-  let ffmpeg = $state<FfmpegStatusDto | null>(null);
+  let ffmpegState = $state<'checking' | 'ready' | 'missing' | 'unknown'>('checking');
+  const ffmpegLabel = $derived(
+    {
+      checking: 'checking',
+      ready: 'ffmpeg ready',
+      missing: 'install ffmpeg',
+      unknown: 'ffmpeg unavailable',
+    }[ffmpegState],
+  );
   onMount(() => {
-    void ipc.detectFfmpeg().then((s) => (ffmpeg = s)).catch(() => {});
+    void ipc
+      .detectFfmpeg()
+      .then((s) => (ffmpegState = s.available ? 'ready' : 'missing'))
+      .catch(() => (ffmpegState = 'unknown'));
+  });
+  $effect(() => {
+    if (!snippetModal || !snippetDlg) return;
+    return openFocus(snippetDlg, 'button');
   });
   const path = $derived(tests.activePath);
   const doc = $derived(path ? tests.docs[path] : undefined);
@@ -121,17 +138,23 @@
 <svelte:window {onkeydown} />
 
 {#if !doc || !path}
-  <p class="muted">Select a test, or create one.</p>
+  <div class="empty-state">
+    <p class="muted">Select a test, or create one.</p>
+  </div>
 {:else}
   <div class="editor-head">
-    <div class="row">
+    <div class="row-between">
       <h1>{doc.name}</h1>
-      <button type="button" class="btn pri" onclick={save} disabled={!canSave}>Save</button>
-      <button type="button" class="btn" onclick={() => void openSnippet('playwright-ts')}>Export Playwright TS</button>
-      <button type="button" class="btn" onclick={() => void openSnippet('selenium-py')}>Export Selenium Py</button>
+      <div class="btn-group">
+        <button type="button" class="btn pri" onclick={save} disabled={!canSave}>Save</button>
+        <button type="button" class="btn" onclick={() => void openSnippet('playwright-ts')}>Export Playwright TS</button>
+        <button type="button" class="btn" onclick={() => void openSnippet('selenium-py')}>Export Selenium Py</button>
+      </div>
     </div>
-    <span class="muted">Test · {doc.steps.length} steps</span>
-    {#if doc.dirty}<span><i class="ic ic-dot" aria-hidden="true"></i>Unsaved changes</span>{/if}
+    <div class="row">
+      <span class="muted">Test · {doc.steps.length} steps</span>
+      {#if doc.dirty}<span class="badge"><i class="ic ic-dot" aria-hidden="true"></i>Unsaved changes</span>{/if}
+    </div>
   </div>
   <p role="status" class="sr-only">{tests.announcement}</p>
   {#if doc.readOnly}
@@ -169,7 +192,8 @@
       <button type="button" class="btn" disabled={runState.phase !== 'running'} aria-keyshortcuts="Control+Shift+F5" onclick={() => ctl('pause')}>Pause</button>
       <button type="button" class="btn" disabled={runState.phase !== 'paused'} aria-keyshortcuts="F5" onclick={() => ctl('resume')}>Resume</button>
       <button type="button" class="btn" disabled={runState.phase !== 'paused'} aria-keyshortcuts="F10" onclick={() => ctl('stepOver')}>Step over</button>
-      <button type="button" class="btn" bind:this={stopBtn} disabled={!active} aria-keyshortcuts="Shift+F5" onclick={() => ctl('stop')}>Stop</button>
+      <button type="button" class="btn stop" bind:this={stopBtn} disabled={!active} aria-keyshortcuts="Shift+F5" onclick={() => ctl('stop')}>Stop</button>
+      <span class="toolbar-sep" aria-hidden="true"></span>
       <input
         type="text"
         aria-label="Data file path"
@@ -181,13 +205,13 @@
         <input
           type="checkbox"
           bind:checked={recordVideo}
-          disabled={active || (ffmpeg !== null && !ffmpeg.available)}
+          disabled={active || ffmpegState === 'missing' || ffmpegState === 'unknown'}
         />
-        Video on failure ({ffmpeg ? (ffmpeg.available ? 'ffmpeg ready' : 'install ffmpeg') : 'checking'})
+        Video on failure ({ffmpegLabel})
       </label>
       {#if recordVideo}<span class="muted">Note: video pixels cannot be auto-masked</span>{/if}
     </div>
-    <div class="toolbar" role="toolbar" aria-label="Step actions">
+    <div class="toolbar step-toolbar" role="toolbar" aria-label="Step actions">
       <button type="button" class="btn" disabled={locked} onclick={() => run({ kind: 'addStep', after: sel?.id ?? null, action: 'click' })}>Add step</button>
       <button type="button" class="btn" disabled={locked || !sel} onclick={() => sel && run({ kind: 'duplicateStep', id: sel.id })}>Duplicate</button>
       <button type="button" class="btn" disabled={locked || !sel || idx === 0} onclick={() => sel && run({ kind: 'moveStep', id: sel.id, to: idx - 1 })}>Move up</button>
@@ -198,8 +222,10 @@
       <button type="button" class="btn" disabled={locked || !stack?.canRedo} aria-label={stack?.canRedo ? `Redo: ${stack.nextRedoLabel}` : 'Redo'} onclick={() => void tests.redo(path)}>Redo</button>
     </div>
     {#if doc.steps.length === 0}
-      <p class="muted">This test has no steps.</p>
-      <div><button type="button" class="btn" disabled={locked} onclick={() => run({ kind: 'addStep', after: null, action: 'click' })}>Add step</button></div>
+      <div class="empty-state">
+        <p class="muted">This test has no steps.</p>
+        <div><button type="button" class="btn" disabled={locked} onclick={() => run({ kind: 'addStep', after: null, action: 'click' })}>Add step</button></div>
+      </div>
     {/if}
     <StepTable
       steps={doc.steps}
@@ -228,23 +254,51 @@
   {/if}
   {#if snippetErr}<p class="error" role="alert">{snippetErr}</p>{/if}
   {#if snippetModal}
-    <div class="snippet-box" role="dialog" aria-label="Exported code snippet">
-      <div class="row" style="justify-content:space-between">
-        <strong>Snippet export ({snippetModal.language}) — Lossy</strong>
-        <button type="button" class="btn" onclick={() => (snippetModal = null)}>Close</button>
+    <div class="backdrop">
+      <div
+        class="dialog wide-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Exported code snippet"
+        tabindex="-1"
+        bind:this={snippetDlg}
+        onkeydown={(e) => {
+          if (e.key === 'Escape') {
+            e.preventDefault();
+            snippetModal = null;
+          } else if (snippetDlg) {
+            trapTab(snippetDlg, e);
+          }
+        }}
+      >
+        <div class="dialog-head">
+          <h2>Snippet export ({snippetModal.language}) — Lossy</h2>
+        </div>
+        <div class="dialog-body stack">
+          <p class="muted">Lossy export: review locators, secret placeholders, and skipped steps before running.</p>
+          {#if snippetModal.skippedSteps.length > 0}
+            <ul>
+              {#each snippetModal.skippedSteps as sk (sk.stepId)}
+                <li>Skipped <code>{sk.stepId}</code> ({sk.action}): {sk.reason}</li>
+              {/each}
+            </ul>
+          {/if}
+          <pre class="raw">{snippetModal.code}</pre>
+        </div>
+        <div class="dialog-foot">
+          <button type="button" class="btn" onclick={() => (snippetModal = null)}>Close</button>
+        </div>
       </div>
-      <p class="muted">Lossy export: review locators, secret placeholders, and skipped steps before running.</p>
-      {#if snippetModal.skippedSteps.length > 0}
-        <ul>
-          {#each snippetModal.skippedSteps as sk (sk.stepId)}
-            <li>Skipped <code>{sk.stepId}</code> ({sk.action}): {sk.reason}</li>
-          {/each}
-        </ul>
-      {/if}
-      <pre>{snippetModal.code}</pre>
     </div>
   {/if}
   {#if confirming}
     <ConfirmDialog message={`Discard your unsaved edits to ${file}?`} confirmLabel="Discard edits" onconfirm={discard} oncancel={() => (confirming = false)} />
   {/if}
 {/if}
+
+<style>
+  .step-toolbar {
+    padding-top: var(--space-2);
+    border-top: 1px solid var(--border-soft);
+  }
+</style>

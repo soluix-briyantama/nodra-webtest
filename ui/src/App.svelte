@@ -1,8 +1,13 @@
 <script lang="ts">
-  import './lib/styles.css';
+  import { onMount } from 'svelte';
   import Welcome from './lib/views/Welcome.svelte';
   import Workspace from './lib/views/Workspace.svelte';
   import { workspace } from './lib/state/workspace.svelte';
+  import { theme } from './lib/theme.svelte';
+
+  onMount(() => {
+    theme.init();
+  });
 
   $effect(() => {
     const unsub = workspace.init().catch((e: unknown) => {

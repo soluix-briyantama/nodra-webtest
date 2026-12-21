@@ -1,0 +1,42 @@
+/* Windows High Contrast / forced-colors support.
+ * In forced-colors mode the UA replaces color, background and border colors with the user's
+ * system palette. Anything that carried meaning only through a tint or a box-shadow disappears,
+ * so each rule below restores one cue with system colors (CanvasText, Highlight, ButtonText ...).
+ * Status meaning is already icon + text, so badges only need their icons and borders kept.
+ */
+@media (forced-colors: active) {
+  /* Mask icons are painted by background-color. The UA would force it to Canvas (icon invisible), so keep
+   * it author-controlled but pin it to a system color: status colors are not trusted on the user's palette. */
+  .ic { forced-color-adjust: none; background-color: CanvasText; }
+  .btn:disabled .ic { background-color: GrayText; }
+  .btn.pri .ic { background-color: ButtonText; }
+
+  :focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }
+  td:focus-visible, th:focus-visible { outline-offset: -2px; }
+
+  .btn, select, input, textarea, .cell-edit { border: 1px solid ButtonText; }
+  .btn.pri { border-width: 2px; font-weight: var(--weight-semibold); }
+  .btn:disabled { border-color: GrayText; color: GrayText; opacity: 1; }
+
+  /* Selection, drop indicator, and current page: tint -> system highlight edge. */
+  tr.sel td:first-child { border-inline-start: 4px solid Highlight; }
+  tr.sel td { border-block: 1px solid Highlight; }
+  table.steps tbody tr.drop td { border-top: 2px solid Highlight; }
+  nav a[aria-current="page"],
+  .test-list .btn[aria-current="page"] { border-inline-start: 3px solid Highlight; }
+  [role="tab"][aria-selected="true"] { text-decoration: underline 2px; border-color: Highlight; }
+
+  /* Badges and chips keep a visible edge; the tint is gone. */
+  .b, .badge, .chip { border: 1px solid CanvasText; }
+  .b.off { text-decoration: none; }
+  tr.off td { text-decoration: line-through; }
+
+  /* Banners, cards, and overlays lose their border-as-shadow ring. */
+  .banner, .toast, .dialog, .ctx-menu, .card, .heal-card, .table-wrap, .empty-state { border: 1px solid CanvasText; }
+  .banner { border-inline-start-width: 4px; }
+  .backdrop { background: transparent; }
+
+  /* Decorative fills that carry state. */
+  .rec i, .dot { forced-color-adjust: none; background: CanvasText; }
+  kbd { border: 1px solid CanvasText; }
+}

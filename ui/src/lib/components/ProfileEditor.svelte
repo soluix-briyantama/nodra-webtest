@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { openFocus } from './dialog';
+  import { openFocus, trapTab } from './dialog';
   import * as ipc from '../ipc';
   import type { ProfileDto } from '../ipc';
   import { describeError } from '../ipc/errors';
@@ -91,8 +91,17 @@
 
   function build(): ProfileDto | null {
     const errs: Record<string, string> = {};
+    const trimmedName = name.trim();
+    if (selected === NEW) {
+      if (!trimmedName) errs.name = 'Enter a profile name';
+      else if (list?.profiles.some((p) => p.name === trimmedName)) errs.name = 'A profile with this name already exists';
+    }
     if (pair(vw, vh)) errs.viewport = 'Enter both width and height';
-    if (pair(lat, lon)) errs.geolocation = 'Enter both latitude and longitude';
+    if (pair(lat, lon)) {
+      errs.geolocation = 'Enter both latitude and longitude';
+    } else if (lat !== null && lon !== null && (lat < -90 || lat > 90 || lon < -180 || lon > 180)) {
+      errs.geolocation = 'Latitude must be -90 to 90 and longitude -180 to 180';
+    }
     if (persistent && !dir.trim()) errs.userDataDir = 'Enter a profile directory';
     fieldErrors = errs;
     if (Object.keys(errs).length) return null;
@@ -120,6 +129,7 @@
     saved = await profiles.save(name.trim(), dto, makeDefault);
     if (saved) selected = name.trim();
   }
+
   async function browse() {
     try {
       const p = await ipc.pickFolder();
@@ -128,34 +138,32 @@
       fieldErrors = { ...fieldErrors, userDataDir: describeError(ipc.normalize(e), 'Browse') };
     }
   }
+
   function onkeydown(e: KeyboardEvent) {
     if (e.key === 'Escape') {
       e.preventDefault();
       oncancel();
-    } else if (e.key === 'Tab') {
-      const items = [...root.querySelectorAll<HTMLElement>('button, input, select, textarea')].filter((el) => !el.matches(':disabled'));
-      const first = items[0];
-      const last = items[items.length - 1];
-      const active = document.activeElement;
-      if (items.length === 0 || (active === root && !e.shiftKey)) {
-        e.preventDefault();
-        first?.focus();
-      } else if (e.shiftKey && (active === first || active === root)) {
-        e.preventDefault();
-        last?.focus();
-      } else if (!e.shiftKey && active === last) {
-        e.preventDefault();
-        first?.focus();
-      }
-    }
+    } else trapTab(root, e);
   }
 </script>
 
 <div class="backdrop">
-  <div class="dialog" role="dialog" aria-modal="true" aria-label="Browser profiles" tabindex="-1" bind:this={root} {onkeydown}>
-    <form onsubmit={submit} class="dialog" style="border:0;padding:0;min-width:0;max-height:80vh;overflow:auto">
+  <div
+    class="dialog"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Browser profiles"
+    tabindex="-1"
+    bind:this={root}
+    {onkeydown}
+  >
+    <div class="dialog-head">
+      <h2 id="profiles-title">Browser profiles</h2>
+    </div>
+    <form class="dialog-form" onsubmit={submit}>
+    <div class="dialog-body">
       {#if readOnly}<p class="muted" role="status">Opened read-only: profiles cannot be edited</p>{/if}
-      <fieldset disabled={readOnly} style="border:0;padding:0;margin:0">
+      <fieldset class="profile-fields" disabled={readOnly}>
         <label>Profile
           <select value={selected} onchange={(e) => fill(e.currentTarget.value)}>
             {#each list?.profiles ?? [] as p (p.name)}<option value={p.name}>{p.name}</option>{/each}
@@ -164,6 +172,7 @@
         </label>
         {#if selected === NEW}
           <label>Name <input bind:value={name} required maxlength="64" /></label>
+          {#if fieldErrors.name}<p class="error" role="alert">{fieldErrors.name}</p>{/if}
         {/if}
         <label>Browser
           <select bind:value={browser}>
@@ -200,8 +209,10 @@
         <label>Proxy <input bind:value={proxy} /></label>
         <label><input type="checkbox" bind:checked={persistent} /> Persistent profile (keeps cookies and history)</label>
         {#if persistent}
-          <label>Profile directory <input bind:value={dir} /></label>
-          <button type="button" class="btn" onclick={browse}>Browse</button>
+          <div class="dir-row">
+            <label class="dir-field">Profile directory <input bind:value={dir} /></label>
+            <button type="button" class="btn" onclick={browse}>Browse</button>
+          </div>
           {#if fieldErrors.userDataDir}<p class="error" role="alert">{fieldErrors.userDataDir}</p>{/if}
         {:else}
           <p class="muted">A fresh temporary profile is used for every run</p>
@@ -216,10 +227,18 @@
         <ul role="status">{#each warnings as i, n (n)}<li>{i.field}: {i.message}</li>{/each}</ul>
       {/if}
       {#if saved && !errors.length && !warnings.length}<p role="status">Profile saved</p>{/if}
-      <div class="row">
-        <button type="button" class="btn" onclick={oncancel}>Close</button>
-        <button type="submit" class="btn pri" disabled={profiles.busy || readOnly}>Save profile</button>
-      </div>
+    </div>
+    <div class="dialog-foot">
+      <button type="button" class="btn" onclick={oncancel}>Close</button>
+      <button type="submit" class="btn pri" disabled={profiles.busy || readOnly}>Save profile</button>
+    </div>
     </form>
   </div>
 </div>
+
+<style>
+  .dialog-form { display: flex; flex-direction: column; gap: var(--space-3); min-height: 0; flex: 1; }
+  .profile-fields { border: 0; padding: 0; margin: 0; display: grid; gap: var(--space-3); }
+  .dir-row { display: flex; gap: var(--space-2); align-items: flex-end; }
+  .dir-field { flex: 1; min-width: 0; }
+</style>
