@@ -1,5 +1,5 @@
 import * as ipc from '../ipc';
-import type { IpcError, RecorderDraftDto, RecorderEventDto } from '../ipc';
+import type { IpcError, RecorderDraftDto, RecorderEventDto, TestDocDto } from '../ipc';
 
 export interface RecordedStepRow {
   stepId: string;
@@ -46,22 +46,30 @@ class RecorderState {
     }
   }
 
-  async commitDraft(draftId: string, testName: string): Promise<boolean> {
+  async commitDraft(draftId: string, testName: string): Promise<TestDocDto | null> {
     try {
-      await ipc.commitDraft(draftId, testName);
-      this.pendingDraftId = null;
+      const doc = await ipc.commitDraft(draftId, testName);
+      if (this.pendingDraftId === draftId) {
+        this.pendingDraftId = null;
+        this.steps = [];
+        this.suggestedSecrets = [];
+      }
       await this.loadDrafts();
-      return true;
+      return doc;
     } catch (e) {
       this.error = ipc.normalize(e);
-      return false;
+      return null;
     }
   }
 
   async discardDraft(draftId: string): Promise<void> {
     try {
       await ipc.discardDraft(draftId);
-      if (this.pendingDraftId === draftId) this.pendingDraftId = null;
+      if (this.pendingDraftId === draftId) {
+        this.pendingDraftId = null;
+        this.steps = [];
+        this.suggestedSecrets = [];
+      }
       await this.loadDrafts();
     } catch (e) {
       this.error = ipc.normalize(e);

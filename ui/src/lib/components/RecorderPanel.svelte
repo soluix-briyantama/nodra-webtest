@@ -5,6 +5,7 @@
   import { recorder } from '../state/recorder.svelte';
   import { secrets } from '../state/secrets.svelte';
   import { tests } from '../state/tests.svelte';
+  import { view } from '../state/view.svelte';
 
   let { oncancel }: { oncancel: () => void } = $props();
 
@@ -64,9 +65,12 @@
   async function saveDraft(draftId: string) {
     busy = true;
     try {
-      const ok = await recorder.commitDraft(draftId, draftTestName.trim() || 'Recorded flow');
-      if (ok) {
+      const doc = await recorder.commitDraft(draftId, draftTestName.trim() || 'Recorded flow');
+      if (doc) {
         await tests.refreshList();
+        await tests.open(doc.path);
+        view.showEditor();
+        oncancel();
       }
     } finally {
       busy = false;
