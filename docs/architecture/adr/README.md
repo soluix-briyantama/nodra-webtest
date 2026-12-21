@@ -22,6 +22,7 @@ ADRs capture decisions that are costly to reverse. Format: MADR-lite (Status, Co
 | [0014](0014-browser-launch-profiles-and-process-lifetime.md) | Browser launch, profiles and process lifetime | Accepted |
 | [0015](0015-run-recording-and-history-store.md) | Run recording and history store | Accepted |
 | [0016](0016-updater-from-rust-no-ui-network.md) | Updater runs in Rust; the UI gets no network permission | Accepted |
+| [0017](0017-mobile-testing-adb-cdp-and-appium-webdriver.md) | Mobile testing via ADB-forwarded CDP (web) and loopback Appium WebDriver (native) | Proposed |
 
 ## Status values
 

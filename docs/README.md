@@ -27,7 +27,7 @@ Nodra - NOJ (No Overthinking Just) Test (code name `noj-test`) is a light, offli
 | Architecture | [domain-model](architecture/domain-model.md) | Entities, invariants, file and SQLite shapes |
 | Architecture | [trd](architecture/trd.md) | Technical requirements index and budgets |
 | Architecture | [tech-stack](architecture/tech-stack.md) | Choices, versions policy, rejected alternatives, budgets |
-| Architecture | [adr/](architecture/adr/README.md) | ADR 0001-0016 |
+| Architecture | [adr/](architecture/adr/README.md) | ADR 0001-0017 |
 | Engineering | [testing-guide](engineering/testing-guide.md) | Contributor how-to for tests |
 | Engineering | [coding-standards](engineering/coding-standards.md), [testing-strategy](engineering/testing-strategy.md), [security-standards](engineering/security-standards.md), [database-standards](engineering/database-standards.md) | Conventions and gates |
 | Engineering | [release-guide](engineering/release-guide.md), [platforms](engineering/platforms.md) | How to ship a release; per-OS status |
