@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nodra - NOJ Test · Brand Logo & App Icon Gallery</title>
+  <style>
+    :root {
+      --bg: #08090a;
+      --panel: #0f1011;
+      --surface: #191a1b;
+      --navy: #0a1128;
+      --navy-deep: #060e24;
+      --text: #f7f8f8;
+      --muted: #a3a8b1;
+      --border: rgba(255, 255, 255, 0.08);
+      --accent: #5e6ad2;
+      --focus: #828fff;
+      font-family: 'Inter Variable', Inter, system-ui, -apple-system, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.5; }
+    .wrap { max-width: 1080px; margin: 0 auto; padding: 32px 24px 64px; display: grid; gap: 36px; }
+    header.page-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; border-bottom: 1px solid var(--border); padding-bottom: 20px; }
+    header.page-head h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: 0.04em; }
+    header.page-head p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+    .switcher { display: inline-flex; gap: 6px; background: var(--panel); padding: 4px; border-radius: 8px; border: 1px solid var(--border); }
+    .switcher button {
+      background: transparent; color: var(--muted); border: 0; padding: 6px 12px; border-radius: 6px;
+      font: inherit; font-size: 13px; cursor: pointer;
+    }
+    .switcher button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+    section { display: grid; gap: 16px; }
+    h2 { margin: 0; font-size: 14px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); }
+    .hero-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+    .stage {
+      border: 1px solid var(--border); border-radius: 12px; padding: 36px 24px;
+      display: grid; place-items: center; gap: 16px; min-height: 280px; transition: background 150ms ease;
+    }
+    .stage[data-surface="navy"] { background: radial-gradient(circle at 50% 35%, var(--navy) 0%, var(--navy-deep) 100%); color: #fff; }
+    .stage[data-surface="obsidian"] { background: var(--bg); color: #f7f8f8; }
+    .stage[data-surface="light"] { background: #ffffff; color: #0a1128; border-color: rgba(10, 17, 40, 0.12); }
+    .stage img { max-width: 100%; height: auto; display: block; }
+    .stage figcaption { font-size: 12px; opacity: 0.72; }
+    .ladder {
+      display: flex; flex-wrap: wrap; align-items: flex-end; gap: 24px;
+      background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 24px;
+    }
+    .ladder-item { display: grid; justify-items: center; gap: 8px; }
+    .ladder-item span { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .app-previews { display: grid; gap: 16px; }
+    .mock-bar {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px 18px;
+      display: flex; align-items: center; gap: 10px;
+    }
+    .mock-bar .title { font-weight: 600; font-size: 16px; }
+    .mock-bar .sub { font-size: 12px; color: var(--muted); }
+    .mock-bar .pill {
+      margin-left: auto; font-size: 12px; padding: 4px 10px; border-radius: 6px;
+      background: var(--surface); border: 1px solid #71767e; color: var(--text);
+    }
+    .swatches { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+    .swatch { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+    .swatch-chip { height: 64px; }
+    .swatch-meta { padding: 10px 12px; font-size: 12px; display: grid; gap: 2px; }
+    .swatch-meta strong { font-size: 13px; }
+    .swatch-meta code { color: var(--focus); font-family: ui-monospace, SFMono-Regular, monospace; }
+    .swatch-meta span { color: var(--muted); font-size: 11px; }
+    .ai-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+    .ai-card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px;
+      display: grid; gap: 8px;
+    }
+    .ai-card img { width: 100%; aspect-ratio: 1; object-fit: contain; border-radius: 6px; background: #fff; }
+    .ai-card .fallback {
+      aspect-ratio: 1; border-radius: 6px; border: 1px dashed var(--border);
+      display: grid; place-items: center; text-align: center; padding: 16px; color: var(--muted); font-size: 12px;
+    }
+    .ai-card h3 { margin: 0; font-size: 13px; font-weight: 600; }
+    .ai-card p { margin: 0; font-size: 12px; color: var(--muted); }
+    .note {
+      background: var(--panel); border: 1px solid var(--border); border-left: 3px solid var(--focus);
+      border-radius: 8px; padding: 12px 14px; font-size: 13px; color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="page-head">
+      <div>
+        <h1>Nodra - NOJ Test · Brand Identity Preview</h1>
+        <p>Navy-indigo hybrid · NOJ-check architectural monoline trapezoid monogram</p>
+      </div>
+      <div class="switcher" role="group" aria-label="Preview background surface">
+        <button type="button" data-theme="navy" aria-pressed="true">Midnight Navy</button>
+        <button type="button" data-theme="obsidian" aria-pressed="false">App Obsidian</button>
+        <button type="button" data-theme="light" aria-pressed="false">Light</button>
+      </div>
+    </header>
+
+    <section>
+      <h2>Master Lockups &amp; Standalone Mark</h2>
+      <div class="hero-grid">
+        <figure class="stage" data-surface="navy" style="margin:0">
+          <img id="img-stacked" src="nodra-lockup-stacked-dark.svg" alt="Stacked lockup" width="240" height="240" />
+          <figcaption>Stacked lockup (360×360)</figcaption>
+        </figure>
+        <figure class="stage" data-surface="navy" style="margin:0">
+          <img id="img-horiz" src="nodra-lockup-horizontal-dark.svg" alt="Horizontal lockup" width="360" height="96" />
+          <figcaption>Horizontal lockup (480×128)</figcaption>
+        </figure>
+        <figure class="stage" data-surface="navy" style="margin:0">
+          <img id="img-mark" src="nodra-mark-dark.svg" alt="Standalone mark" width="128" height="128" />
+          <figcaption>Standalone mark (128×128)</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section>
+      <h2>App Icon Legibility Ladder (nodra-app-icon.svg)</h2>
+      <div class="ladder">
+        <div class="ladder-item"><img src="nodra-app-icon.svg" alt="16px icon" width="16" height="16" /><span>16px</span></div>
+        <div class="ladder-item"><img src="nodra-app-icon.svg" alt="24px icon" width="24" height="24" /><span>24px</span></div>
+        <div class="ladder-item"><img src="nodra-app-icon.svg" alt="32px icon" width="32" height="32" /><span>32px</span></div>
+        <div class="ladder-item"><img src="nodra-app-icon.svg" alt="64px icon" width="64" height="64" /><span>64px</span></div>
+        <div class="ladder-item"><img src="nodra-app-icon.svg" alt="128px icon" width="128" height="128" /><span>128px</span></div>
+        <div class="ladder-item"><img src="nodra-app-icon.svg" alt="256px icon" width="256" height="256" /><span>256px</span></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Simulated App Header Context</h2>
+      <div class="app-previews">
+        <div class="mock-bar">
+          <img src="nodra-mark-dark.svg" alt="" width="32" height="32" />
+          <div>
+            <div class="title">Nodra - NOJ (No Overthinking Just) Test</div>
+            <div class="sub">Welcome view · 32px inline BrandMark</div>
+          </div>
+        </div>
+        <div class="mock-bar">
+          <img src="nodra-mark-dark.svg" alt="" width="22" height="22" />
+          <div>
+            <div class="title">shop-regression</div>
+            <div class="sub">C:\workspaces\shop-regression · Workspace header · 22px inline BrandMark</div>
+          </div>
+          <span class="pill">Record</span>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Color Palette &amp; Contrast</h2>
+      <div class="swatches">
+        <div class="swatch">
+          <div class="swatch-chip" style="background:#0A1128"></div>
+          <div class="swatch-meta"><strong>Midnight Navy</strong><code>#0A1128</code><span>Icon tile · 18.8:1 vs White</span></div>
+        </div>
+        <div class="swatch">
+          <div class="swatch-chip" style="background:#FFFFFF;border-bottom:1px solid #e5e7eb"></div>
+          <div class="swatch-meta"><strong>Pure White</strong><code>#FFFFFF</code><span>Primary mark on dark/navy</span></div>
+        </div>
+        <div class="swatch">
+          <div class="swatch-chip" style="background:#828FFF"></div>
+          <div class="swatch-meta"><strong>Indigo Light</strong><code>#828FFF</code><span>Dark accent · 6.5:1 on Navy</span></div>
+        </div>
+        <div class="swatch">
+          <div class="swatch-chip" style="background:#5E6AD2"></div>
+          <div class="swatch-meta"><strong>Indigo Core</strong><code>#5E6AD2</code><span>Light accent · 4.7:1 on White</span></div>
+        </div>
+        <div class="swatch">
+          <div class="swatch-chip" style="background:#08090A"></div>
+          <div class="swatch-meta"><strong>App Obsidian</strong><code>#08090A</code><span>UI --bg · 19.6:1 vs #F7F8F8</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Gemini AI Exploration Variants</h2>
+      <div class="note">
+        Gemini image generation returned <code>401 UNAUTHENTICATED (ACCESS_TOKEN_TYPE_UNSUPPORTED)</code> for the configured <code>GEMINI_API_KEY</code>. The master vector SVG suite above is complete and powers all Tauri desktop icons and UI surfaces. Re-run <code>generate.py</code> with a valid Google AI Studio API key to populate these slots.
+      </div>
+      <div class="ai-grid">
+        <div class="ai-card">
+          <img src="ai-explorations/noj-monogram-white-bg.png" alt="Minimalist monogram on white" onerror="this.outerHTML='<div class=fallback>Not generated<br/>(401 UNAUTHENTICATED)</div>'" />
+          <h3>noj-monogram-white-bg.png</h3>
+          <p>Minimalist flat vector monogram on pure white</p>
+        </div>
+        <div class="ai-card">
+          <img src="ai-explorations/noj-monogram-navy-tile.png" alt="Squircle navy tile" onerror="this.outerHTML='<div class=fallback>Not generated<br/>(401 UNAUTHENTICATED)</div>'" />
+          <h3>noj-monogram-navy-tile.png</h3>
+          <p>Geometric midnight navy app icon squircle</p>
+        </div>
+        <div class="ai-card">
+          <img src="ai-explorations/noj-emblem-pro.png" alt="Pro lineart emblem" onerror="this.outerHTML='<div class=fallback>Not generated<br/>(401 UNAUTHENTICATED)</div>'" />
+          <h3>noj-emblem-pro.png</h3>
+          <p>Pro lineart architectural emblem</p>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const btns = document.querySelectorAll('.switcher button');
+    const stages = document.querySelectorAll('.stage');
+    const imgStacked = document.getElementById('img-stacked');
+    const imgHoriz = document.getElementById('img-horiz');
+    const imgMark = document.getElementById('img-mark');
+
+    btns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mode = btn.dataset.theme;
+        btns.forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+        stages.forEach((s) => s.setAttribute('data-surface', mode));
+        const suffix = mode === 'light' ? 'light' : 'dark';
+        imgStacked.src = `nodra-lockup-stacked-${suffix}.svg`;
+        imgHoriz.src = `nodra-lockup-horizontal-${suffix}.svg`;
+        imgMark.src = `nodra-mark-${suffix}.svg`;
+      });
+    });
+  </script>
+</body>
+</html>

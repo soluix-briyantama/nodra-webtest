@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="Nodra - NOJ Test mark">
+  <g fill="none" stroke-width="10" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M16 104 L36 24 L92 24 L112 104" stroke="#FFFFFF"/>
+    <path d="M36 24 L64 104" stroke="#FFFFFF"/>
+    <path d="M51.4 68 L64 104 L92 24" stroke="#828FFF"/>
+  </g>
+</svg>

@@ -6,6 +6,7 @@
   import { workspace } from '../state/workspace.svelte';
   import { browsers } from '../state/browsers.svelte';
   import BrowserStatus from '../components/BrowserStatus.svelte';
+  import BrandMark from '../components/BrandMark.svelte';
   import CreateWorkspaceDialog from '../components/CreateWorkspaceDialog.svelte';
   import UpdatePanel from '../components/UpdatePanel.svelte';
   import { update } from '../state/update.svelte';
@@ -40,7 +41,10 @@
 </script>
 
 <main>
-  <h1>{PRODUCT_NAME}</h1>
+  <div class="brand-head">
+    <BrandMark size={32} />
+    <h1>{PRODUCT_NAME}</h1>
+  </div>
   <p>A workspace is a folder that holds your tests.</p>
   <BrowserStatus />
   <div class="row">

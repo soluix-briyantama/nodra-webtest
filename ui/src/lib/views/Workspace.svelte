@@ -1,6 +1,7 @@
 <script lang="ts">
   import { PRODUCT_NAME } from '../product';
   import Banner from '../components/Banner.svelte';
+  import BrandMark from '../components/BrandMark.svelte';
   import ConfirmDialog from '../components/ConfirmDialog.svelte';
   import ProfileEditor from '../components/ProfileEditor.svelte';
   import ElementRepository from '../components/ElementRepository.svelte';
@@ -61,9 +62,12 @@
 {#if info}
   <div class="shell">
   <header class="row">
-    <div>
-      <h1 tabindex="-1" data-focus-fallback>{info.name}</h1>
-      <span class="muted">{info.root}</span>
+    <div class="brand-head">
+      <BrandMark size={22} />
+      <div>
+        <h1 tabindex="-1" data-focus-fallback>{info.name}</h1>
+        <span class="muted">{info.root}</span>
+      </div>
     </div>
     <label style="margin-left:auto">
       <span class="sr-only">Active environment</span>

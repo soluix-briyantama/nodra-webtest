@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Nodra - NOJ Test">
+  <rect x="0" y="0" width="512" height="512" rx="112" fill="#0A1128"/>
+  <rect x="1.5" y="1.5" width="509" height="509" rx="110.5" fill="none" stroke="#828FFF" stroke-width="3" stroke-opacity="0.22"/>
+  <g fill="none" stroke-width="30" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M112 376 L172 136 L340 136 L400 376" stroke="#FFFFFF"/>
+    <path d="M172 136 L256 376" stroke="#FFFFFF"/>
+    <path d="M218 268 L256 376 L340 136" stroke="#828FFF"/>
+  </g>
+</svg>
