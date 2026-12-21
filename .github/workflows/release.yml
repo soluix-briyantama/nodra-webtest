@@ -42,14 +42,20 @@ jobs:
       - name: Install tauri CLI (prebuilt)
         run: npm install -g @tauri-apps/cli@^2
         shell: bash
+      - name: Build CLI binary
+        run: cargo build -p tl-cli --release --locked
+        shell: bash
+      - name: Stage CLI sidecar for installer
+        run: |
+          mkdir -p src-tauri/binaries
+          TARGET=$(rustc --print host-tuple)
+          cp target/release/tl-cli.exe "src-tauri/binaries/tl-cli-${TARGET}.exe"
+        shell: bash
       - name: Build installer (updater artifacts; signed when a key is set)
-        run: tauri build --bundles nsis --config '{"bundle":{"createUpdaterArtifacts":true}}'
+        run: tauri build --bundles nsis --config '{"bundle":{"createUpdaterArtifacts":true,"externalBin":["binaries/tl-cli"]}}'
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        shell: bash
-      - name: Build CLI binary
-        run: cargo build -p tl-cli --release --locked
         shell: bash
       - name: Validate release skill
         run: node scripts/check-release-skill.mjs
@@ -148,9 +154,9 @@ jobs:
             "",
             "| Platform | Package | Download | Status |",
             "|---|---|---|---|",
-            `| **Windows** (x64) | Installer (\`.exe\`) | [Download Installer](${dl}/Nodra-NOJ-Test_${v}_x64-setup.exe) | Supported (per-user, no admin prompt) |`,
+            `| **Windows** (x64) | Installer (\`.exe\`) | [Download Installer](${dl}/Nodra-NOJ-Test_${v}_x64-setup.exe) | Supported (per-user, includes \`tl-cli\` on PATH) |`,
             `| **Windows** (x64) | Portable (\`.zip\`) | [Download Portable](${dl}/Nodra-NOJ-Test_${v}_x64_portable.zip) | Supported (unzip and run) |`,
-            `| **Windows** (x64) | Headless CLI (\`.zip\`) | [Download CLI](${dl}/tl-cli_${v}_x64.zip) | Supported (\`tl-cli.exe\` for CI & AI agents) |`,
+            `| **Windows** (x64) | Headless CLI (\`.zip\`) | [Download CLI](${dl}/tl-cli_${v}_x64.zip) | Supported (standalone \`tl-cli.exe\` for CI & AI agents) |`,
             `| **All** | AI Agent Skill (\`.zip\`) | [Download Skill](${dl}/nodra-webtest-skill_${v}.zip) | Claude Code, Codex, Cursor, OMP, OpenCode |`,
             `| **macOS** (Apple Silicon / aarch64) | Disk image (\`.dmg\`) | [Download DMG](${dl}/Nodra-NOJ-Test_${v}_aarch64.dmg) | Build-only, unsigned / unnotarized |`,
             `| **Linux** (x64 / amd64) | Debian/Ubuntu (\`.deb\`) | [Download DEB](${dl}/Nodra-NOJ-Test_${v}_amd64.deb) | Build-only, unsigned |`,
@@ -215,8 +221,15 @@ jobs:
       - name: Install tauri CLI (prebuilt)
         run: npm install -g @tauri-apps/cli@^2
         shell: bash
+      - name: Build and stage CLI sidecar
+        run: |
+          cargo build -p tl-cli --release --locked
+          mkdir -p src-tauri/binaries
+          TARGET=$(rustc --print host-tuple)
+          cp target/release/tl-cli "src-tauri/binaries/tl-cli-${TARGET}"
+        shell: bash
       - name: Build dmg (no notarization, dry run only)
-        run: tauri build --bundles dmg
+        run: tauri build --bundles dmg --config '{"bundle":{"externalBin":["binaries/tl-cli"]}}'
         shell: bash
       - name: Rename dmg
         run: |
@@ -251,8 +264,15 @@ jobs:
       - name: Install tauri CLI (prebuilt)
         run: npm install -g @tauri-apps/cli@^2
         shell: bash
+      - name: Build and stage CLI sidecar
+        run: |
+          cargo build -p tl-cli --release --locked
+          mkdir -p src-tauri/binaries
+          TARGET=$(rustc --print host-tuple)
+          cp target/release/tl-cli "src-tauri/binaries/tl-cli-${TARGET}"
+        shell: bash
       - name: Build deb + appimage
-        run: tauri build --bundles deb,appimage
+        run: tauri build --bundles deb,appimage --config '{"bundle":{"externalBin":["binaries/tl-cli"]}}'
         shell: bash
       - name: Rename packages
         run: |

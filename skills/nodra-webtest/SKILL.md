@@ -16,8 +16,8 @@ description: Use when working with Nodra - NOJ (No Overthinking Just) Test (test
 ## First-Time User Quick Start
 
 1. **Download from GitHub Releases**:
-   - **Desktop GUI (Windows x64)**: install `Nodra-NOJ-Test_<ver>_x64-setup.exe` (per-user, no admin prompt) or unzip `Nodra-NOJ-Test_<ver>_x64_portable.zip` (self-contained folder, includes a copy of this skill).
-   - **Headless CLI (Windows x64)**: unzip `tl-cli_<ver>_x64.zip` and add `tl-cli.exe` to `PATH`.
+   - **Desktop GUI + CLI (Windows x64)**: install `Nodra-NOJ-Test_<ver>_x64-setup.exe` (per-user, no admin prompt; includes `tl-cli.exe` and adds it to user `PATH`) or unzip `Nodra-NOJ-Test_<ver>_x64_portable.zip` (self-contained folder, includes a copy of this skill).
+   - **Standalone Headless CLI (Windows x64)**: unzip `tl-cli_<ver>_x64.zip` and add `tl-cli.exe` to `PATH` (for CI or CLI-only setups).
 2. **Create or open a workspace**: launch `testlite.exe` and open a folder (creates `testlite.workspace.yml`), or author `testlite.workspace.yml` and `tests/smoke.yml` using `references/workspace-schema.md`.
 3. **Author or record a test**: record steps directly against Chrome/Edge in the GUI, import `.side`/Katalon suites, or edit `tests/**/*.yml` in any editor.
 4. **Run**: click **Run** in the GUI or execute headlessly with `tl-cli validate <workspace>` followed by `tl-cli run <workspace> --test smoke`.

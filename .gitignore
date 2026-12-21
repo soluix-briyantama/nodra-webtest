@@ -4,5 +4,6 @@ ui/dist/
 *.log
 .omp/
 src-tauri/gen/
+src-tauri/binaries/
 *.cdx.json
 ui-sbom.json
