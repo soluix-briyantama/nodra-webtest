@@ -3,8 +3,8 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use serde::{Deserialize, Serialize};
 use noj_core::{format_utc_millis, Clock, FileSystem};
+use serde::{Deserialize, Serialize};
 
 use crate::atomic::atomic_write;
 use crate::error::StoreError;

@@ -1,9 +1,9 @@
 //! Profile emulation: the CDP calls that make a page look like the profile says.
 //! This module only builds the calls; the driver sends them.
 
-use serde_json::{json, Value};
 use noj_core::profile::device;
 use noj_core::Profile;
+use serde_json::{json, Value};
 
 /// Device metrics override of a page.
 #[derive(Debug, Clone, PartialEq)]

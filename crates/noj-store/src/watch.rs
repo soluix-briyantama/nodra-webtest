@@ -1,12 +1,12 @@
 //! Debounced external-change detection for a workspace folder (SEC-70).
 use crate::registry::{hash_bytes, FileRegistry};
 use crate::{StoreError, WorkspaceRoot, TEMP_SUFFIX};
+use noj_core::FileSystem;
 use notify_debouncer_full::notify::{EventKind, RecommendedWatcher, RecursiveMode};
 use notify_debouncer_full::{new_debouncer, DebounceEventResult, Debouncer, RecommendedCache};
 use std::io;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use noj_core::FileSystem;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ChangeKind {

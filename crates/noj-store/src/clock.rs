@@ -1,5 +1,5 @@
-use std::time::{SystemTime, UNIX_EPOCH};
 use noj_core::Clock;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 /// The one allowed wall-clock read (CA-§8); everything else takes `Clock`.
 pub struct SystemClock;

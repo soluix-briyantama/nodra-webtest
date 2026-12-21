@@ -4,12 +4,14 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use base64::prelude::{Engine, BASE64_STANDARD};
-use rusqlite::Connection;
-use noj_core::run::{Evidence, RunError, RunErrorCode, RunEvent, RunStatus, StepResult, StepStatus};
+use noj_core::run::{
+    Evidence, RunError, RunErrorCode, RunEvent, RunStatus, StepResult, StepStatus,
+};
 use noj_core::testcase::ActionKind;
 use noj_core::{Clock, RunObserver, WorkspaceId};
 use noj_store::session::{Deps, OpenWorkspace};
 use noj_store::{LaunchedFrom, RunKind, RunMeta, StdFileSystem};
+use rusqlite::Connection;
 
 struct FixedClock;
 impl Clock for FixedClock {

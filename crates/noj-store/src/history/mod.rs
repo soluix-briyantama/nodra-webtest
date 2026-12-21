@@ -14,12 +14,12 @@ pub use types::{
 
 use crate::StoreError;
 use migrations::{map_sqlite, with_db_path, MIGRATIONS};
+use noj_core::{format_utc_millis, Clock};
 use rusqlite::{Connection, ErrorCode, OpenFlags};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{sync_channel, SyncSender};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
-use noj_core::{format_utc_millis, Clock};
 
 type Job = Box<dyn FnOnce(&mut Connection) + Send>;
 

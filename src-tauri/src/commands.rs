@@ -2,9 +2,6 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use tauri::ipc::Channel;
-use tauri::{AppHandle, Emitter, State};
-use tauri_plugin_dialog::DialogExt;
 use noj_core::{
     validate_secret_name, BrowserKind, EditCommand, ErrorCode, ResourceProbe, RunControl, RunError,
     RunErrorCode, RunEvent, RunObserver, RunSelection, RunStatus, Secret, DEFAULT_SECRET_ENV,
@@ -16,6 +13,9 @@ use noj_engine::{EnginePorts, RunRequest, TeeObserver};
 use noj_store::{
     new_workspace_id, ChangeSink, LaunchedFrom, OpenWorkspace, RunKind, RunMeta, WorkspaceChange,
 };
+use tauri::ipc::Channel;
+use tauri::{AppHandle, Emitter, State};
+use tauri_plugin_dialog::DialogExt;
 
 use crate::dto::{
     BrowserDetectionDto, EditResultDto, ElementEntryDto, ElementHealthDto, ElementUsageDto,
@@ -1676,8 +1676,12 @@ pub fn workspace_import_zip(
 ) -> Result<ZipImportSummaryDto, IpcError> {
     let src = require_absolute(&zip_path)?;
     with_current(&state.current, |ws| {
-        let sum =
-            noj_store::import_workspace_zip(&*state.deps.fs, ws.workspace_root(), &src, &overwrite)?;
+        let sum = noj_store::import_workspace_zip(
+            &*state.deps.fs,
+            ws.workspace_root(),
+            &src,
+            &overwrite,
+        )?;
         Ok(ZipImportSummaryDto {
             written: sum.written,
             skipped: sum.skipped,

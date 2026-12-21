@@ -11,14 +11,14 @@ use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::time::Duration;
 
-use support::{
-    browsers, command_line, cx, eventually, processes_with, serial, BrowserExe, RealFs, Site,
-};
 use noj_core::{BrowserKind, Geolocation, Profile, Viewport};
 use noj_driver::cdp::{CdpDriver, Emulation};
 use noj_driver::detect::{detect, DetectEnv, DetectedBrowser};
 use noj_driver::launch::{kill_all, live_count, BrowserProcess, MARKER_FILE};
 use noj_driver::port::BrowserDriver;
+use support::{
+    browsers, command_line, cx, eventually, processes_with, serial, BrowserExe, RealFs, Site,
+};
 
 /// Runs `f` once per browser found, one at a time. No browser: fails unless `NOJ_TEST_SKIP_L3=1`.
 fn each<F, Fut>(f: F)

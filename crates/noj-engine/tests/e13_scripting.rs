@@ -5,7 +5,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use serde_json::json;
 use noj_core::ports::{DirEntryInfo, TestLoadError};
 use noj_core::run::{RunErrorCode, RunEvent, RunSelection, RunStatus, StepStatus};
 use noj_core::testcase::{ActionKind, Step, Test};
@@ -15,6 +14,7 @@ use noj_core::{
 };
 use noj_driver::fake::FakeDriver;
 use noj_engine::{start, EnginePorts, RunRequest};
+use serde_json::json;
 use tokio::sync::mpsc;
 
 struct FixedClock;

@@ -4,7 +4,6 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 
-use serde_json::Value;
 use noj_core::run::{
     PauseReason, RunError, RunErrorCode, RunEvent, RunSelection, RunStatus, StepResult, StepStatus,
 };
@@ -15,6 +14,7 @@ use noj_core::{
     RunObserver, TestLoadError, VarError, VarScope, DEFAULT_SECRET_ENV,
 };
 use noj_driver::port::CallCtx;
+use serde_json::Value;
 use tokio::time::{Duration, Instant};
 use tokio_util::sync::CancellationToken;
 
@@ -1000,11 +1000,11 @@ impl Engine {
 mod tests {
     use super::*;
     use crate::observer::CollectingObserver;
-    use std::path::PathBuf;
     use noj_core::testcase::{Locator, Target};
     use noj_core::TestId;
     use noj_core::{Clock, ElementSource, FileSystem, TestSource};
     use noj_driver::fake::{FakeDriver, FakeElement};
+    use std::path::PathBuf;
 
     struct Clk;
     impl Clock for Clk {

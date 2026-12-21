@@ -5,9 +5,9 @@ use super::types::{
 };
 use crate::StoreError;
 use base64::prelude::{Engine, BASE64_STANDARD};
+use noj_core::run::{Evidence, StepResult};
 use rusqlite::{params, params_from_iter, types::Value, Connection, OptionalExtension};
 use std::io::ErrorKind;
-use noj_core::run::{Evidence, StepResult};
 
 use crate::session::OpenWorkspace;
 

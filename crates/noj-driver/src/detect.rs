@@ -253,9 +253,9 @@ pub fn default_user_data_dirs(env: &DetectEnv) -> Vec<PathBuf> {
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used)]
     use super::*;
+    use noj_core::DirEntryInfo;
     use std::collections::{BTreeMap, BTreeSet};
     use std::io;
-    use noj_core::DirEntryInfo;
 
     #[derive(Default)]
     struct Fake {

@@ -2,7 +2,9 @@
 #![allow(clippy::unwrap_used)]
 use std::path::PathBuf;
 
-use noj_core::locator::{fragile_reasons, rank_candidates, CandidateLocator, DEFAULT_LOCATOR_ORDER};
+use noj_core::locator::{
+    fragile_reasons, rank_candidates, CandidateLocator, DEFAULT_LOCATOR_ORDER,
+};
 use noj_core::testcase::Locator;
 
 fn workspace_root() -> PathBuf {

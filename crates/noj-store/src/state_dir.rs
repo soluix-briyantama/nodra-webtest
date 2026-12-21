@@ -1,7 +1,7 @@
 //! The `.noj-test/` state folder (git-ignored SQLite and run artifacts).
 use crate::{atomic_write, StoreError, WorkspaceRoot};
-use std::path::PathBuf;
 use noj_core::FileSystem;
+use std::path::PathBuf;
 
 pub const STATE_DIR: &str = ".noj-test";
 const GITIGNORE: &str = ".gitignore";

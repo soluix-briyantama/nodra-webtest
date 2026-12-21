@@ -1,8 +1,8 @@
 //! Atomic file replacement: temp file in the same folder, fsync, rename.
 use crate::StoreError;
+use noj_core::FileSystem;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
-use noj_core::FileSystem;
 
 pub const TEMP_SUFFIX: &str = ".tl-tmp";
 const SKIP_DIRS: [&str; 3] = [".git", ".noj-test", "node_modules"];
@@ -65,9 +65,9 @@ pub fn clean_stale_temps(fs: &dyn FileSystem, root: &Path) -> Result<usize, Stor
 mod tests {
     use super::*;
     use crate::StdFileSystem;
+    use noj_core::DirEntryInfo;
     use std::io;
     use std::path::{Path, PathBuf};
-    use noj_core::DirEntryInfo;
 
     #[derive(Default)]
     struct FaultFs {

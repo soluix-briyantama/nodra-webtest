@@ -10,11 +10,11 @@ mod update;
 
 use std::sync::{Arc, Mutex};
 
-use tauri::Manager;
 use noj_store::{
     AppSettingsStore, Deps, KeyringSecretStore, RecentWorkspaces, StdFileSystem, SystemClock,
     WorkspaceTrustStore,
 };
+use tauri::Manager;
 
 fn main() {
     let result = tauri::Builder::default()

@@ -106,10 +106,10 @@ pub(crate) async fn capture_screenshot(cx: &StepCx<'_>) -> Result<Evidence, Step
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::Duration;
     use noj_core::run::DriverError;
     use noj_driver::fake::{FakeDriver, FakeElement};
     use noj_driver::port::Capabilities;
+    use std::time::Duration;
 
     #[tokio::test(start_paused = true)]
     async fn full_evidence_without_omissions() {

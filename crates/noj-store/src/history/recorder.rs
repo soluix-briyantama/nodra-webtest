@@ -3,6 +3,8 @@ use super::{HistoryWriter, RunMeta};
 use crate::session::OpenWorkspace;
 use crate::{atomic_write, new_run_id, StoreError};
 use base64::prelude::{Engine, BASE64_STANDARD};
+use noj_core::run::{Evidence, RunEvent, StepResult};
+use noj_core::{format_utc_millis, Clock, FileSystem, RunObserver};
 use rusqlite::params;
 use serde::Serialize;
 use std::path::PathBuf;
@@ -10,8 +12,6 @@ use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
-use noj_core::run::{Evidence, RunEvent, StepResult};
-use noj_core::{format_utc_millis, Clock, FileSystem, RunObserver};
 
 const FLUSH_EVERY: Duration = Duration::from_millis(250);
 pub(super) const MAX_SCREENSHOT_BYTES: usize = 20 * 1024 * 1024;

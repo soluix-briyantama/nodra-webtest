@@ -1,7 +1,7 @@
 //! Validated `__nojBridge` recorder transport and `RawEvent` types (E05-S01..S05).
-use serde::{Deserialize, Serialize};
 use noj_core::locator::CandidateLocator;
 use noj_core::testcase::Locator;
+use serde::{Deserialize, Serialize};
 
 /// Only CDP binding name accepted from the `noj-agent` isolated world (E05-S01).
 pub const BRIDGE_BINDING_NAME: &str = "__nojBridge";

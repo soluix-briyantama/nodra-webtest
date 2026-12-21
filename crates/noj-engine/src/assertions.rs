@@ -307,10 +307,10 @@ async fn evaluate(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::BTreeMap;
-    use std::time::Duration;
     use noj_core::ElementSource;
     use noj_driver::fake::{FakeDriver, FakeElement};
+    use std::collections::BTreeMap;
+    use std::time::Duration;
     use tokio::time::Instant;
     use tokio_util::sync::CancellationToken;
 

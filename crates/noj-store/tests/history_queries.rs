@@ -4,10 +4,10 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use base64::prelude::{Engine, BASE64_STANDARD};
-use rusqlite::params;
 use noj_core::{Clock, WorkspaceId};
 use noj_store::session::{Deps, OpenWorkspace};
 use noj_store::{HistoryCursor, HistoryFilter, StdFileSystem, StoreError};
+use rusqlite::params;
 
 struct FixedClock;
 impl Clock for FixedClock {

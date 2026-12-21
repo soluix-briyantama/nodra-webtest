@@ -1,6 +1,6 @@
+use noj_core::ErrorCode;
 use std::io;
 use std::path::PathBuf;
-use noj_core::ErrorCode;
 
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {

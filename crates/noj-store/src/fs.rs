@@ -1,7 +1,7 @@
+use noj_core::{DirEntryInfo, FileSystem};
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use noj_core::{DirEntryInfo, FileSystem};
 
 pub struct StdFileSystem;
 

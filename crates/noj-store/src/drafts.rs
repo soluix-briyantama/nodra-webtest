@@ -1,6 +1,6 @@
 //! Recorder draft persistence in SQLite (`recorder_drafts`, E05-S06).
-use rusqlite::{params, Connection, OptionalExtension};
 use noj_core::testcase::Step;
+use rusqlite::{params, Connection, OptionalExtension};
 
 use crate::error::StoreError;
 

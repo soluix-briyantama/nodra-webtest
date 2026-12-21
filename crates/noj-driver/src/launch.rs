@@ -8,8 +8,8 @@ use std::process::{Child, Command, Stdio};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use tempfile::TempDir;
 use noj_core::{has_errors, validate_profile, IssueSeverity, Profile};
+use tempfile::TempDir;
 
 use crate::detect::{default_user_data_dirs, DetectEnv, DetectedBrowser};
 

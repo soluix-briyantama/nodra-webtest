@@ -1,8 +1,8 @@
 //! Loopback-only (`127.0.0.1`) HTTP/1.1 JSON client for W3C WebDriver (SEC-23 compliant).
 use std::time::Duration;
 
-use serde_json::Value;
 use noj_core::run::DriverError;
+use serde_json::Value;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 

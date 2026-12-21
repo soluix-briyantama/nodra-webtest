@@ -1,8 +1,8 @@
 //! Plain data crossing the history API.
-use serde::Serialize;
 use noj_core::heal::HealCandidate;
 use noj_core::run::StepResult;
 use noj_core::testcase::Locator;
+use serde::Serialize;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RunKind {

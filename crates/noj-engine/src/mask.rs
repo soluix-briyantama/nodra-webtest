@@ -2,9 +2,9 @@
 use std::sync::{Arc, Mutex};
 
 use base64::Engine as _;
-use serde_json::Value;
 use noj_core::run::{Evidence, RunError, RunEvent};
 use noj_core::{RunObserver, Secret, SECRET_MASK};
+use serde_json::Value;
 
 /// Holds all active secret forms (raw, URL-encoded, JSON-escaped, Base64) and scrubs outputs.
 #[derive(Debug, Default)]

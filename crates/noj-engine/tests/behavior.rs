@@ -7,7 +7,6 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use serde_json::{json, Value};
 use noj_core::run::{DriverError, NetworkFailure};
 use noj_core::run::{
     PauseReason, RunControl, RunErrorCode as C, RunEvent, RunSelection, RunStatus, StepResult,
@@ -20,6 +19,7 @@ use noj_core::{
 use noj_driver::fake::{FakeDriver, FakeEffect, FakeElement};
 use noj_driver::port::Capabilities;
 use noj_engine::{start, EnginePorts, RunRequest, RunSummary};
+use serde_json::{json, Value};
 use tokio::time::Instant;
 
 // ---------- local port fakes ----------

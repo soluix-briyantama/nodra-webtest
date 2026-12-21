@@ -3,7 +3,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use serde_json::json;
 use noj_core::heal::DomNodeSnapshot;
 use noj_core::run::{RunErrorCode, RunEvent, RunSelection, RunStatus, StepResult, StepStatus};
 use noj_core::testcase::{ActionKind, Locator, Step, Target, Test};
@@ -13,6 +12,7 @@ use noj_core::{
 };
 use noj_driver::fake::{FakeDriver, FakeElement};
 use noj_engine::{start, EnginePorts, RunRequest};
+use serde_json::json;
 
 struct NoTests;
 impl TestSource for NoTests {

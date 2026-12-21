@@ -4,7 +4,6 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use base64::Engine as _;
-use serde_json::json;
 use noj_core::run::{RunErrorCode, RunEvent, RunSelection, RunStatus, StepResult};
 use noj_core::testcase::{ActionKind, Step, Test};
 use noj_core::{
@@ -13,6 +12,7 @@ use noj_core::{
 };
 use noj_driver::fake::FakeDriver;
 use noj_engine::{start, EnginePorts, RunRequest};
+use serde_json::json;
 
 struct NoTests;
 impl TestSource for NoTests {

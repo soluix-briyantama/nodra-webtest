@@ -4,10 +4,10 @@ use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
-use serde_json::json;
 use noj_core::profile::BrowserKind;
 use noj_core::run::DriverError;
 use noj_core::workspace::Profile;
+use serde_json::json;
 
 use super::http::{map_wd_error, WebDriverHttp};
 
