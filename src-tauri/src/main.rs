@@ -1,4 +1,4 @@
-//! Testlite desktop shell. Wiring only; behavior lives in the inner crates.
+//! noj-test desktop shell. Wiring only; behavior lives in the inner crates.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 #[cfg(test)]
@@ -11,7 +11,7 @@ mod update;
 use std::sync::{Arc, Mutex};
 
 use tauri::Manager;
-use tl_store::{
+use noj_store::{
     AppSettingsStore, Deps, KeyringSecretStore, RecentWorkspaces, StdFileSystem, SystemClock,
     WorkspaceTrustStore,
 };
@@ -113,7 +113,7 @@ fn main() {
         Ok(app) => app.run(|_, event| {
             // SEC-12: no launched browser outlives the app. Exit fires after the last window closes.
             if matches!(event, tauri::RunEvent::Exit) {
-                tl_driver::launch::kill_all();
+                noj_driver::launch::kill_all();
             }
         }),
         Err(_) => std::process::exit(1),

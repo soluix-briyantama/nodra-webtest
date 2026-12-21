@@ -30,9 +30,9 @@ jobs:
           cache-dependency-path: ui/package-lock.json
       - name: Tag matches crate version
         run: |
-          VERSION=$(cargo metadata --no-deps --format-version 1 | node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{const p=JSON.parse(d).packages.find(p=>p.name==='testlite');console.log(p.version)})")
+          VERSION=$(cargo metadata --no-deps --format-version 1 | node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{const p=JSON.parse(d).packages.find(p=>p.name==='noj-test');console.log(p.version)})")
           if [ "v$VERSION" != "$GITHUB_REF_NAME" ]; then
-            echo "tag $GITHUB_REF_NAME does not match testlite version v$VERSION"
+            echo "tag $GITHUB_REF_NAME does not match noj-test version v$VERSION"
             exit 1
           fi
         shell: bash
@@ -43,16 +43,16 @@ jobs:
         run: npm install -g @tauri-apps/cli@^2
         shell: bash
       - name: Build CLI binary
-        run: cargo build -p tl-cli --release --locked
+        run: cargo build -p noj-cli --release --locked
         shell: bash
       - name: Stage CLI sidecar for installer
         run: |
           mkdir -p src-tauri/binaries
           TARGET=$(rustc --print host-tuple)
-          cp target/release/tl-cli.exe "src-tauri/binaries/tl-cli-${TARGET}.exe"
+          cp target/release/noj-cli.exe "src-tauri/binaries/noj-cli-${TARGET}.exe"
         shell: bash
       - name: Build installer (updater artifacts; signed when a key is set)
-        run: tauri build --bundles nsis --config '{"bundle":{"createUpdaterArtifacts":true,"externalBin":["binaries/tl-cli"]}}'
+        run: tauri build --bundles nsis --config '{"bundle":{"createUpdaterArtifacts":true,"externalBin":["binaries/noj-cli"]}}'
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
@@ -63,12 +63,12 @@ jobs:
       - name: Portable zip
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
-          powershell -Command "Compress-Archive -Path target/release/testlite.exe,skills/nodra-webtest -DestinationPath Nodra-NOJ-Test_${VERSION}_x64_portable.zip"
+          powershell -Command "Compress-Archive -Path target/release/noj-test.exe,skills/nodra-webtest -DestinationPath Nodra-NOJ-Test_${VERSION}_x64_portable.zip"
         shell: bash
       - name: Package CLI and Agent Skill zips
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
-          powershell -Command "Compress-Archive -Path target/release/tl-cli.exe -DestinationPath tl-cli_${VERSION}_x64.zip"
+          powershell -Command "Compress-Archive -Path target/release/noj-cli.exe -DestinationPath noj-cli_${VERSION}_x64.zip"
           powershell -Command "Compress-Archive -Path skills/nodra-webtest -DestinationPath nodra-webtest-skill_${VERSION}.zip"
         shell: bash
       - name: Rename installer
@@ -94,8 +94,8 @@ jobs:
           certutil -decode cert.b64 cert.pfx
           SIGNTOOL=$(find "/c/Program Files (x86)/Windows Kits" -name signtool.exe -path "*/x64/*" | head -1)
           "$SIGNTOOL" sign /f cert.pfx /p "$WINDOWS_CERT_PASSWORD" /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 "Nodra-NOJ-Test_${VERSION}_x64-setup.exe"
-          "$SIGNTOOL" sign /f cert.pfx /p "$WINDOWS_CERT_PASSWORD" /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 target/release/testlite.exe
-          "$SIGNTOOL" sign /f cert.pfx /p "$WINDOWS_CERT_PASSWORD" /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 target/release/tl-cli.exe
+          "$SIGNTOOL" sign /f cert.pfx /p "$WINDOWS_CERT_PASSWORD" /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 target/release/noj-test.exe
+          "$SIGNTOOL" sign /f cert.pfx /p "$WINDOWS_CERT_PASSWORD" /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 target/release/noj-cli.exe
           # ponytail: the exe inside the installer stays unsigned (NSIS packs before this step);
           # move signing to bundle.windows.signCommand in tauri.conf.json when a cert exists.
         shell: bash
@@ -154,9 +154,9 @@ jobs:
             "",
             "| Platform | Package | Download | Status |",
             "|---|---|---|---|",
-            `| **Windows** (x64) | Installer (\`.exe\`) | [Download Installer](${dl}/Nodra-NOJ-Test_${v}_x64-setup.exe) | Supported (per-user, includes \`tl-cli\` on PATH) |`,
+            `| **Windows** (x64) | Installer (\`.exe\`) | [Download Installer](${dl}/Nodra-NOJ-Test_${v}_x64-setup.exe) | Supported (per-user, includes \`noj-cli\` on PATH) |`,
             `| **Windows** (x64) | Portable (\`.zip\`) | [Download Portable](${dl}/Nodra-NOJ-Test_${v}_x64_portable.zip) | Supported (unzip and run) |`,
-            `| **Windows** (x64) | Headless CLI (\`.zip\`) | [Download CLI](${dl}/tl-cli_${v}_x64.zip) | Supported (standalone \`tl-cli.exe\` for CI & AI agents) |`,
+            `| **Windows** (x64) | Headless CLI (\`.zip\`) | [Download CLI](${dl}/noj-cli_${v}_x64.zip) | Supported (standalone \`noj-cli.exe\` for CI & AI agents) |`,
             `| **All** | AI Agent Skill (\`.zip\`) | [Download Skill](${dl}/nodra-webtest-skill_${v}.zip) | Claude Code, Codex, Cursor, OMP, OpenCode |`,
             `| **macOS** (Apple Silicon / aarch64) | Disk image (\`.dmg\`) | [Download DMG](${dl}/Nodra-NOJ-Test_${v}_aarch64.dmg) | Build-only, unsigned / unnotarized |`,
             `| **Linux** (x64 / amd64) | Debian/Ubuntu (\`.deb\`) | [Download DEB](${dl}/Nodra-NOJ-Test_${v}_amd64.deb) | Build-only, unsigned |`,
@@ -190,7 +190,7 @@ jobs:
           gh release create "$GITHUB_REF_NAME" --title "Release ${VERSION}" --draft --notes-file release-notes.md \
             "Nodra-NOJ-Test_${VERSION}_x64-setup.exe" \
             "Nodra-NOJ-Test_${VERSION}_x64_portable.zip" \
-            "tl-cli_${VERSION}_x64.zip" \
+            "noj-cli_${VERSION}_x64.zip" \
             "nodra-webtest-skill_${VERSION}.zip" \
             latest.json \
             target/release/bundle/nsis/*.sig \
@@ -223,13 +223,13 @@ jobs:
         shell: bash
       - name: Build and stage CLI sidecar
         run: |
-          cargo build -p tl-cli --release --locked
+          cargo build -p noj-cli --release --locked
           mkdir -p src-tauri/binaries
           TARGET=$(rustc --print host-tuple)
-          cp target/release/tl-cli "src-tauri/binaries/tl-cli-${TARGET}"
+          cp target/release/noj-cli "src-tauri/binaries/noj-cli-${TARGET}"
         shell: bash
       - name: Build dmg (no notarization, dry run only)
-        run: tauri build --bundles dmg --config '{"bundle":{"externalBin":["binaries/tl-cli"]}}'
+        run: tauri build --bundles dmg --config '{"bundle":{"externalBin":["binaries/noj-cli"]}}'
         shell: bash
       - name: Rename dmg
         run: |
@@ -266,13 +266,13 @@ jobs:
         shell: bash
       - name: Build and stage CLI sidecar
         run: |
-          cargo build -p tl-cli --release --locked
+          cargo build -p noj-cli --release --locked
           mkdir -p src-tauri/binaries
           TARGET=$(rustc --print host-tuple)
-          cp target/release/tl-cli "src-tauri/binaries/tl-cli-${TARGET}"
+          cp target/release/noj-cli "src-tauri/binaries/noj-cli-${TARGET}"
         shell: bash
       - name: Build deb + appimage
-        run: tauri build --bundles deb,appimage --config '{"bundle":{"externalBin":["binaries/tl-cli"]}}'
+        run: tauri build --bundles deb,appimage --config '{"bundle":{"externalBin":["binaries/noj-cli"]}}'
         shell: bash
       - name: Rename packages
         run: |

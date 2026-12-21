@@ -65,7 +65,7 @@ Further numeric targets (all *(proposal)*, validated by the Fase 0 prototype, D1
 ```mermaid
 flowchart LR
   user([QA engineer / developer]) --> app
-  subgraph app[Testlite - local only]
+  subgraph app[noj-test - local only]
     ui[UI host] --> engine[Engine]
     cli[CLI] --> engine
     engine --> ws[(Workspace files)]
@@ -78,7 +78,7 @@ flowchart LR
   engine --> os[OS credential store]
 ```
 
-Inside: UI host, engine, CLI, workspace files, local database. Outside: the browser, the application under test, the OS credential store, and everything else. Nothing is hosted; no accounts, no telemetry (D8). The browser is the user's own install (D1); Testlite launches it with a temporary user data directory (R6.2) and closes it at run end (R6.4).
+Inside: UI host, engine, CLI, workspace files, local database. Outside: the browser, the application under test, the OS credential store, and everything else. Nothing is hosted; no accounts, no telemetry (D8). The browser is the user's own install (D1); noj-test launches it with a temporary user data directory (R6.2) and closes it at run end (R6.4).
 
 ### External integrations
 
@@ -88,7 +88,7 @@ Inside: UI host, engine, CLI, workspace files, local database. Outside: the brow
 | Firefox and Safari drivers (installed by the user) | local process, WebDriver | Cross-browser runs; missing driver is reported, never downloaded | D2, R6.5, OP-4 |
 | Application under test | outbound, test traffic only | The only default network traffic | D8, R17.4 |
 | OS credential store | local | Secret variable values | R1.6, R7.5 |
-| File system | local | Workspace folders, atomic writes, change detection, `.testlite/` artifacts | D3, R1, R9.4 |
+| File system | local | Workspace folders, atomic writes, change detection, `.noj-test/` artifacts | D3, R1, R9.4 |
 | SQLite database | local | Run history, step results, artifact index, recorder drafts, locator health | D3, R9.1, R3.7, R16.4 |
 | Selenium IDE `.side`, Katalon exports | file import | Migration | R13.1, R13.2 |
 | Playwright and Selenium snippets, workspace zip | file export | Convenience export, backup | R13.3, R13.4 |
@@ -131,5 +131,5 @@ Open points specific to this analysis:
 | ID | Question | Linked epics |
 |---|---|---|
 | Q-01 | Fase 1A includes the R2.2 store-value action, R2.5 unknown-variable validation, and R2.7 call-with-parameters, while R7 variable resolution ships in Fase 2 and R4 repository in 1B. Proposal: 1A ships the action and parameter model with local-scope resolution only (run-scoped values, call parameters, inline locators); the full R7.2 precedence chain ships in Fase 2. | E02, E03, E08 |
-| Q-02 | R5.3 captures a failure screenshot in Fase 1A and R9.2 shows it, while the `.testlite/` artifact store and retention of R9.4 are listed in Fase 2. Proposal: 1A writes artifacts to `.testlite/` without retention; R9.4 adds the retention setting. | E03, E07 |
+| Q-02 | R5.3 captures a failure screenshot in Fase 1A and R9.2 shows it, while the `.noj-test/` artifact store and retention of R9.4 are listed in Fase 2. Proposal: 1A writes artifacts to `.noj-test/` without retention; R9.4 adds the retention setting. | E03, E07 |
 | Q-03 | R12.6 (worker cap by free memory) sits in the Fase 1A section, while parallel workers arrive with R10.3 in Fase 2. Proposal: 1A ships the memory estimator; 2 consumes it. | E09 |

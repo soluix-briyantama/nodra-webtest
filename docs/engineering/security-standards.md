@@ -4,7 +4,7 @@ Rules that keep a local, offline test tool from becoming an attack path. Require
 
 ## 1. Scope and Principles
 
-Testlite runs on the QA engineer's laptop, drives a real browser, and loads text files that other people write. There is no server, no account, and no telemetry (D8), so the attack surface is: web pages the tests visit, workspace files from Git or zip, the local CDP endpoint, the Tauri IPC boundary, and stored credentials.
+noj-test runs on the QA engineer's laptop, drives a real browser, and loads text files that other people write. There is no server, no account, and no telemetry (D8), so the attack surface is: web pages the tests visit, workspace files from Git or zip, the local CDP endpoint, the Tauri IPC boundary, and stored credentials.
 
 | # | Principle | Source |
 |---|---|---|
@@ -12,7 +12,7 @@ Testlite runs on the QA engineer's laptop, drives a real browser, and loads text
 | SEC-2 | Least privilege: the UI WebView gets a command allowlist, the browser gets a temporary profile, scripts get nothing | R6.2, R14.1, NFR-7 |
 | SEC-3 | Secrets exist in one place (OS credential store) and are masked at one choke point before output | R1.6, R7.5 |
 | SEC-4 | No network traffic except what tests drive and what the user triggers | D8, R17.4 |
-| SEC-5 | Automated defenses are never bypassed: Testlite does not solve or evade captchas | D12, R18.10 |
+| SEC-5 | Automated defenses are never bypassed: noj-test does not solve or evade captchas | D12, R18.10 |
 | SEC-6 | A security rule that cannot be tested is not done; each rule in section 12 names its check | D11 |
 
 Phase notes: Fase 1A tests contain no secrets (R1.6), so masking (section 6) and the keyring ship in Fase 1B (R7.5). The captcha policy applies from Fase 3 (R18.10). The script sandbox and restricted mode ship in Fase 4 (R14).
@@ -23,15 +23,15 @@ Phase notes: Fase 1A tests contain no secrets (R1.6), so masking (section 6) and
 
 ```mermaid
 flowchart LR
-  subgraph Trusted["Trusted: Testlite process"]
+  subgraph Trusted["Trusted: noj-test process"]
     UI["Svelte UI (WebView)"]
     HOST["src-tauri host"]
-    ENG["tl-engine / tl-driver / tl-store"]
+    ENG["noj-engine / noj-driver / noj-store"]
   end
   subgraph Semi["Semi-trusted: user machine"]
     KEY[("OS credential store")]
     WS[/"Workspace folder (Git)"/]
-    DB[(".testlite/ SQLite and artifacts")]
+    DB[(".noj-test/ SQLite and artifacts")]
   end
   subgraph Untrusted["Untrusted"]
     BR["Chrome / Edge page content"]
@@ -48,12 +48,12 @@ flowchart LR
 
 | Zone | Trust | Why |
 |---|---|---|
-| Testlite process (UI, host, engine) | Trusted | Our code; the UI is a local bundle with no remote content |
+| noj-test process (UI, host, engine) | Trusted | Our code; the UI is a local bundle with no remote content |
 | Browser page content | Untrusted | The tested site, third-party scripts, ads, and any redirect target can run arbitrary JS and craft any DOM |
 | Recorder bridge payloads | Untrusted | The binding is callable by page JS, so a hostile page can forge recorder events (D6) |
 | Workspace files | Untrusted until opened by the user; a cloned repo may be hostile | Shared through Git or zip (R1, R13.4) |
 | Data files, downloads, uploads | Untrusted | CSV or JSON rows and files the site serves (R7.4, R18.6) |
-| OS credential store | Trusted storage | Access is by OS user, not by Testlite |
+| OS credential store | Trusted storage | Access is by OS user, not by noj-test |
 | Other local processes of the same user | Out of scope | A process running as the same user can read user files and process memory; the controls here reduce exposure, they do not defend against it |
 
 ### Threats
@@ -71,7 +71,7 @@ flowchart LR
 | SEC-T9 | Captcha bypass tooling added or implied | Feature request | Terms-of-service and legal exposure, tool misuse | Section 11 | E15 |
 | SEC-T10 | Tampered installer or dependency | Supply chain | Code execution on every user machine | Section 14 | E14 |
 
-Out of scope for this model: a malicious browser binary, a compromised OS, a malicious system WebView, and physical access. The tested site is untrusted for content but is the intended target of the tests; Testlite does not sandbox the browser beyond the temporary profile.
+Out of scope for this model: a malicious browser binary, a compromised OS, a malicious system WebView, and physical access. The tested site is untrusted for content but is the intended target of the tests; noj-test does not sandbox the browser beyond the temporary profile.
 
 ## 3. CDP Endpoint
 
@@ -80,11 +80,11 @@ The CDP socket is full remote control of a browser. It is local plumbing, not an
 | Rule | Detail |
 |---|---|
 | SEC-7 Loopback only | Launch with `--remote-debugging-port=0` and never `--remote-debugging-address`; the browser binds 127.0.0.1 only. The engine never passes a flag that opens the port to other hosts |
-| SEC-8 Random port | The OS picks the port; the engine reads it from `DevToolsActivePort` in the Testlite-owned user data directory (TS-§5). No fixed or configurable port exists, so parallel workers (R10.3) never collide and a scanner has no well-known target |
+| SEC-8 Random port | The OS picks the port; the engine reads it from `DevToolsActivePort` in the noj-test-owned user data directory (TS-§5). No fixed or configurable port exists, so parallel workers (R10.3) never collide and a scanner has no well-known target |
 | SEC-9 Browser endpoint is a secret | The WebSocket URL contains a per-launch token path. It is kept in memory, never logged, never written to SQLite, artifacts, or reports, and masked in tracing output |
 | SEC-10 No origin relaxation | Do not pass `--remote-allow-origins=*`. The engine is a non-browser client and connects without an `Origin` header; a page in the browser must not be able to open the socket. *(proposal; the Fase 0 spike confirms on current Chrome and Edge, R12.8)* |
 | SEC-11 Dedicated profile | Default is a fresh temporary user data directory per run (R6.2), created with user-only permissions and deleted at run end. A persistent profile is opt-in and treated per section 7 |
-| SEC-12 No leaked session | Every browser process Testlite launches is closed at run end, cancel, and app exit (R6.4); a Windows Job Object kills children if the engine dies (TS-§4). A leftover debug browser is a security defect as well as a resource leak (NFR-4) |
+| SEC-12 No leaked session | Every browser process noj-test launches is closed at run end, cancel, and app exit (R6.4); a Windows Job Object kills children if the engine dies (TS-§4). A leftover debug browser is a security defect as well as a resource leak (NFR-4) |
 | SEC-13 Profile flags are reviewed | `flags` in a profile (domain model) can weaken the browser (`--disable-web-security`, `--load-extension`, `--remote-debugging-address`). The engine rejects the debugging flags above and warns on any flag from a deny-list *(proposal)*; flags from an untrusted workspace follow section 8 |
 | SEC-14 One attach per target | The engine attaches with flattened sessions and keeps session ids internal; session ids are never exposed through IPC to the UI |
 
@@ -116,7 +116,7 @@ The recorder injects a script with `Page.addScriptToEvaluateOnNewDocument` and r
 | SEC-27 No secret values over IPC | Commands accept and return secret names only. Setting a secret sends the value once, UI to host to keyring, and the host drops it after the store call. Reads return a masked placeholder. Events forwarded to the UI pass through the masking filter first (section 6) |
 | SEC-28 Navigation lock | The main WebView cannot navigate away from the bundled origin; link clicks in rendered text (error messages, report preview) open in the OS default browser through a Rust command that accepts `http` and `https` only |
 | SEC-29 Release hardening | DevTools disabled in release builds, asset protocol and unneeded Tauri features off, so a larger feature set does not bring a larger attack surface (also supports R12.1) |
-| SEC-30 CLI has no IPC | `tl-cli` links no Tauri crate (R11.4), so SEC-23 to SEC-29 do not apply to it; its own boundary is argv, environment, and the workspace files (sections 6 and 9) |
+| SEC-30 CLI has no IPC | `noj-cli` links no Tauri crate (R11.4), so SEC-23 to SEC-29 do not apply to it; its own boundary is argv, environment, and the workspace files (sections 6 and 9) |
 
 ## 6. Secrets
 
@@ -124,15 +124,15 @@ Secrets are variables marked secret (R7.5). Storage is the OS credential store t
 
 | Rule | Detail |
 |---|---|
-| SEC-31 Where a secret may live | OS credential store, process memory while a run needs it, and `TESTLITE_SECRET_<NAME>` environment variables for the CLI when the store is unavailable (R11.5). Nowhere else |
-| SEC-32 Where a secret must not live | Workspace files, SQLite, artifacts, logs, reports, clipboard history created by Testlite, crash dumps, and Git. Environment files hold secret names only (domain model, Environment) (R1.6, R18.13) |
-| SEC-33 Naming | Credential entry key is `testlite/<workspace id>/<environment>/<name>` *(proposal, domain model)*. See Q-01 for the clone-collision case |
-| SEC-34 Masking is one filter | `tl-engine` owns a single masking filter applied to logs, step results, error text, DOM snippets, console and network capture, artifact text, and report content before they leave the engine (TS-§9, R9.6). No output path may bypass it; the sinks for `tracing`, SQLite writes, report writers, and IPC events all take already-masked values |
+| SEC-31 Where a secret may live | OS credential store, process memory while a run needs it, and `NOJ_TEST_SECRET_<NAME>` environment variables for the CLI when the store is unavailable (R11.5). Nowhere else |
+| SEC-32 Where a secret must not live | Workspace files, SQLite, artifacts, logs, reports, clipboard history created by noj-test, crash dumps, and Git. Environment files hold secret names only (domain model, Environment) (R1.6, R18.13) |
+| SEC-33 Naming | Credential entry key is `noj-test/<workspace id>/<environment>/<name>` *(proposal, domain model)*. See Q-01 for the clone-collision case |
+| SEC-34 Masking is one filter | `noj-engine` owns a single masking filter applied to logs, step results, error text, DOM snippets, console and network capture, artifact text, and report content before they leave the engine (TS-§9, R9.6). No output path may bypass it; the sinks for `tracing`, SQLite writes, report writers, and IPC events all take already-masked values |
 | SEC-35 What the filter matches | Exact value of each secret resolved in the run, plus its URL-encoded, JSON-escaped, and Base64 forms *(proposal)*. Replacement is a fixed mask (`******`), never a length-preserving one |
 | SEC-36 Short values | Secrets shorter than a minimum length *(proposal: 4)* are rejected at save time because masking them would corrupt unrelated text |
 | SEC-37 Typed secrets | A step that types `{{secret}}` into a field records only the placeholder. Echo of the value in page text is caught by SEC-34 when the run captures it; the browser itself masks password inputs |
 | SEC-38 Screenshots | A screenshot is raw pixels and cannot be masked after capture. The run view and the report warn that screenshots can show page-rendered secrets; the report setting "failures only" (R9.8) is the default. A step flag to suppress the screenshot is an E07 design option |
-| SEC-39 CLI environment | `TESTLITE_SECRET_*` values are read once at start and removed from the engine's own copy of the environment passed to child processes (the browser must not inherit them) |
+| SEC-39 CLI environment | `NOJ_TEST_SECRET_*` values are read once at start and removed from the engine's own copy of the environment passed to child processes (the browser must not inherit them) |
 | SEC-40 Memory | Secret values are held in a zeroize-on-drop wrapper type with no `Debug` or `Display` output, so a stray `{:?}` cannot print them |
 | SEC-41 Logs of resolution failures | A failed placeholder reports the variable name only, never its value (R7.7) |
 
@@ -144,7 +144,7 @@ A saved browser storage state (cookies and local storage, R18.7) is a bearer cre
 
 | Rule | Detail |
 |---|---|
-| SEC-42 Location | Per-run temp folder under the OS per-user temp directory, created with user-only permissions, never under the workspace and never under `.testlite/` (R18.7, TS-§9) |
+| SEC-42 Location | Per-run temp folder under the OS per-user temp directory, created with user-only permissions, never under the workspace and never under `.noj-test/` (R18.7, TS-§9) |
 | SEC-43 Lifetime | Deleted when the suite ends, on cancel, and on stale-run cleanup at next start (domain model, results are append-only but the state file is not a result). Never reused across suites or app restarts |
 | SEC-44 Never indexed or exported | The artifact index (R9.1) holds no row for it. Reports, JSON, JUnit, and zip export (R13.4) exclude it. The masking filter treats cookie values in it as secrets |
 | SEC-45 No manual copy path | The UI offers no "export login state" action in v1 *(proposal)*. Reusing state means re-running the login test (R18.7) |
@@ -159,8 +159,8 @@ Scripts are the only place a workspace file carries code (D4, R14, Fase 4). A cl
 
 | Rule | Detail |
 |---|---|
-| SEC-48 Engine | `rquickjs` (QuickJS) in `tl-engine`, behind a Cargo feature so earlier installers carry no JS engine (TS-§8) |
-| SEC-49 Capabilities | Only the Testlite API: `page.evaluate`, variable get and set, logging, assertions (R14.2). No `fs`, `net`, `process`, `os`, module loader, `eval` of host strings, or timers that outlive the step |
+| SEC-48 Engine | `rquickjs` (QuickJS) in `noj-engine`, behind a Cargo feature so earlier installers carry no JS engine (TS-§8) |
+| SEC-49 Capabilities | Only the noj-test API: `page.evaluate`, variable get and set, logging, assertions (R14.2). No `fs`, `net`, `process`, `os`, module loader, `eval` of host strings, or timers that outlive the step |
 | SEC-50 Limits | Memory limit, stack limit, and an interrupt handler for the time limit (R14.3). Exceeding any fails the step with a clear error and releases the runtime |
 | SEC-51 One runtime per step | A fresh context per script step; no state leaks between steps except through the declared variable API |
 | SEC-52 `page.evaluate` is page-side | It runs in the untrusted page. Arguments are serialized data; the return value is size-capped, treated as untrusted data, and passed through the masking filter. A script gets no handle to the CDP session |
@@ -182,7 +182,7 @@ Every path that reaches the file system comes from a workspace file, a data file
 
 | Rule | Detail |
 |---|---|
-| SEC-59 One path type | `tl-store` exposes a `WorkspacePath` that can only be built by resolving a relative path against the workspace root; all store functions take it, none take `&str` or `PathBuf` |
+| SEC-59 One path type | `noj-store` exposes a `WorkspacePath` that can only be built by resolving a relative path against the workspace root; all store functions take it, none take `&str` or `PathBuf` |
 | SEC-60 Resolution | Reject absolute paths, drive letters, UNC (`\\server\share`), `..` components, empty and NUL-containing names, and on Windows reserved device names (`CON`, `NUL`, `COM1`...) and alternate data streams (`name:stream`). Then canonicalize and require the result to start with the canonical workspace root |
 | SEC-61 Links | Symlinks and Windows junctions that resolve outside the root are rejected when listing, reading, or writing. The directory scan does not follow links out of the root *(proposal)* |
 | SEC-62 Names we generate | Test, element, and suite file names come from user input and are validated against a conservative character set and length; artifact paths use ULIDs we generate and never any page-supplied string |
@@ -190,8 +190,8 @@ Every path that reaches the file system comes from a workspace file, a data file
 | SEC-64 Atomic write and rename | Temp file is created in the target folder (R1.3), never in a shared temp dir, so a rename cannot cross the root; the temp name is not user-controlled |
 | SEC-65 `uploadFile` | Relative paths resolve under the workspace `data/` folder through SEC-59. An absolute path is allowed only when the user typed it in the GUI, is marked in the editor, and is refused in restricted mode and by the CLI unless opted in *(proposal)* |
 | SEC-66 Downloads | Saved to the per-run temp folder (R18.6). The file name is the suggested name reduced to its base name, stripped of path separators and reserved names, and prefixed with a counter if it collides; assertions read only from that folder |
-| SEC-67 Zip import | Zip import (R13.4) rejects entries that fail SEC-60 (zip slip), caps total uncompressed size, entry count, and compression ratio *(proposal)*, never overwrites existing files without confirmation (R13.5), and never extracts `.testlite/` content |
-| SEC-68 Zip export | Export includes workspace files only and excludes `.testlite/`, so no database, artifact, or login state leaves with it (SEC-44) |
+| SEC-67 Zip import | Zip import (R13.4) rejects entries that fail SEC-60 (zip slip), caps total uncompressed size, entry count, and compression ratio *(proposal)*, never overwrites existing files without confirmation (R13.5), and never extracts `.noj-test/` content |
+| SEC-68 Zip export | Export includes workspace files only and excludes `.noj-test/`, so no database, artifact, or login state leaves with it (SEC-44) |
 | SEC-69 Importers | `.side` and Katalon importers (R13.1, R13.2) treat input as untrusted text: bounded size, no entity expansion if XML is parsed, and every unmapped item is listed rather than dropped |
 | SEC-70 File watcher | Change events from `notify` are mapped back through SEC-59; an event for a path outside the root is ignored |
 
@@ -213,7 +213,7 @@ Reports are the artifact most likely to be shared (R9.5, R9.6).
 
 ## 11. Captcha Policy
 
-Binding decision: Testlite does not solve, bypass, or evade captchas or bot detection (D12, R18.10). This is a permanent non-goal, not a deferred feature.
+Binding decision: noj-test does not solve, bypass, or evade captchas or bot detection (D12, R18.10). This is a permanent non-goal, not a deferred feature.
 
 | Rule | Detail |
 |---|---|
@@ -225,7 +225,7 @@ Binding decision: Testlite does not solve, bypass, or evade captchas or bot dete
 | SEC-85 Detection, not defeat | The engine may detect a known captcha frame and stop with a clear message that names the three routes. It does not retry in a loop, since repeated failed challenges trigger lockouts on the target account |
 | SEC-86 Review gate | Any change that adds a capability named in SEC-80 or SEC-81 is rejected in review, even if optional or off by default |
 
-Scope note: this applies to the reference CRM Portal and to any site. The tested sites' own policies (rate limits, terms of use) remain the user's responsibility; Testlite supplies the warning of R18.8 but no override.
+Scope note: this applies to the reference CRM Portal and to any site. The tested sites' own policies (rate limits, terms of use) remain the user's responsibility; noj-test supplies the warning of R18.8 but no override.
 
 ## 12. Verification
 
@@ -233,17 +233,17 @@ Each rule has a check that fails if the rule breaks. The test epics own the code
 
 | Rule | Check | Where |
 |---|---|---|
-| SEC-7, SEC-8, SEC-10 | Spike and integration test: launched browser listens on loopback only, port differs per launch, no `--remote-allow-origins` in the command line | tl-driver (E03, E04) |
-| SEC-12 | Kill the engine mid-run on Windows; no browser child remains | tl-driver |
-| SEC-15, SEC-16 | Fuzz and property tests on the bridge decoder: oversized, malformed, and flooding events never panic and never reach the draft past the caps | tl-engine recorder (E05) |
+| SEC-7, SEC-8, SEC-10 | Spike and integration test: launched browser listens on loopback only, port differs per launch, no `--remote-allow-origins` in the command line | noj-driver (E03, E04) |
+| SEC-12 | Kill the engine mid-run on Windows; no browser child remains | noj-driver |
+| SEC-15, SEC-16 | Fuzz and property tests on the bridge decoder: oversized, malformed, and flooding events never panic and never reach the draft past the caps | noj-engine recorder (E05) |
 | SEC-20 | Fixture page with a password field: no keystroke value appears in any draft step | E05 |
 | SEC-21 | Lint rule fails the UI build on `{@html}` or `innerHTML` fed by page-derived data | /ui |
 | SEC-23, SEC-24 | CI check diffs the capability files; a new command or plugin permission requires a security-tagged reviewer | src-tauri |
 | SEC-27 | Test: no IPC command or event payload contains a secret value | src-tauri |
-| SEC-34, SEC-79 | Golden test across HTML, JUnit, JSON, logs, and CLI output with a known secret and its encoded forms | tl-engine (E07, E08) |
-| SEC-42 to SEC-44 | Test: login state file path is outside the workspace and `.testlite/`, is absent from the artifact index, and is gone after run end and cancel | E09, E15 |
+| SEC-34, SEC-79 | Golden test across HTML, JUnit, JSON, logs, and CLI output with a known secret and its encoded forms | noj-engine (E07, E08) |
+| SEC-42 to SEC-44 | Test: login state file path is outside the workspace and `.noj-test/`, is absent from the artifact index, and is gone after run end and cancel | E09, E15 |
 | SEC-54, SEC-55 | Test: workspace with a script step opens restricted; a changed script file drops trust | E13 |
-| SEC-59 to SEC-61 | Property tests over hostile paths (`..\`, `/etc`, `C:\`, `\\host\x`, `NUL`, `a:b`, links out of the root) on every store entry point | tl-store (E01) |
+| SEC-59 to SEC-61 | Property tests over hostile paths (`..\`, `/etc`, `C:\`, `\\host\x`, `NUL`, `a:b`, links out of the root) on every store entry point | noj-store (E01) |
 | SEC-67 | Zip-slip fixture: no file is written outside the target | E11 |
 | SEC-80, SEC-81 | Review gate; the dependency list is checked for captcha or stealth libraries | PR template |
 
@@ -267,7 +267,7 @@ A shared workspace is data written by someone else. Without scripts, the remaini
 | SEC-88 SBOM | One SBOM per release covering Cargo and npm trees (R17.2); a release is blocked if `cargo deny` or `npm audit` reports an unwaived high-severity advisory |
 | SEC-89 Updates | Off by default and opt-in (R17.3). An update never installs without confirmation, is verified by signature before install, and comes over HTTPS. A failed signature leaves the installed version untouched |
 | SEC-90 No telemetry | No analytics, crash upload, or update ping unless the user triggers it (D8, R17.4). Crash logs stay local and pass the masking filter (SEC-34) |
-| SEC-91 Per-user install | No admin rights (R17.1), so Testlite never needs elevated privileges and never runs a browser elevated |
+| SEC-91 Per-user install | No admin rights (R17.1), so noj-test never needs elevated privileges and never runs a browser elevated |
 
 ## 15. Open Questions
 

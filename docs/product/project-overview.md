@@ -1,6 +1,6 @@
 # Project overview
 
-Testlite is a desktop (and headless CLI) tool to record, edit, and run browser UI tests. Requirement IDs (`R1`, `D3`, `NFR-2`, `OP-4`) are defined in [requirements.md](requirements.md).
+noj-test is a desktop (and headless CLI) tool to record, edit, and run browser UI tests. Requirement IDs (`R1`, `D3`, `NFR-2`, `OP-4`) are defined in [requirements.md](requirements.md).
 
 ## Problem
 
@@ -47,4 +47,4 @@ Cloud grid or hosted execution, accounts, real-time collaboration, mobile-native
 
 ## Name
 
-"Testlite" is a placeholder (OP-1). Internal crates use the `tl-*` prefix and are renamed with the product.
+"noj-test" is a placeholder (OP-1). Internal crates use the `noj-*` prefix and are renamed with the product.

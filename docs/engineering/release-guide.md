@@ -15,12 +15,12 @@ Generate a new updater keypair only if the old one is lost: `cargo tauri signer 
 
 ## 2. Tag and build
 
-1. Bump `version` in `tauri.conf.json` (and the workspace `version` in `Cargo.toml` if they are kept in step); the workflow fails if the tag is not `v<testlite crate version>`.
+1. Bump `version` in `tauri.conf.json` (and the workspace `version` in `Cargo.toml` if they are kept in step); the workflow fails if the tag is not `v<noj-test crate version>`.
 2. `git tag v0.1.1 && git push origin v0.1.1`.
 3. The `windows` job builds the NSIS per-user installer (with updater artifacts), the portable zip, both size-gated at 15 MB (R12.1), runs the network-surface audit, generates SBOMs, and publishes a **draft** GitHub release with:
-   - `Nodra-NOJ-Test_<ver>_x64-setup.exe` (bundles `tl-cli.exe` and registers install dir on user `PATH`)
+   - `Nodra-NOJ-Test_<ver>_x64-setup.exe` (bundles `noj-cli.exe` and registers install dir on user `PATH`)
    - `Nodra-NOJ-Test_<ver>_x64_portable.zip`
-   - `tl-cli_<ver>_x64.zip` (standalone headless CLI)
+   - `noj-cli_<ver>_x64.zip` (standalone headless CLI)
    - `nodra-webtest-skill_<ver>.zip`
    - `latest.json` and the `*.sig` updater files
    - `*.cdx.json` SBOMs (Rust + UI)
@@ -40,7 +40,7 @@ Authenticode on the installer and the portable exe (skipped when no certificate 
 
 ```powershell
 signtool verify /pa Nodra-NOJ-Test_<ver>_x64-setup.exe
-signtool verify /pa testlite.exe   # inside the portable zip
+signtool verify /pa noj-test.exe   # inside the portable zip
 ```
 
 SBOM: open the release asset `*.cdx.json` (CycloneDX JSON) and diff it against the previous release, or load it in a dependency-audit tool. `cargo cyclonedx` output covers the Rust crates; `ui-sbom.json` covers the npm tree.

@@ -24,7 +24,7 @@ flowchart LR
 | Step detail | Below or beside the table: full target locator list with match counts, step timeout, soft-fail, notes |
 | Side panel | Console, network failures, current URL of the controlled page during a run (R15.4); locator tester (R15.3); hidden when idle |
 | Result strip | Per-step status icon plus label, duration, healed marker; selecting a failed step shows screenshot and error (R5.3, R9.2) |
-| Panels | Resizable; sizes remembered locally in the workspace's `.testlite/` folder, never in test files |
+| Panels | Resizable; sizes remembered locally in the workspace's `.noj-test/` folder, never in test files |
 | Window | Minimum 960 x 600 logical (CSS) px; three columns from 1200 px, side panel below the main area from 960 to 1199 px; rules below |
 
 Window and reflow:
@@ -173,7 +173,7 @@ Copy rule: a healed step is shown as `Healed`, never as plain `Passed`, in every
 
 ```text
 +------------------------------------------------------------------------------+
-| Testlite  [staging v] [Edge temp profile v]   [o Record] [> Run] [# Stop]    |
+| noj-test  [staging v] [Edge temp profile v]   [o Record] [> Run] [# Stop]    |
 +-----------+------------------------------------------------------+-----------+
 | Tests     | login-and-open-grid                    tags: smoke    | Console   |
 |  login    |  # Action        Target             Value    Opts     | (hidden   |
@@ -297,8 +297,8 @@ Direct, specific, never promotional. Sentence case. One name per concept: Test, 
 | Ambiguous locator | `Ambiguous: matches 3 elements` |
 | Fixed wait | `Fixed wait. Prefer waiting for an element or URL` |
 | Unknown variable | `Unknown variable {{baseUrl}}. Define it in the environment` |
-| No browser | `No Chrome or Edge found. Install one, then reopen Testlite` |
-| Newer file | `Opened read-only: this file was saved by a newer Testlite (schema 3)` |
+| No browser | `No Chrome or Edge found. Install one, then reopen noj-test` |
+| Newer file | `Opened read-only: this file was saved by a newer noj-test (schema 3)` |
 | External change | `File changed on disk. Reload or keep your edits` |
 | Secret field | `Password not recorded. Placeholder {{password}} added. Bind it to a secret`; action `Bind secret` (R3.6, R7.5) |
 | Disabled step | Badge label `Disabled`, step text struck through |
@@ -307,7 +307,7 @@ Direct, specific, never promotional. Sentence case. One name per concept: Test, 
 | Rate limit | `This suite would exceed 10 logins per 60 s. Reduce workers or reuse login state` |
 | Worker cap | `Using 2 workers instead of 4: not enough free memory for more` |
 
-Error template: `<Operation> failed: <cause> (<CODE>). <Next step>.` Example: `Run errored: Chrome exited during step 3 (BROWSER_EXITED). Check the profile flags, then run again.` Never `Something went wrong` when a cause is known. Error codes map to messages in one place in `tl-core`; details (masked of secrets, R7.5, R9.6) sit behind a `Details` disclosure. Secrets never appear in copy, tooltips, or toasts.
+Error template: `<Operation> failed: <cause> (<CODE>). <Next step>.` Example: `Run errored: Chrome exited during step 3 (BROWSER_EXITED). Check the profile flags, then run again.` Never `Something went wrong` when a cause is known. Error codes map to messages in one place in `noj-core`; details (masked of secrets, R7.5, R9.6) sit behind a `Details` disclosure. Secrets never appear in copy, tooltips, or toasts.
 
 ## 7. Empty states
 
@@ -378,7 +378,7 @@ Rules:
 
 ## 9. Accessibility (WCAG 2.2 AA)
 
-Target: WCAG 2.2 AA for the core flows (NFR-8). The accessibility target covers Testlite's own UI; the page under test is out of scope.
+Target: WCAG 2.2 AA for the core flows (NFR-8). The accessibility target covers noj-test's own UI; the page under test is out of scope.
 
 Core flows: (1) first run (3.1), (2) record (3.2), (3) edit steps in the table, (4) run and read results, (5) fix a failed step (3.3), (6) review healing (3.4), (7) manage environments.
 
@@ -409,7 +409,7 @@ Sizing: layouts use CSS px and relative units; icons are vector; verify at 100%,
 ## 10. Theming, tokens, and fonts
 
 - Themes: two, dark and light, with the same semantic token set.
-- Default follows the OS (`prefers-color-scheme`). The user's choice, made with the toggle in the top bar (far right), is stored in the app's own config, never in the workspace or the `.testlite/` folder, and wins over the OS.
+- Default follows the OS (`prefers-color-scheme`). The user's choice, made with the toggle in the top bar (far right), is stored in the app's own config, never in the workspace or the `.noj-test/` folder, and wins over the OS.
 - Tokens: three layers (primitive, semantic, component). Product UI uses semantic and component tokens only, never primitives. One tokens file, no copies: `.opendesign/testlite-ui/tokens.css` is the source for the mockups and the same file content ships to `/ui` unchanged.
 - Contrast contract (WCAG 2.2 AA, both themes, worst case over `--bg`, `--panel`, `--surface` plus hover and selected-row tints). Measured worst cases:
   - Text tokens (`--muted`, `--meta`, `--success`, `--warn`, `--danger`, `--accent-fg`) >= 4.5:1 (lowest 4.55:1: dark `--meta`; lowest in light 4.70:1: `--meta`).

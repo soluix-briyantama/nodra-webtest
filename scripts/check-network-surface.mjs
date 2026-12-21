@@ -29,7 +29,7 @@ for (const bad of ['connect-src', 'http:', 'https:', 'ws:', 'unsafe-eval']) {
 }
 
 // (c) inner crates must not depend on HTTP/TLS/updater crates.
-const tree = execFileSync('cargo', ['tree', '-e', 'normal', '-p', 'tl-core', '-p', 'tl-store', '-p', 'tl-engine', '-p', 'tl-driver', '-p', 'tl-cli', '--locked'], {
+const tree = execFileSync('cargo', ['tree', '-e', 'normal', '-p', 'noj-core', '-p', 'noj-store', '-p', 'noj-engine', '-p', 'noj-driver', '-p', 'noj-cli', '--locked'], {
   encoding: 'utf8',
   maxBuffer: 1 << 26,
   cwd: root,

@@ -2104,6 +2104,104 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2bf50223579dc7cdcfb3bfcacf7069ff68243f8c363f62ffa99cf000a6b9c451"
 
 [[package]]
+name = "noj-cli"
+version = "0.1.1"
+dependencies = [
+ "async-trait",
+ "clap",
+ "noj-core",
+ "noj-driver",
+ "noj-engine",
+ "noj-store",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+]
+
+[[package]]
+name = "noj-core"
+version = "0.1.1"
+dependencies = [
+ "png",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "ts-rs",
+ "zeroize",
+]
+
+[[package]]
+name = "noj-driver"
+version = "0.1.1"
+dependencies = [
+ "async-trait",
+ "base64 0.23.1",
+ "futures-util",
+ "noj-core",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tokio-tungstenite",
+ "tokio-util",
+ "win32job",
+]
+
+[[package]]
+name = "noj-engine"
+version = "0.1.1"
+dependencies = [
+ "async-trait",
+ "base64 0.23.1",
+ "noj-core",
+ "noj-driver",
+ "regex",
+ "rquickjs",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+]
+
+[[package]]
+name = "noj-store"
+version = "0.1.1"
+dependencies = [
+ "base64 0.23.1",
+ "keyring",
+ "noj-core",
+ "notify-debouncer-full",
+ "rusqlite",
+ "serde",
+ "serde-saphyr",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "ulid",
+ "zip",
+]
+
+[[package]]
+name = "noj-test"
+version = "0.1.1"
+dependencies = [
+ "async-trait",
+ "noj-core",
+ "noj-driver",
+ "noj-engine",
+ "noj-store",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tauri-plugin-updater",
+ "tokio-util",
+ "ts-rs",
+]
+
+[[package]]
 name = "notify"
 version = "9.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3922,25 +4020,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "testlite"
-version = "0.1.1"
-dependencies = [
- "async-trait",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tauri-plugin-updater",
- "tl-core",
- "tl-driver",
- "tl-engine",
- "tl-store",
- "tokio-util",
- "ts-rs",
-]
-
-[[package]]
 name = "thiserror"
 version = "1.0.69"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4018,85 +4097,6 @@ checksum = "abc840c238154d58f9e86b2792261edfde565a17696e1cda1a449de27979801a"
 dependencies = [
  "displaydoc",
  "zerovec",
-]
-
-[[package]]
-name = "tl-cli"
-version = "0.1.1"
-dependencies = [
- "async-trait",
- "clap",
- "serde_json",
- "tempfile",
- "tl-core",
- "tl-driver",
- "tl-engine",
- "tl-store",
- "tokio",
- "tokio-util",
-]
-
-[[package]]
-name = "tl-core"
-version = "0.1.1"
-dependencies = [
- "png",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "ts-rs",
- "zeroize",
-]
-
-[[package]]
-name = "tl-driver"
-version = "0.1.1"
-dependencies = [
- "async-trait",
- "base64 0.23.1",
- "futures-util",
- "serde",
- "serde_json",
- "tempfile",
- "tl-core",
- "tokio",
- "tokio-tungstenite",
- "tokio-util",
- "win32job",
-]
-
-[[package]]
-name = "tl-engine"
-version = "0.1.1"
-dependencies = [
- "async-trait",
- "base64 0.23.1",
- "regex",
- "rquickjs",
- "serde_json",
- "tempfile",
- "tl-core",
- "tl-driver",
- "tokio",
- "tokio-util",
-]
-
-[[package]]
-name = "tl-store"
-version = "0.1.1"
-dependencies = [
- "base64 0.23.1",
- "keyring",
- "notify-debouncer-full",
- "rusqlite",
- "serde",
- "serde-saphyr",
- "serde_json",
- "tempfile",
- "thiserror 2.0.21",
- "tl-core",
- "ulid",
- "zip",
 ]
 
 [[package]]

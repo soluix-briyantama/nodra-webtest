@@ -8,12 +8,12 @@ Accepted (2026-12-16).
 
 Command payloads cross the Tauri IPC boundary as JSON. The UI must see the same shapes the Rust side sends, including the error code set, or a renamed field fails only at runtime. [Tech stack TS-§3](tech-stack.md) left the generator open until the first IPC commands existed; E01 adds them (workspace open, create, recent, reload).
 
-Constraints: `tl-core` must not depend on Tauri or on UI tooling ([clean architecture CA-§8](clean-architecture.md)); the generated types must be reviewable in a PR; CI must fail when Rust and TypeScript disagree.
+Constraints: `noj-core` must not depend on Tauri or on UI tooling ([clean architecture CA-§8](clean-architecture.md)); the generated types must be reviewable in a PR; CI must fail when Rust and TypeScript disagree.
 
 ## Decision
 
 - Use `ts-rs` 12. DTOs live in `src-tauri/src/dto.rs` and derive `ts_rs::TS` with `#[ts(export)]`.
-- `ErrorCode` lives in `tl-core` and derives `TS` only behind the optional cargo feature `ts`; `src-tauri` enables it, so the core never depends on Tauri and has no `ts-rs` in its default tree.
+- `ErrorCode` lives in `noj-core` and derives `TS` only behind the optional cargo feature `ts`; `src-tauri` enables it, so the core never depends on Tauri and has no `ts-rs` in its default tree.
 - Output goes to `ui/src/lib/ipc/generated/` (set by `TS_RS_EXPORT_DIR` in `.cargo/config.toml`). The files are committed and excluded from lint.
 - `cargo test --workspace` regenerates them; CI then fails if `git status --porcelain -- ui/src/lib/ipc/generated` is not empty.
 - The UI imports the types only through `ui/src/lib/ipc/index.ts`, the single module that touches `@tauri-apps/api`.

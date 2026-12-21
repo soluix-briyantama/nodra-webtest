@@ -6,7 +6,7 @@ export function describeError(e: IpcError, operation = 'Request'): string {
   const f = (cause: string, next: string) => `${operation} failed: ${cause} (${e.code}). ${next}.`;
   switch (e.code) {
     case 'NOT_A_WORKSPACE':
-      return f('this folder is not a workspace', 'Choose a folder that contains testlite.workspace.yml, or create a workspace there');
+      return f('this folder is not a workspace', 'Choose a folder that contains noj-test.workspace.yml, or create a workspace there');
     case 'WORKSPACE_EXISTS':
       return f('this folder already holds a workspace', 'Open it instead, or choose another folder');
     case 'INVALID_PATH':

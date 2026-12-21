@@ -1,5 +1,5 @@
 [package]
-name = "testlite"
+name = "noj-test"
 edition.workspace = true
 version.workspace = true
 publish.workspace = true
@@ -13,10 +13,10 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = [] }
-tl-core = { path = "../crates/tl-core", features = ["ts"] }
-tl-engine = { path = "../crates/tl-engine", features = ["scripting"] }
-tl-driver = { path = "../crates/tl-driver", features = ["webdriver"] }
-tl-store = { path = "../crates/tl-store" }
+noj-core = { path = "../crates/noj-core", features = ["ts"] }
+noj-engine = { path = "../crates/noj-engine", features = ["scripting"] }
+noj-driver = { path = "../crates/noj-driver", features = ["webdriver"] }
+noj-store = { path = "../crates/noj-store" }
 tauri-plugin-dialog = "2"
 tauri-plugin-updater = "2"
 serde = { version = "1", features = ["derive"] }

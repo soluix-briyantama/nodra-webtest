@@ -2,16 +2,16 @@
 import { execFileSync } from 'node:child_process';
 
 const ALLOWED = {
-  'tl-core': [],
-  'tl-driver': ['tl-core'],
-  'tl-store': ['tl-core'],
-  'tl-engine': ['tl-core', 'tl-driver'],
-  'tl-cli': ['tl-core', 'tl-engine', 'tl-driver', 'tl-store'],
-  testlite: ['tl-core', 'tl-engine', 'tl-driver', 'tl-store'],
+  'noj-core': [],
+  'noj-driver': ['noj-core'],
+  'noj-store': ['noj-core'],
+  'noj-engine': ['noj-core', 'noj-driver'],
+  'noj-cli': ['noj-core', 'noj-engine', 'noj-driver', 'noj-store'],
+  'noj-test': ['noj-core', 'noj-engine', 'noj-driver', 'noj-store'],
 };
 const CORE_BANNED = ['tokio', 'rusqlite', 'keyring'];
 const TAURI_BANNED = ['tauri', 'wry', 'tao', 'webview2-com', 'webkit2gtk'];
-const NO_TAURI = ['tl-core', 'tl-engine', 'tl-driver', 'tl-store', 'tl-cli'];
+const NO_TAURI = ['noj-core', 'noj-engine', 'noj-driver', 'noj-store', 'noj-cli'];
 
 const run = (args) =>
   execFileSync('cargo', args, { encoding: 'utf8', maxBuffer: 1 << 28 });
@@ -54,7 +54,7 @@ const banned = (pkg, list, why) => {
   const t = tree(pkg);
   for (const b of list) if (t.has(b)) errors.push(`${pkg} depends on ${b} (${why})`);
 };
-banned('tl-core', CORE_BANNED, 'core purity, CA-§5');
+banned('noj-core', CORE_BANNED, 'core purity, CA-§5');
 for (const c of NO_TAURI) banned(c, TAURI_BANNED, 'no Tauri below src-tauri, CA-§8');
 
 if (errors.length) {

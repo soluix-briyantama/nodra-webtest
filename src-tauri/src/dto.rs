@@ -2,12 +2,12 @@
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
-use tl_core::{
+use noj_core::{
     ActionKind, Applied, EditCommand, ErrorCode, Geolocation, IssueCode, Param, Profile,
     ProfileIssue, Step, StepResult, TestHeader, ValidationIssue, Viewport,
 };
-use tl_driver::detect::{DetectedBrowser, Detection};
-use tl_store::{
+use noj_driver::detect::{DetectedBrowser, Detection};
+use noj_store::{
     AppSettings, ChangeKind, HistoryCursor, HistoryFilter, HistoryPage, HistoryStatus, ReadOnly,
     RecentEntry, RunDetail, RunRow, RunTestDetail, StoreError, TestSummary, TestView,
     WorkspaceChange, WorkspaceInfo,
@@ -39,8 +39,8 @@ pub struct ScriptLocationDto {
     pub preview: String,
 }
 
-impl From<tl_store::ScriptLocation> for ScriptLocationDto {
-    fn from(s: tl_store::ScriptLocation) -> Self {
+impl From<noj_store::ScriptLocation> for ScriptLocationDto {
+    fn from(s: noj_store::ScriptLocation) -> Self {
         Self {
             test_path: s.test_path,
             step_id: s.step_id,
@@ -249,7 +249,7 @@ impl From<TestView> for TestDocDto {
                 let header = v
                     .raw
                     .as_deref()
-                    .and_then(|r| tl_store::from_yaml::<TestHeader>(&v.path, r).ok());
+                    .and_then(|r| noj_store::from_yaml::<TestHeader>(&v.path, r).ok());
                 let text = |x: Option<serde_json::Value>| match x {
                     Some(serde_json::Value::String(s)) => Some(s),
                     _ => None,
@@ -657,7 +657,7 @@ impl From<RunDetail> for RunDetailDto {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tl_store::StoreError;
+    use noj_store::StoreError;
 
     fn run_row() -> RunRow {
         RunRow {
@@ -772,7 +772,7 @@ mod tests {
 
     #[test]
     fn profile_save_dto_shape() {
-        use tl_core::{IssueSeverity, ProfileIssueCode};
+        use noj_core::{IssueSeverity, ProfileIssueCode};
         let v = serde_json::to_value(ProfileSaveDto {
             saved: false,
             issues: vec![ProfileIssue {
@@ -855,8 +855,8 @@ mod tests {
 
     #[test]
     fn test_doc_serializes_locator_target_as_compact_json() {
-        let mut t = tl_core::Test::new(
-            tl_core::TestId::parse("01JF3QA1B2C3D4E5F6G7H8J9KM").unwrap(),
+        let mut t = noj_core::Test::new(
+            noj_core::TestId::parse("01JF3QA1B2C3D4E5F6G7H8J9KM").unwrap(),
             "T".into(),
         );
         let step: Step = serde_json::from_value(serde_json::json!({
@@ -1044,8 +1044,8 @@ pub struct EnvironmentDto {
     pub login_rate_limit: Option<LoginRateLimitDto>,
 }
 
-impl From<tl_core::EnvironmentFile> for EnvironmentDto {
-    fn from(e: tl_core::EnvironmentFile) -> Self {
+impl From<noj_core::EnvironmentFile> for EnvironmentDto {
+    fn from(e: noj_core::EnvironmentFile) -> Self {
         Self {
             name: e.name,
             base_url: e.base_url,
@@ -1059,15 +1059,15 @@ impl From<tl_core::EnvironmentFile> for EnvironmentDto {
     }
 }
 
-impl From<EnvironmentDto> for tl_core::EnvironmentFile {
+impl From<EnvironmentDto> for noj_core::EnvironmentFile {
     fn from(d: EnvironmentDto) -> Self {
         Self {
-            schema_version: tl_core::ENV_SCHEMA_VERSION,
+            schema_version: noj_core::ENV_SCHEMA_VERSION,
             name: d.name,
             base_url: d.base_url.filter(|s| !s.trim().is_empty()),
             variables: d.variables,
             secrets: d.secrets.into_iter().collect(),
-            login_rate_limit: d.login_rate_limit.map(|r| tl_core::LoginRateLimit {
+            login_rate_limit: d.login_rate_limit.map(|r| noj_core::LoginRateLimit {
                 max_logins: r.max_logins,
                 window_seconds: r.window_seconds,
             }),
@@ -1085,7 +1085,7 @@ pub enum ReportFormatDto {
     Json,
 }
 
-impl From<ReportFormatDto> for tl_store::ReportFormat {
+impl From<ReportFormatDto> for noj_store::ReportFormat {
     fn from(f: ReportFormatDto) -> Self {
         match f {
             ReportFormatDto::Html => Self::Html,
@@ -1104,8 +1104,8 @@ pub struct FfmpegStatusDto {
     pub version: Option<String>,
 }
 
-impl From<tl_driver::video::FfmpegStatus> for FfmpegStatusDto {
-    fn from(s: tl_driver::video::FfmpegStatus) -> Self {
+impl From<noj_driver::video::FfmpegStatus> for FfmpegStatusDto {
+    fn from(s: noj_driver::video::FfmpegStatus) -> Self {
         Self {
             available: s.available,
             path: s.path,
@@ -1138,8 +1138,8 @@ pub struct SuiteDto {
     pub workers: Option<u32>,
 }
 
-impl From<tl_core::SuiteFile> for SuiteDto {
-    fn from(s: tl_core::SuiteFile) -> Self {
+impl From<noj_core::SuiteFile> for SuiteDto {
+    fn from(s: noj_core::SuiteFile) -> Self {
         Self {
             name: s.name,
             tests: s.tests,
@@ -1155,10 +1155,10 @@ impl From<tl_core::SuiteFile> for SuiteDto {
     }
 }
 
-impl From<SuiteDto> for tl_core::SuiteFile {
+impl From<SuiteDto> for noj_core::SuiteFile {
     fn from(d: SuiteDto) -> Self {
         Self {
-            schema_version: tl_core::SUITE_SCHEMA_VERSION,
+            schema_version: noj_core::SUITE_SCHEMA_VERSION,
             name: d.name,
             tests: d.tests,
             tag_expression: d.tag_expression.filter(|s| !s.trim().is_empty()),
@@ -1168,7 +1168,7 @@ impl From<SuiteDto> for tl_core::SuiteFile {
             profile: d.profile.filter(|s| !s.trim().is_empty()),
             retries: d.retries,
             fail_fast: d.fail_fast,
-            workers: d.workers.map(tl_core::WorkersSpec::Fixed),
+            workers: d.workers.map(noj_core::WorkersSpec::Fixed),
             extra: Default::default(),
         }
     }
@@ -1195,11 +1195,11 @@ pub struct HealProposalDto {
     pub status: String,
     pub primary_locator_json: Option<String>,
     pub fallback_locator_json: Option<String>,
-    pub candidates: Vec<tl_core::HealCandidate>,
+    pub candidates: Vec<noj_core::HealCandidate>,
 }
 
-impl From<tl_store::HealProposal> for HealProposalDto {
-    fn from(p: tl_store::HealProposal) -> Self {
+impl From<noj_store::HealProposal> for HealProposalDto {
+    fn from(p: noj_store::HealProposal) -> Self {
         Self {
             run_id: p.run_id,
             step_id: p.step_id,
@@ -1230,8 +1230,8 @@ pub struct ElementHealthDto {
     pub last_failure_at: Option<String>,
 }
 
-impl From<tl_store::ElementHealth> for ElementHealthDto {
-    fn from(h: tl_store::ElementHealth) -> Self {
+impl From<noj_store::ElementHealth> for ElementHealthDto {
+    fn from(h: noj_store::ElementHealth) -> Self {
         Self {
             element_key: h.element_key,
             total_runs: u32::try_from(h.total_runs).unwrap_or(u32::MAX),
@@ -1259,7 +1259,7 @@ pub struct ImportPreviewTestDto {
 pub struct ImportPreviewDto {
     pub tests: Vec<ImportPreviewTestDto>,
     pub conflicts: Vec<String>,
-    pub unmapped: Vec<tl_core::UnmappedItem>,
+    pub unmapped: Vec<noj_core::UnmappedItem>,
     pub warnings: Vec<String>,
 }
 

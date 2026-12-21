@@ -35,7 +35,7 @@
 | Installer | Tauri bundler, NSIS in per-user mode (no admin, R17.1); portable build from the same binary |
 | Signing, SBOM | Authenticode on Windows, notarization on macOS (R17.2); one SBOM per release covering Cargo and npm trees |
 | IPC permissions | Tauri 2 capability files list only the commands the UI needs; no shell or filesystem plugin exposed to the WebView |
-| Headless | `tl-cli` never links `tauri` (R11.4, [ADR-0008](adr/0008-one-engine-gui-and-cli.md)) |
+| Headless | `noj-cli` never links `tauri` (R11.4, [ADR-0008](adr/0008-one-engine-gui-and-cli.md)) |
 
 Points the prototype SHALL settle (R12.8):
 
@@ -55,7 +55,7 @@ Points the prototype SHALL settle (R12.8):
 | Step table | Own component with row virtualization; keyboard reordering and move up/down commands (R2.3, R2.4) |
 | Undo and redo | Command stack in the UI over the core's edit commands (R2.3) |
 | Accessibility | WCAG 2.2 AA for core flows (NFR-8); semantic table, focus management, non-drag alternatives |
-| IPC types | `ts-rs` 12 on the DTOs in `src-tauri`; `ErrorCode` via the optional `ts` feature of `tl-core`; generated files committed in `ui/src/lib/ipc/generated/` and checked for drift in CI ([ADR-0011](adr/0011-ipc-types-ts-rs.md)) |
+| IPC types | `ts-rs` 12 on the DTOs in `src-tauri`; `ErrorCode` via the optional `ts` feature of `noj-core`; generated files committed in `ui/src/lib/ipc/generated/` and checked for drift in CI ([ADR-0011](adr/0011-ipc-types-ts-rs.md)) |
 
 Rules:
 
@@ -75,13 +75,13 @@ Rules:
 | Parallel tests | One task per worker, bounded by the memory-aware worker count (R10.3, R12.6) |
 | Blocking work | `rusqlite` and file IO run on `spawn_blocking` or a dedicated writer thread, never on the async executor |
 
-The engine owns the runtime. Tauri's runtime and the CLI's `#[tokio::main]` both hand the engine a handle; `tl-core` has no async and no IO (clean separation, see [clean architecture](clean-architecture.md)).
+The engine owns the runtime. Tauri's runtime and the CLI's `#[tokio::main]` both hand the engine a handle; `noj-core` has no async and no IO (clean separation, see [clean architecture](clean-architecture.md)).
 
 ---
 
 ## TS-§5. CDP: `tokio-tungstenite` over `chromiumoxide`
 
-Decision: implement a small CDP client in `tl-driver` on `tokio-tungstenite` plus `serde_json`. Do not depend on `chromiumoxide`.
+Decision: implement a small CDP client in `noj-driver` on `tokio-tungstenite` plus `serde_json`. Do not depend on `chromiumoxide`.
 
 | Criterion | Own client | `chromiumoxide` |
 |---|---|---|
@@ -94,7 +94,7 @@ Decision: implement a small CDP client in `tl-driver` on `tokio-tungstenite` plu
 
 Method families used (names are CDP methods; confirm against the protocol viewer before coding): `Target` (attach, auto-attach, create, close), `Page` (navigate, lifecycle, screenshot, `addScriptToEvaluateOnNewDocument`, dialogs, file chooser), `Runtime` (evaluate, call function, `addBinding`), `DOM` and `Input` (dispatch mouse and key events), `Network` and `Log` (failure evidence for R5.3), `Emulation` (viewport, locale, timezone, geolocation, R6.3), `Browser` (permissions, downloads, R6.3, R18.6).
 
-Launch mechanics (Proposed, prototype validates): start the browser with `--remote-debugging-port=0` and a Testlite-owned user data directory, read the `DevToolsActivePort` file for the port, then connect to the browser WebSocket endpoint. A debugging pipe is not used; Windows handle inheritance makes it harder to keep portable.
+Launch mechanics (Proposed, prototype validates): start the browser with `--remote-debugging-port=0` and a noj-test-owned user data directory, read the `DevToolsActivePort` file for the port, then connect to the browser WebSocket endpoint. A debugging pipe is not used; Windows handle inheritance makes it harder to keep portable.
 
 Re-evaluate `chromiumoxide` if the own client grows past the methods the port needs or the prototype shows a maintenance cost the size win does not justify.
 
@@ -105,12 +105,12 @@ Re-evaluate `chromiumoxide` if the own client grows past the methods the port ne
 | Need | Choice |
 |---|---|
 | Protocol | W3C WebDriver over HTTP via `thirtyfour` (tokio based) |
-| Drivers | The browser's own driver found on the machine (geckodriver, safaridriver); Testlite never downloads one (D1, R6.5) |
+| Drivers | The browser's own driver found on the machine (geckodriver, safaridriver); noj-test never downloads one (D1, R6.5) |
 | Missing driver | Clear message with where to get it (R6.5) |
 | Safari | In or out of scope per OP-4 |
 | Capability gaps | Classic WebDriver offers no console or network capture; the adapter reports a capability set, and the engine omits that evidence from failure captures instead of faking it ([ADR-0004](adr/0004-driver-port-cdp-and-webdriver.md)) |
 
-`thirtyfour` is confined to the `webdriver` module of `tl-driver` behind a Cargo feature, so Fase 1A builds do not pay for it. Chrome and Edge never use this adapter (D2).
+`thirtyfour` is confined to the `webdriver` module of `noj-driver` behind a Cargo feature, so Fase 1A builds do not pay for it. Chrome and Edge never use this adapter (D2).
 
 ---
 
@@ -139,7 +139,7 @@ Conventions live in [database standards](../engineering/database-standards.md).
 | Change detection | A file watcher (`notify`) plus content hash before write, so outside edits are detected and unsaved edits are never overwritten silently (R1.5) |
 | Newer schema | Open read-only with an explanation (R1.4) |
 
-Crate decision. `serde_yaml` is archived and deprecated, so the workspace uses `serde-saphyr` 3.1 (block style, 2-space indent), hidden behind `tl-store`'s `yaml` module. It passed the four tests (byte-identical round-trip, stable key order, line and column in parse errors, LF/2-space/single trailing newline output). Unknown keys ride in a `serde_json::Map` and are written after the known keys. See [ADR-0010](adr/0010-yaml-crate.md).
+Crate decision. `serde_yaml` is archived and deprecated, so the workspace uses `serde-saphyr` 3.1 (block style, 2-space indent), hidden behind `noj-store`'s `yaml` module. It passed the four tests (byte-identical round-trip, stable key order, line and column in parse errors, LF/2-space/single trailing newline output). Unknown keys ride in a `serde_json::Map` and are written after the known keys. See [ADR-0010](adr/0010-yaml-crate.md).
 
 ---
 
@@ -147,8 +147,8 @@ Crate decision. `serde_yaml` is archived and deprecated, so the workspace uses `
 
 | Need | Approach |
 |---|---|
-| Engine | `rquickjs` binding to QuickJS, embedded in `tl-engine` behind a Cargo feature (R14.1) |
-| Sandbox | No filesystem, network, or process APIs; only the Testlite API (`page.evaluate`, variable get and set, logging, assertions) (R14.2) |
+| Engine | `rquickjs` binding to QuickJS, embedded in `noj-engine` behind a Cargo feature (R14.1) |
+| Sandbox | No filesystem, network, or process APIs; only the noj-test API (`page.evaluate`, variable get and set, logging, assertions) (R14.2) |
 | Limits | Memory limit and an interrupt handler for time limit; exceeding either fails the step with a clear error (R14.3) |
 | Page access | `page.evaluate` goes through the `BrowserDriver` port, so scripts run on both adapters |
 | Trust | A workspace containing scripts opens in restricted mode until trusted (R14.4, NFR-7) |
@@ -163,8 +163,8 @@ Nothing in Fase 1A to 3 depends on a JS engine; the feature flag keeps QuickJS o
 |---|---|
 | Store | `keyring` crate: Windows Credential Manager, macOS Keychain, Secret Service on Linux (R7.5) |
 | Reference | A secret variable is named in workspace files; the value lives only in the store (R1.6) |
-| Masking | A single masking filter in `tl-engine` applied to logs, step results, reports, and artifact text before they leave the engine (R7.5, R9.6) |
-| No store available | `tl-cli` reads secrets from environment variables (R11.5); the GUI shows a clear error |
+| Masking | A single masking filter in `noj-engine` applied to logs, step results, reports, and artifact text before they leave the engine (R7.5, R9.6) |
+| No store available | `noj-cli` reads secrets from environment variables (R11.5); the GUI shows a clear error |
 | Login state | Saved browser storage state from R18.7 is treated as a secret and kept in the per-run temp folder, never the workspace |
 
 Ships in Fase 1B with the recorder, because the recorder needs a placeholder for password fields (R3.6). Until then Fase 1A tests contain no secrets (R1.6).
@@ -209,7 +209,7 @@ If a budget is missed, the Fase 0 sign-off records the measured value and the ow
 | Alternative | Rejected because |
 |---|---|
 | **Electron** | Ships a full Chromium plus Node (typically well over 80 MB installed and a high idle footprint), which cannot meet R12.1 and R12.3; the user already has a browser (D1) |
-| **Java / Eclipse (Katalon-style)** | The problem Testlite exists to remove: large install, JVM memory, slow start, account tie-in |
+| **Java / Eclipse (Katalon-style)** | The problem noj-test exists to remove: large install, JVM memory, slow start, account tie-in |
 | **Bundled Playwright (Node plus browser builds)** | Adds a runtime and downloaded browser binaries, violating D1 and R12.1; ties us to its browser versions instead of the user's Chrome and Edge |
 | **Extension-based recorder** | Needs per-browser extension install and store policies, cannot attach in every context, and breaks D6; CDP injection needs no install ([ADR-0006](adr/0006-recorder-by-injection.md)) |
 | **`chromiumoxide`** | See TS-§5 |

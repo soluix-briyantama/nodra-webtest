@@ -1,5 +1,5 @@
 // Fails when skills/nodra-webtest/ is missing files, has invalid frontmatter,
-// drifts from ActionKind or tl-cli subcommands, or exceeds the 200 KB size cap.
+// drifts from ActionKind or noj-cli subcommands, or exceeds the 200 KB size cap.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -47,17 +47,17 @@ if (!fmMatch) {
   }
 }
 
-// Parse ActionKind::name() serialized names from crates/tl-core/src/testcase.rs
-const testcaseRs = readFileSync(join(root, 'crates', 'tl-core', 'src', 'testcase.rs'), 'utf8');
+// Parse ActionKind::name() serialized names from crates/noj-core/src/testcase.rs
+const testcaseRs = readFileSync(join(root, 'crates', 'noj-core', 'src', 'testcase.rs'), 'utf8');
 const nameFnMatch = testcaseRs.match(/pub fn name\(self\) -> &'static str\s*\{\s*match self\s*\{([\s\S]*?)\}\s*\}/);
 if (!nameFnMatch) {
-  errors.push('could not locate ActionKind::name() in crates/tl-core/src/testcase.rs');
+  errors.push('could not locate ActionKind::name() in crates/noj-core/src/testcase.rs');
 }
 const actions = nameFnMatch
   ? [...nameFnMatch[1].matchAll(/Self::\w+\s*=>\s*"([^"]+)"/g)].map((m) => m[1])
   : [];
 if (actions.length === 0) {
-  errors.push('parsed 0 ActionKind names from crates/tl-core/src/testcase.rs');
+  errors.push('parsed 0 ActionKind names from crates/noj-core/src/testcase.rs');
 }
 const schemaDoc = contents['references/workspace-schema.md'] ?? '';
 for (const action of actions) {
@@ -66,21 +66,21 @@ for (const action of actions) {
   }
 }
 
-// Parse top-level subcommands from build_cli() in crates/tl-cli/src/main.rs
-const cliMainRs = readFileSync(join(root, 'crates', 'tl-cli', 'src', 'main.rs'), 'utf8');
+// Parse top-level subcommands from build_cli() in crates/noj-cli/src/main.rs
+const cliMainRs = readFileSync(join(root, 'crates', 'noj-cli', 'src', 'main.rs'), 'utf8');
 const buildCliMatch = cliMainRs.match(/fn build_cli\(\) -> Command\s*\{([\s\S]*?)\n\}/);
 if (!buildCliMatch) {
-  errors.push('could not locate build_cli() in crates/tl-cli/src/main.rs');
+  errors.push('could not locate build_cli() in crates/noj-cli/src/main.rs');
 }
 const subcommands = buildCliMatch
   ? [...buildCliMatch[1].matchAll(/\.subcommand\(\s*Command::new\("([^"]+)"\)/g)].map((m) => m[1])
   : [];
 if (subcommands.length === 0) {
-  errors.push('parsed 0 CLI subcommands from crates/tl-cli/src/main.rs');
+  errors.push('parsed 0 CLI subcommands from crates/noj-cli/src/main.rs');
 }
 const cliDoc = contents['references/cli-reference.md'] ?? '';
 for (const sub of subcommands) {
-  if (!cliDoc.includes(`\`${sub}\``) && !cliDoc.includes(`tl-cli ${sub}`)) {
+  if (!cliDoc.includes(`\`${sub}\``) && !cliDoc.includes(`noj-cli ${sub}`)) {
     errors.push(`CLI subcommand '${sub}' missing from skills/nodra-webtest/references/cli-reference.md`);
   }
 }

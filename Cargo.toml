@@ -1,11 +1,11 @@
 [workspace]
 resolver = "2"
 members = [
-  "crates/tl-core",
-  "crates/tl-engine",
-  "crates/tl-driver",
-  "crates/tl-store",
-  "crates/tl-cli",
+  "crates/noj-core",
+  "crates/noj-engine",
+  "crates/noj-driver",
+  "crates/noj-store",
+  "crates/noj-cli",
   "src-tauri",
 ]
 

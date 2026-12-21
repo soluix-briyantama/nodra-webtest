@@ -18,7 +18,7 @@ pub async fn app_settings_get(state: State<'_, AppState>) -> Result<AppSettingsD
     let settings = Arc::clone(&state.settings);
     tauri::async_runtime::spawn_blocking(move || Ok(AppSettingsDto::from(settings.get()?)))
         .await
-        .map_err(|e| IpcError::new(tl_core::ErrorCode::Internal, e.to_string()))?
+        .map_err(|e| IpcError::new(noj_core::ErrorCode::Internal, e.to_string()))?
 }
 
 #[tauri::command]
@@ -29,7 +29,7 @@ pub async fn app_settings_set_update_check(
     let settings = Arc::clone(&state.settings);
     tauri::async_runtime::spawn_blocking(move || Ok(settings.set_update_check(enabled)?))
         .await
-        .map_err(|e| IpcError::new(tl_core::ErrorCode::Internal, e.to_string()))?
+        .map_err(|e| IpcError::new(noj_core::ErrorCode::Internal, e.to_string()))?
 }
 
 #[tauri::command]
@@ -70,7 +70,7 @@ pub async fn update_install(app: AppHandle, state: State<'_, AppState>) -> Resul
         .take()
         .ok_or_else(|| {
             IpcError::new(
-                tl_core::ErrorCode::UpdateFailed,
+                noj_core::ErrorCode::UpdateFailed,
                 "no update pending; check for updates first",
             )
         })?;
@@ -82,7 +82,7 @@ pub async fn update_install(app: AppHandle, state: State<'_, AppState>) -> Resul
 }
 
 fn updater_error(e: tauri_plugin_updater::Error) -> IpcError {
-    IpcError::new(tl_core::ErrorCode::UpdateFailed, e.to_string())
+    IpcError::new(noj_core::ErrorCode::UpdateFailed, e.to_string())
 }
 
 #[cfg(test)]

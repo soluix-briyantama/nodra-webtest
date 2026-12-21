@@ -4,7 +4,7 @@
 
 ## 1. Produk
 
-Testlite (nama sementara, OP-1) adalah aplikasi desktop plus CLI tanpa antarmuka untuk merekam, mengedit, dan menjalankan tes UI browser. Offline, tanpa akun, tanpa browser bawaan, di bawah 15 MB *(proposal)*.
+noj-test (nama sementara, OP-1) adalah aplikasi desktop plus CLI tanpa antarmuka untuk merekam, mengedit, dan menjalankan tes UI browser. Offline, tanpa akun, tanpa browser bawaan, di bawah 15 MB *(proposal)*.
 
 ## 2. Pengguna dan pekerjaan
 
@@ -45,7 +45,7 @@ Testlite (nama sementara, OP-1) adalah aplikasi desktop plus CLI tanpa antarmuka
 |---|---|---|
 | Jalankan pertama kali | Buka aplikasi | Tes hasil rekaman berwarna hijau dalam <= 5 menit ([flow](../design/app-flow.md#1-first-run)) |
 | Perbaiki langkah yang gagal | Run gagal | Locator dipromosikan, run dilanjutkan dari langkah itu (R15.5) |
-| Run di CI | `testlite run` | Exit code 0 / 1 / 2 / 3 (R11.3) |
+| Run di CI | `noj-cli run` | Exit code 0 / 1 / 2 / 3 (R11.3) |
 | Bagikan tes | Git push | Diff hanya menampilkan perubahan langkah (D3) |
 
 ## 6. Kebutuhan non-fungsional (ringkasan)

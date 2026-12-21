@@ -6,15 +6,15 @@ Accepted (D1, D2).
 
 ## Context
 
-Selenium needs a driver binary that matches the browser version; Katalon and Playwright ship or download their own browsers and drivers. Testlite must install under 15 MB (R12.1) and start a first test within 5 minutes of install, with no setup beyond having Chrome or Edge ([project overview](../../product/project-overview.md)). Chrome and Edge are Chromium browsers and expose the Chrome DevTools Protocol (CDP) on a debugging port, with no separate driver.
+Selenium needs a driver binary that matches the browser version; Katalon and Playwright ship or download their own browsers and drivers. noj-test must install under 15 MB (R12.1) and start a first test within 5 minutes of install, with no setup beyond having Chrome or Edge ([project overview](../../product/project-overview.md)). Chrome and Edge are Chromium browsers and expose the Chrome DevTools Protocol (CDP) on a debugging port, with no separate driver.
 
 ## Decision
 
-- Testlite uses the Chrome or Edge already installed. It never ships or downloads a browser or a driver binary for Chromium browsers (D1, R6.6).
-- Chrome and Edge are driven directly over CDP (Fase 1A), by an own client in `tl-driver` ([TS-§5](../tech-stack.md)).
+- noj-test uses the Chrome or Edge already installed. It never ships or downloads a browser or a driver binary for Chromium browsers (D1, R6.6).
+- Chrome and Edge are driven directly over CDP (Fase 1A), by an own client in `noj-driver` ([TS-§5](../tech-stack.md)).
 - Browser detection covers Windows, macOS, and Linux; the user picks one per profile (R6.1).
 - Launch uses a dedicated temporary user data directory by default so tests never touch the user's real profile; a persistent profile is opt-in (R6.2).
-- Every browser process Testlite launched is closed at run end, on cancel, and on app exit (R6.4); on Windows a Job Object ties children to the engine process.
+- Every browser process noj-test launched is closed at run end, on cancel, and on app exit (R6.4); on Windows a Job Object ties children to the engine process.
 - If no supported browser is found, the first screen says so and links the install page; nothing is downloaded (R6.6).
 - Browser version is not pinned. Only stable CDP domains are used, and the browser version is stored in every report (R9.6).
 

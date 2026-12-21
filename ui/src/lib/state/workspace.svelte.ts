@@ -3,7 +3,7 @@ import { tests } from './tests.svelte';
 import type { IpcError, RecentEntryDto, WorkspaceChangedDto, WorkspaceInfoDto } from '../ipc';
 
 /** The workspace manifest file. */
-export const MANIFEST = 'testlite.workspace.yml';
+export const MANIFEST = 'noj-test.workspace.yml';
 
 class WorkspaceState {
   info = $state.raw<WorkspaceInfoDto | null>(null);

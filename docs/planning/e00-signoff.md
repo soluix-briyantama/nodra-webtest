@@ -35,7 +35,7 @@ Open item: killing the browser process tree leaves processes behind in Chrome (1
 
 ## Recorder spike (R3.1 spike, Q-04, SEC-19) (details: [injection spike](e00-injection-spike.md))
 
-- Isolated world `tl-agent` observed a capture-phase `click` on `document` for a real `Input.dispatchMouseEvent` click on an Angular button; payload `id: "ng-btn"` on Chrome and Edge. No main-world fallback needed. No extension installed.
+- Isolated world `noj-agent` observed a capture-phase `click` on `document` for a real `Input.dispatchMouseEvent` click on an Angular button; payload `id: "ng-btn"` on Chrome and Edge. No main-world fallback needed. No extension installed.
 - The binding fired from the isolated context with and without `executionContextName`.
 - Under `script-src 'none'` the injected script still ran and the binding fired.
 - Not covered: events other than click, iframes and OOPIFs, the `setAutoAttach` / `waitForDebuggerOnStart` flow. Q-04 stays open for those.

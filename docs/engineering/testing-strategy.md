@@ -1,6 +1,6 @@
 # Testing Strategy
 
-How Testlite is tested: layers, tools, fixtures, budgets, and CI. Requirement tokens (R5.4, D7, NFR-8) are defined in [requirements](../product/requirements.md); `TS-§n` refers to [tech stack](../architecture/tech-stack.md). Entities are in [domain model](../architecture/domain-model.md); the driver port is in [ADR-0004](../architecture/adr/0004-driver-port-cdp-and-webdriver.md). Tool names and numbers marked *(proposal)* are fixed by the owning epic's design (D11). Open questions are Q-nn in section 14.
+How noj-test is tested: layers, tools, fixtures, budgets, and CI. Requirement tokens (R5.4, D7, NFR-8) are defined in [requirements](../product/requirements.md); `TS-§n` refers to [tech stack](../architecture/tech-stack.md). Entities are in [domain model](../architecture/domain-model.md); the driver port is in [ADR-0004](../architecture/adr/0004-driver-port-cdp-and-webdriver.md). Tool names and numbers marked *(proposal)* are fixed by the owning epic's design (D11). Open questions are Q-nn in section 14.
 
 ---
 
@@ -24,8 +24,8 @@ Out of scope: testing Chrome, Edge, or WebView2 themselves; load testing (D12); 
 
 | Layer | Scope | Driver | Speed target *(proposal)* | Runs in | Epics |
 |---|---|---|---|---|---|
-| L1 Unit and property | `tl-core` types, step validation, variable resolution, locator ranking; `tl-store` file round-trip and migrations | none | whole layer < 30 s | every push, all OS | E01, E02, E06, E08 |
-| L2 Engine (fake driver) | `tl-engine` run loop, auto-wait, retries, soft-fail, cancel, healing, widget adapters logic | `FakeDriver` in memory | < 2 min | every push, all OS | E03, E09, E12, E16 |
+| L1 Unit and property | `noj-core` types, step validation, variable resolution, locator ranking; `noj-store` file round-trip and migrations | none | whole layer < 30 s | every push, all OS | E01, E02, E06, E08 |
+| L2 Engine (fake driver) | `noj-engine` run loop, auto-wait, retries, soft-fail, cancel, healing, widget adapters logic | `FakeDriver` in memory | < 2 min | every push, all OS | E03, E09, E12, E16 |
 | L3 Driver integration | CDP client against real headless Chrome and Edge; recorder injection; driver conformance suite | real browser | < 5 min | every push, all OS | E04, E05, E03 |
 | L4 Fixture end-to-end | Real engine and CDP adapter on the fixture site: ag-grid, date pickers, overlays, upload, download | real browser | < 10 min | every push (smoke subset), nightly (full) | E15, E16 |
 | L5 Host and UI | Svelte components, IPC commands, GUI smoke; CLI binary black-box | none or real browser | < 5 min | every push, all OS | E02, E10 |
@@ -60,7 +60,7 @@ Golden files live under each crate's `tests/golden/`. A golden update is a revie
 
 ## 4. L2: Engine Tests on a Fake `BrowserDriver`
 
-`FakeDriver` implements the `BrowserDriver` port (D2) over an in-memory page model. It lives in `tl-driver` behind a Cargo feature `fake` so release builds do not carry it (R12.1). No new crate *(proposal)*.
+`FakeDriver` implements the `BrowserDriver` port (D2) over an in-memory page model. It lives in `noj-driver` behind a Cargo feature `fake` so release builds do not carry it (R12.1). No new crate *(proposal)*.
 
 ### 4.1 Fake design
 
@@ -104,7 +104,7 @@ With zero fake latency, wall time per step equals engine overhead. This is how R
 
 ## 5. L3: CDP Integration on Headless Chrome
 
-Real browser, real `tl-driver` CDP adapter, tiny static pages served from the harness. No fixture framework pages here: these tests are about the protocol, not widgets.
+Real browser, real `noj-driver` CDP adapter, tiny static pages served from the harness. No fixture framework pages here: these tests are about the protocol, not widgets.
 
 ### 5.1 Browser provisioning
 
@@ -175,7 +175,7 @@ The cross-origin iframe is served from a second local origin (another port) by t
 
 ### 6.3 Fixture suites
 
-The suites that run on the fixture are Testlite workspaces stored in `fixtures/workspaces/`, executed through the CLI binary (section 7). They double as acceptance material for E15 and E16 and as sample workspaces in the docs. They contain no credentials (R18.13).
+The suites that run on the fixture are noj-test workspaces stored in `fixtures/workspaces/`, executed through the CLI binary (section 7). They double as acceptance material for E15 and E16 and as sample workspaces in the docs. They contain no credentials (R18.13).
 
 | Suite | Content |
 |---|---|
@@ -201,13 +201,13 @@ The UI holds view state only (TS-§3 rule 1), so most logic is covered at L1 and
 
 ### GUI and CLI parity (D7)
 
-The same fixture workspace runs through the engine in-process, through `tl-cli`, and through the GUI host. The test compares the step results (status, resolved locator, error text) after masking time and ids. A difference is a bug in the host, not the engine (R11.2, NFR-6).
+The same fixture workspace runs through the engine in-process, through `noj-cli`, and through the GUI host. The test compares the step results (status, resolved locator, error text) after masking time and ids. A difference is a bug in the host, not the engine (R11.2, NFR-6).
 
 | CLI check | Req |
 |---|---|
 | Exit codes: 0 all passed, 1 test failures, 2 usage or workspace error, 3 browser or infrastructure error | R11.3 |
 | Runs with no display and without linking `tauri` (dependency-tree check in CI) | R11.4 |
-| Secrets read from `TESTLITE_SECRET_<NAME>` when the credential store is unavailable | R11.5 |
+| Secrets read from `NOJ_TEST_SECRET_<NAME>` when the credential store is unavailable | R11.5 |
 | Progress line per test, final summary, `--verbose` per step | R11.6 |
 | Reports: HTML opens offline and is one file; JUnit XML validates against its schema; JSON parses; secrets masked; app and browser versions present | R9.5, R9.6 |
 
@@ -226,7 +226,7 @@ The same fixture workspace runs through the engine in-process, through `tl-cli`,
 
 ## 9. L6: Dogfood on the R18 Reference Suites
 
-The R18 reference apps are tested with Testlite, not with CI. They are on an internal network and need accounts (OP-7), so this layer runs on the reference machine on a schedule, not in the matrix.
+The R18 reference apps are tested with noj-test, not with CI. They are on an internal network and need accounts (OP-7), so this layer runs on the reference machine on a schedule, not in the matrix.
 
 | Item | Detail |
 |---|---|
@@ -237,7 +237,7 @@ The R18 reference apps are tested with Testlite, not with CI. They are on an int
 | Rate limit | BCAF login limited to 10 per 60 s: suites use login-once (R18.7) and the declared limit (R18.8) |
 | CRM Portal | reCAPTCHA is never bypassed; run against an environment with the test key or no captcha, with a saved login state, or with a manual step (R18.10, OP-8) |
 | Out of scope | Softphone and WebRTC assertions; permission prompts dismissed through the profile (R18.11) |
-| Failure triage | A dogfood failure is classified product bug, app change, environment, or test defect. Only the first leads to a Testlite fix, with a regression test at the lowest layer (section 2) |
+| Failure triage | A dogfood failure is classified product bug, app change, environment, or test defect. Only the first leads to a noj-test fix, with a regression test at the lowest layer (section 2) |
 | Record | Each run stores pass rate and budget numbers; the 20-run series is kept as the E15 acceptance evidence |
 
 Until OP-7 resolves, the gate runs on the fixture workspaces (section 6.3) as a stand-in and the result is labeled so. Phases: R18.1-R18.5 from Fase 1B, R18.6-R18.9 from Fase 2, R18.10-R18.11 in Fase 3; R18.12 and R18.13 from Fase 2 (see [requirements](../product/requirements.md#release-phases)).
@@ -311,7 +311,7 @@ Rules:
 
 1. Builds use `--locked` and `npm ci`; the toolchain files pin Rust and Node (TS-§13).
 2. Cache keys include the lockfile hash.
-3. Test results upload as JUnit XML plus the Testlite HTML report for fixture runs, which also exercises R9.5.
+3. Test results upload as JUnit XML plus the noj-test HTML report for fixture runs, which also exercises R9.5.
 4. Failed browser tests upload their artifacts (screenshots, console logs) and the browser version.
 5. No job needs an account, a hosted service, or outbound network at test time apart from package installs (NFR-3). The CI itself is not part of the product (D12 on cloud).
 6. Linux and macOS legs run a subset of L4 until each platform ships (NFR-9); the subset is the `smoke` suite.
@@ -339,7 +339,7 @@ A phase does not close until its tests exist and pass.
 | Fase 0 | Prototype harness measures R12.1-R12.5; CDP launch, injection, and click pass on Chrome and Edge (R12.8) |
 | Fase 1A | L1, L2, driver conformance and L3 on all three OS; step-table keystroke and workspace open benches; installer size gate; `smoke` fixture suite through the CLI-equivalent engine path; a11y automated scan baseline |
 | Fase 1B | Recorder tests (section 5.3); L4 `grid`, `datepicker-material`, `datepicker-others`, `overlay-dialog`, `frames-shadow`; secret masking property tests; R18.1-R18.5 on the fixture and then on the BCAF apps |
-| Fase 2 | `tl-cli` black-box and exit codes; parity run; parallel and memory-cap tests; reports; `upload-download` and `rate-limit` pages; dogfood series (R18.12) |
+| Fase 2 | `noj-cli` black-box and exit codes; parity run; parallel and memory-cap tests; reports; `upload-download` and `rate-limit` pages; dogfood series (R18.12) |
 | Fase 3 | WebDriver adapter passes the conformance suite or reports the capability gap; healing tests; `captcha-gate`; screenshot comparison threshold tests (R8.6); import tests with sample exports (R13, OP-6) |
 | Fase 4 | Script sandbox: no filesystem or network, time and memory limits fail the step with a clear error, restricted mode on first open (R14) |
 

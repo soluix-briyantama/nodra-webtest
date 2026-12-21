@@ -1,19 +1,19 @@
-//! IPC commands. Thin: validate, call `tl-store`, map to DTOs. Bodies run on the blocking pool.
+//! IPC commands. Thin: validate, call `noj-store`, map to DTOs. Bodies run on the blocking pool.
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Emitter, State};
 use tauri_plugin_dialog::DialogExt;
-use tl_core::{
+use noj_core::{
     validate_secret_name, BrowserKind, EditCommand, ErrorCode, ResourceProbe, RunControl, RunError,
     RunErrorCode, RunEvent, RunObserver, RunSelection, RunStatus, Secret, DEFAULT_SECRET_ENV,
 };
-use tl_driver::cdp::{CdpDriver, Emulation};
-use tl_driver::detect::{detect, DetectEnv};
-use tl_driver::launch::BrowserProcess;
-use tl_engine::{EnginePorts, RunRequest, TeeObserver};
-use tl_store::{
+use noj_driver::cdp::{CdpDriver, Emulation};
+use noj_driver::detect::{detect, DetectEnv};
+use noj_driver::launch::BrowserProcess;
+use noj_engine::{EnginePorts, RunRequest, TeeObserver};
+use noj_store::{
     new_workspace_id, ChangeSink, LaunchedFrom, OpenWorkspace, RunKind, RunMeta, WorkspaceChange,
 };
 
@@ -46,7 +46,7 @@ fn lock<T>(m: &Mutex<T>) -> Result<MutexGuard<'_, T>, IpcError> {
 
 fn with_current<T>(
     current: &Mutex<Option<OpenWorkspace>>,
-    f: impl FnOnce(&mut OpenWorkspace) -> Result<T, tl_store::StoreError>,
+    f: impl FnOnce(&mut OpenWorkspace) -> Result<T, noj_store::StoreError>,
 ) -> Result<T, IpcError> {
     let mut guard = lock(current)?;
     let ws = guard
@@ -73,7 +73,7 @@ fn install(
     stop_active_run(state);
     ws.watch(sink)?;
     let info = ws.info();
-    let scan = tl_store::scan_workspace_scripts(&mut ws);
+    let scan = noj_store::scan_workspace_scripts(&mut ws);
     let restricted = !state.trust.is_trusted(ws.canonical_root(), &scan);
     // ponytail: recents are disposable (R1.2); a failed record never fails the open.
     let _ = state.recent.record(&info.root, &info.name);
@@ -241,12 +241,12 @@ pub async fn file_reload(
     blocking(move || {
         with_current(&current, |ws| {
             let info = ws.reload_file(&path, discard_edits)?;
-            let scan = tl_store::scan_workspace_scripts(ws);
+            let scan = noj_store::scan_workspace_scripts(ws);
             let restricted = !trust.is_trusted(ws.canonical_root(), &scan);
             let mut dto: WorkspaceInfoDto = info.into();
             dto.restricted = restricted;
             dto.script_locations = scan.locations.into_iter().map(Into::into).collect();
-            Ok::<WorkspaceInfoDto, tl_store::StoreError>(dto)
+            Ok::<WorkspaceInfoDto, noj_store::StoreError>(dto)
         })
     })
     .await
@@ -343,7 +343,7 @@ pub async fn run_start(
     on_event: Channel<RunEvent>,
 ) -> Result<RunStartedDto, IpcError> {
     let state = state.inner().clone();
-    let run_id = tl_store::new_run_id()?;
+    let run_id = noj_store::new_run_id()?;
     // Claim before connecting so a losing start never opens a browser tab; freed on every early return.
     let claim = RunClaim::try_claim(&state.run, &run_id)
         .ok_or_else(|| IpcError::new(ErrorCode::RunInProgress, "a run is already active"))?;
@@ -372,12 +372,12 @@ pub async fn run_start(
         .as_deref()
         .and_then(BrowserKind::from_name);
     let (driver, browser_name, browser_version): (
-        Arc<dyn tl_driver::port::BrowserDriver>,
+        Arc<dyn noj_driver::port::BrowserDriver>,
         String,
         String,
     ) = match wanted {
         Some(k @ (BrowserKind::Firefox | BrowserKind::Safari)) => {
-            let wd = tl_driver::webdriver::WebDriverDriver::launch(
+            let wd = noj_driver::webdriver::WebDriverDriver::launch(
                 k,
                 &snap.profile,
                 snap.test_id_attribute.clone(),
@@ -477,8 +477,8 @@ pub async fn run_start(
         locator_order: snap.locator_order,
         interactive: true,
         allow_scripts: with_current(&state.current, |ws| {
-            let scan = tl_store::scan_workspace_scripts(ws);
-            Ok::<bool, tl_store::StoreError>(state.trust.is_trusted(ws.canonical_root(), &scan))
+            let scan = noj_store::scan_workspace_scripts(ws);
+            Ok::<bool, noj_store::StoreError>(state.trust.is_trusted(ws.canonical_root(), &scan))
         })
         .unwrap_or(false),
         pause_on_failure: false,
@@ -492,7 +492,7 @@ pub async fn run_start(
     if let Some(r) = recorder {
         members.push(r);
     }
-    let (handle, join) = tl_engine::start(ports, req, Arc::new(TeeObserver::new(members)));
+    let (handle, join) = noj_engine::start(ports, req, Arc::new(TeeObserver::new(members)));
     claim.set_handle(handle, driver);
     tauri::async_runtime::spawn(async move {
         // The claim frees the slot when this task ends, panic or not.
@@ -637,7 +637,7 @@ pub async fn secret_list(state: State<'_, AppState>) -> Result<SecretListDto, Ip
             let is_set = match ws_id.as_ref() {
                 Some(id) => secrets
                     .exists(id, DEFAULT_SECRET_ENV, &name)
-                    .map_err(tl_store::StoreError::from)?,
+                    .map_err(noj_store::StoreError::from)?,
                 None => false,
             };
             entries.push(SecretEntryDto { name, is_set });
@@ -659,17 +659,17 @@ pub async fn secret_set(
     let current = Arc::clone(&state.current);
     let secrets = Arc::clone(&state.secrets);
     blocking(move || {
-        validate_secret_name(&name).map_err(tl_store::StoreError::from)?;
-        let secret = Secret::new(value).map_err(tl_store::StoreError::from)?;
+        validate_secret_name(&name).map_err(noj_store::StoreError::from)?;
+        let secret = Secret::new(value).map_err(noj_store::StoreError::from)?;
         let ws_id = with_current(&current, |ws| {
             ws.bind_secret(&name)?;
             ws.info()
                 .id
-                .ok_or_else(|| tl_store::StoreError::InvalidArgument("workspace has no id".into()))
+                .ok_or_else(|| noj_store::StoreError::InvalidArgument("workspace has no id".into()))
         })?;
         secrets
             .set(&ws_id, DEFAULT_SECRET_ENV, &name, &secret)
-            .map_err(tl_store::StoreError::from)?;
+            .map_err(noj_store::StoreError::from)?;
         drop(secret);
         Ok(SecretEntryDto { name, is_set: true })
     })
@@ -684,7 +684,7 @@ pub async fn secret_bind(
     let current = Arc::clone(&state.current);
     let secrets = Arc::clone(&state.secrets);
     blocking(move || {
-        validate_secret_name(&name).map_err(tl_store::StoreError::from)?;
+        validate_secret_name(&name).map_err(noj_store::StoreError::from)?;
         let ws_id = with_current(&current, |ws| {
             ws.bind_secret(&name)?;
             Ok(ws.info().id)
@@ -692,7 +692,7 @@ pub async fn secret_bind(
         let is_set = match ws_id.as_ref() {
             Some(id) => secrets
                 .exists(id, DEFAULT_SECRET_ENV, &name)
-                .map_err(tl_store::StoreError::from)?,
+                .map_err(noj_store::StoreError::from)?,
             None => false,
         };
         Ok(SecretEntryDto { name, is_set })
@@ -719,19 +719,19 @@ pub async fn secret_delete(
         if let Some(id) = ws_id.as_ref() {
             secrets
                 .delete(id, DEFAULT_SECRET_ENV, &name)
-                .map_err(tl_store::StoreError::from)?;
+                .map_err(noj_store::StoreError::from)?;
         }
         Ok(())
     })
     .await
 }
 
-fn to_element_dto(s: tl_store::StoredElement) -> ElementEntryDto {
+fn to_element_dto(s: noj_store::StoredElement) -> ElementEntryDto {
     let fragile = s
         .entry
         .locators
         .iter()
-        .any(|l| !tl_core::fragile_reasons(l).is_empty());
+        .any(|l| !noj_core::fragile_reasons(l).is_empty());
     let locators_json = serde_json::to_string(&s.entry.locators).unwrap_or_else(|_| "[]".into());
     ElementEntryDto {
         key: s.key,
@@ -762,9 +762,9 @@ pub async fn element_save(
 ) -> Result<ElementEntryDto, IpcError> {
     let current = Arc::clone(&state.current);
     blocking(move || {
-        let locators: Vec<tl_core::Locator> = serde_json::from_str(&locators_json)
+        let locators: Vec<noj_core::Locator> = serde_json::from_str(&locators_json)
             .map_err(|e| IpcError::new(ErrorCode::InvalidArgument, format!("bad locators: {e}")))?;
-        let entry = tl_core::ElementEntry {
+        let entry = noj_core::ElementEntry {
             description,
             locators,
             extra: Default::default(),
@@ -806,7 +806,7 @@ pub async fn locator_test(
     state: State<'_, AppState>,
     locator_json: String,
 ) -> Result<LocatorTestResultDto, IpcError> {
-    let locator: tl_core::Locator = serde_json::from_str(&locator_json)
+    let locator: noj_core::Locator = serde_json::from_str(&locator_json)
         .map_err(|e| IpcError::new(ErrorCode::InvalidArgument, format!("bad locator: {e}")))?;
     let driver = {
         let g = lock(&state.run)?;
@@ -818,8 +818,8 @@ pub async fn locator_test(
             "start or pause a run first to test locators in the browser",
         )
     })?;
-    let masker = tl_engine::Masker::new();
-    let res = tl_engine::test_locator(
+    let masker = noj_engine::Masker::new();
+    let res = noj_engine::test_locator(
         &*driver,
         &masker,
         &locator,
@@ -839,7 +839,7 @@ pub async fn try_step(
     run_id: String,
     step_json: String,
 ) -> Result<(), IpcError> {
-    let step: tl_core::Step = serde_json::from_str(&step_json)
+    let step: noj_core::Step = serde_json::from_str(&step_json)
         .map_err(|e| IpcError::new(ErrorCode::InvalidArgument, format!("bad step: {e}")))?;
     let g = lock(&state.run)?;
     match g
@@ -864,7 +864,7 @@ pub async fn run_replace_and_resume(
     run_id: String,
     step_json: String,
 ) -> Result<(), IpcError> {
-    let step: tl_core::Step = serde_json::from_str(&step_json)
+    let step: noj_core::Step = serde_json::from_str(&step_json)
         .map_err(|e| IpcError::new(ErrorCode::InvalidArgument, format!("bad step: {e}")))?;
     let g = lock(&state.run)?;
     match g
@@ -895,7 +895,7 @@ pub async fn picker_start(state: State<'_, AppState>) -> Result<(), IpcError> {
             "start or pause a run first to use the element picker",
         )
     })?;
-    let cx = tl_driver::port::CallCtx::timeout(std::time::Duration::from_secs(5));
+    let cx = noj_driver::port::CallCtx::timeout(std::time::Duration::from_secs(5));
     driver
         .start_picker(&cx)
         .await
@@ -909,13 +909,13 @@ pub async fn picker_stop(state: State<'_, AppState>) -> Result<(), IpcError> {
         g.as_ref().and_then(|r| r.driver.clone())
     };
     if let Some(driver) = driver {
-        let cx = tl_driver::port::CallCtx::timeout(std::time::Duration::from_secs(3));
+        let cx = noj_driver::port::CallCtx::timeout(std::time::Duration::from_secs(3));
         let _ = driver.stop_picker(&cx).await;
     }
     Ok(())
 }
 
-fn step_summary(step: &tl_core::Step) -> String {
+fn step_summary(step: &noj_core::Step) -> String {
     if let Some(v) = &step.value {
         format!("{} {}", step.action.name(), v)
     } else if let Some(el) = step.target.as_ref().and_then(|t| t.element.as_ref()) {
@@ -975,9 +975,9 @@ pub async fn record_start(
     let driver = CdpDriver::connect_launched(proc, test_id_attr, Emulation::from_profile(&profile))
         .await
         .map_err(|e| IpcError::new(ErrorCode::BrowserLaunchFailed, e.to_string()))?;
-    let driver: Arc<dyn tl_driver::port::BrowserDriver> = Arc::new(driver);
+    let driver: Arc<dyn noj_driver::port::BrowserDriver> = Arc::new(driver);
 
-    let cx = tl_driver::port::CallCtx::timeout(std::time::Duration::from_secs(30));
+    let cx = noj_driver::port::CallCtx::timeout(std::time::Duration::from_secs(30));
     if !url.trim().is_empty() {
         driver
             .navigate(&cx, url.trim())
@@ -989,36 +989,36 @@ pub async fn record_start(
         .await
         .map_err(|e| IpcError::new(ErrorCode::Internal, e.to_string()))?;
 
-    let service = tl_engine::RecorderService::new(
+    let service = noj_engine::RecorderService::new(
         url.clone(),
         locator_order,
-        Arc::new(tl_engine::Masker::new()),
+        Arc::new(noj_engine::Masker::new()),
     );
     let chan = on_event.clone();
-    let (handle, join) = tl_engine::spawn_recorder(service, raw_rx, move |ev| {
+    let (handle, join) = noj_engine::spawn_recorder(service, raw_rx, move |ev| {
         let dto = match ev {
-            tl_engine::RecorderEvent::Started { start_url } => {
+            noj_engine::RecorderEvent::Started { start_url } => {
                 RecorderEventDto::Started { start_url }
             }
-            tl_engine::RecorderEvent::StepAdded { step } => RecorderEventDto::StepAdded {
+            noj_engine::RecorderEvent::StepAdded { step } => RecorderEventDto::StepAdded {
                 summary: step_summary(&step),
                 step_id: step.id,
                 action: step.action.name().to_owned(),
             },
-            tl_engine::RecorderEvent::StepUpdated { step } => RecorderEventDto::StepUpdated {
+            noj_engine::RecorderEvent::StepUpdated { step } => RecorderEventDto::StepUpdated {
                 summary: step_summary(&step),
                 step_id: step.id,
                 action: step.action.name().to_owned(),
             },
-            tl_engine::RecorderEvent::StepRemoved { step_id } => {
+            noj_engine::RecorderEvent::StepRemoved { step_id } => {
                 RecorderEventDto::StepRemoved { step_id }
             }
-            tl_engine::RecorderEvent::SecretPlaceholderSuggested { step_id, name } => {
+            noj_engine::RecorderEvent::SecretPlaceholderSuggested { step_id, name } => {
                 RecorderEventDto::SecretPlaceholderSuggested { step_id, name }
             }
-            tl_engine::RecorderEvent::Paused => RecorderEventDto::Paused,
-            tl_engine::RecorderEvent::Resumed => RecorderEventDto::Resumed,
-            tl_engine::RecorderEvent::Stopped { .. } => return,
+            noj_engine::RecorderEvent::Paused => RecorderEventDto::Paused,
+            noj_engine::RecorderEvent::Resumed => RecorderEventDto::Resumed,
+            noj_engine::RecorderEvent::Stopped { .. } => return,
         };
         let _ = chan.send(dto);
     });
@@ -1033,7 +1033,7 @@ pub async fn record_start(
     let clock = Arc::clone(&state.deps.clock);
     tauri::async_runtime::spawn(async move {
         let steps = join.await.unwrap_or_default();
-        let cx = tl_driver::port::CallCtx::timeout(std::time::Duration::from_secs(3));
+        let cx = noj_driver::port::CallCtx::timeout(std::time::Duration::from_secs(3));
         let _ = driver.stop_recording(&cx).await;
         let _ = driver.close(&cx).await;
         if let Ok(mut g) = rec_slot.lock() {
@@ -1041,12 +1041,12 @@ pub async fn record_start(
         }
         let step_count = steps.len();
         let draft_id = if step_count > 0 {
-            let id = tl_store::new_run_id()
+            let id = noj_store::new_run_id()
                 .map(|r| format!("draft_{r}"))
                 .unwrap_or_else(|_| "draft_0".into());
-            let draft = tl_store::RecorderDraft {
+            let draft = noj_store::RecorderDraft {
                 id: id.clone(),
-                created_at: tl_core::format_utc_millis(clock.now_utc_millis()),
+                created_at: noj_core::format_utc_millis(clock.now_utc_millis()),
                 start_url: url,
                 steps,
             };
@@ -1082,10 +1082,10 @@ pub async fn record_control(
         ));
     };
     let ctrl = match control {
-        RecordControlDto::Pause => tl_engine::RecorderControl::Pause,
-        RecordControlDto::Resume => tl_engine::RecorderControl::Resume,
-        RecordControlDto::UndoLast => tl_engine::RecorderControl::UndoLast,
-        RecordControlDto::Stop => tl_engine::RecorderControl::Stop,
+        RecordControlDto::Pause => noj_engine::RecorderControl::Pause,
+        RecordControlDto::Resume => noj_engine::RecorderControl::Resume,
+        RecordControlDto::UndoLast => noj_engine::RecorderControl::UndoLast,
+        RecordControlDto::Stop => noj_engine::RecorderControl::Stop,
     };
     active.handle.send(ctrl);
     Ok(())
@@ -1145,7 +1145,7 @@ pub async fn env_save(
 ) -> Result<EnvironmentDto, IpcError> {
     let current = Arc::clone(&state.current);
     blocking(move || {
-        let model: tl_core::EnvironmentFile = env.into();
+        let model: noj_core::EnvironmentFile = env.into();
         with_current(&current, |ws| ws.save_environment(&model))?;
         Ok(model.into())
     })
@@ -1179,11 +1179,11 @@ pub async fn report_export(
                 Some(p) => std::path::PathBuf::from(p),
                 None => ws
                     .canonical_root()
-                    .join(".testlite")
+                    .join(".noj-test")
                     .join("reports")
                     .join(format!("{run_id}.{ext}")),
             };
-            tl_store::export_report(&detail, format.into(), &dest, fs.as_ref())?;
+            noj_store::export_report(&detail, format.into(), &dest, fs.as_ref())?;
             Ok(dest.to_string_lossy().into_owned())
         })
     })
@@ -1205,7 +1205,7 @@ pub async fn retention_prune(state: State<'_, AppState>) -> Result<PruneReportDt
 
 #[tauri::command]
 pub async fn ffmpeg_detect() -> Result<FfmpegStatusDto, IpcError> {
-    blocking(move || Ok(tl_driver::video::detect_ffmpeg().into())).await
+    blocking(move || Ok(noj_driver::video::detect_ffmpeg().into())).await
 }
 
 #[tauri::command]
@@ -1222,7 +1222,7 @@ pub async fn suite_list(state: State<'_, AppState>) -> Result<Vec<SuiteDto>, Ipc
 pub async fn suite_save(state: State<'_, AppState>, suite: SuiteDto) -> Result<SuiteDto, IpcError> {
     let current = Arc::clone(&state.current);
     blocking(move || {
-        let model: tl_core::SuiteFile = suite.into();
+        let model: noj_core::SuiteFile = suite.into();
         with_current(&current, |ws| ws.save_suite(&model))?;
         Ok(model.into())
     })
@@ -1236,22 +1236,22 @@ pub async fn suite_delete(state: State<'_, AppState>, name: String) -> Result<()
 }
 
 struct CdpDriverFactory {
-    browser: tl_driver::detect::DetectedBrowser,
-    profile: tl_core::Profile,
+    browser: noj_driver::detect::DetectedBrowser,
+    profile: noj_core::Profile,
     env: DetectEnv,
     test_id_attribute: String,
 }
 
 #[async_trait::async_trait]
-impl tl_engine::scheduler::DriverFactory for CdpDriverFactory {
+impl noj_engine::scheduler::DriverFactory for CdpDriverFactory {
     async fn create(
         &self,
-    ) -> Result<Arc<dyn tl_driver::port::BrowserDriver>, tl_core::DriverError> {
+    ) -> Result<Arc<dyn noj_driver::port::BrowserDriver>, noj_core::DriverError> {
         if matches!(
             self.browser.kind,
             BrowserKind::Firefox | BrowserKind::Safari
         ) {
-            let wd = tl_driver::webdriver::WebDriverDriver::launch(
+            let wd = noj_driver::webdriver::WebDriverDriver::launch(
                 self.browser.kind,
                 &self.profile,
                 self.test_id_attribute.clone(),
@@ -1261,14 +1261,14 @@ impl tl_engine::scheduler::DriverFactory for CdpDriverFactory {
         }
         let process = BrowserProcess::launch(&self.browser, &self.profile, &self.env)
             .await
-            .map_err(|e| tl_core::DriverError::Protocol(e.to_string()))?;
+            .map_err(|e| noj_core::DriverError::Protocol(e.to_string()))?;
         let driver = CdpDriver::connect_launched(
             process,
             self.test_id_attribute.clone(),
             Emulation::from_profile(&self.profile),
         )
         .await
-        .map_err(|e| tl_core::DriverError::Protocol(e.to_string()))?;
+        .map_err(|e| noj_core::DriverError::Protocol(e.to_string()))?;
         Ok(Arc::new(driver))
     }
 }
@@ -1285,7 +1285,7 @@ pub async fn suite_run_start(
     on_event: Channel<RunEvent>,
 ) -> Result<SuiteRunStartedDto, IpcError> {
     let state = state.inner().clone();
-    let run_id = tl_store::new_run_id()?;
+    let run_id = noj_store::new_run_id()?;
     let claim = RunClaim::try_claim(&state.run, &run_id)
         .ok_or_else(|| IpcError::new(ErrorCode::RunInProgress, "a run is already active"))?;
     let current = Arc::clone(&state.current);
@@ -1315,7 +1315,7 @@ pub async fn suite_run_start(
             let suite = ws.read_suite(&name)?;
             let test_paths = ws.resolve_suite_tests(&suite)?;
             if test_paths.is_empty() {
-                return Err(tl_store::StoreError::InvalidArgument(format!(
+                return Err(noj_store::StoreError::InvalidArgument(format!(
                     "suite '{}' matched zero tests",
                     suite.name
                 )));
@@ -1351,16 +1351,16 @@ pub async fn suite_run_start(
                 .and_then(|s| s.test_id_attribute.clone())
                 .unwrap_or_else(|| "data-testid".to_owned());
             let locator_order =
-                tl_core::resolve_locator_order(settings.and_then(|s| s.locator_order.as_deref()));
+                noj_core::resolve_locator_order(settings.and_then(|s| s.locator_order.as_deref()));
             let ws_id = manifest.map(|w| w.id.clone());
             let ws_vars = manifest.map(|w| w.variables.clone()).unwrap_or_default();
             let ws_secrets = manifest.map(|w| w.secrets.clone()).unwrap_or_default();
-            let test_source = tl_store::FsTestSource {
+            let test_source = noj_store::FsTestSource {
                 fs: ws.deps().fs.clone(),
                 root: ws.workspace_root().clone(),
             };
             let element_source =
-                tl_store::FsElementSource::load(&*ws.deps().fs, ws.workspace_root())?;
+                noj_store::FsElementSource::load(&*ws.deps().fs, ws.workspace_root())?;
             let workspace_root = ws.canonical_root().to_path_buf();
             Ok((
                 suite,
@@ -1399,10 +1399,10 @@ pub async fn suite_run_start(
         ));
     };
 
-    let probe = Arc::new(tl_engine::resource::SysResourceProbe);
+    let probe = Arc::new(noj_engine::resource::SysResourceProbe);
     let req_workers = workers.or_else(|| suite.workers.as_ref().and_then(|w| w.requested_count()));
     let cap =
-        tl_engine::resource::compute_worker_cap(req_workers, probe.probe(), rate_limit.as_ref());
+        noj_engine::resource::compute_worker_cap(req_workers, probe.probe(), rate_limit.as_ref());
     let mut warnings = Vec::new();
     if let Some(r) = &cap.capped_reason {
         warnings.push(r.clone());
@@ -1414,7 +1414,7 @@ pub async fn suite_run_start(
         env,
         test_id_attribute,
     });
-    let suite_ports = tl_engine::scheduler::SuitePorts {
+    let suite_ports = noj_engine::scheduler::SuitePorts {
         clock: state.deps.clock.clone(),
         tests: Arc::new(test_source),
         elements: Arc::new(element_source),
@@ -1422,7 +1422,7 @@ pub async fn suite_run_start(
         secrets: state.secrets.clone(),
         resource_probe: probe,
     };
-    let placeholder_test = tl_core::Test::new(tl_store::new_test_id()?, suite_name.clone());
+    let placeholder_test = noj_core::Test::new(noj_store::new_test_id()?, suite_name.clone());
     let base_request = RunRequest {
         run_id: run_id.clone(),
         test_path: String::new(),
@@ -1440,8 +1440,8 @@ pub async fn suite_run_start(
         locator_order,
         interactive: true,
         allow_scripts: with_current(&state.current, |ws| {
-            let scan = tl_store::scan_workspace_scripts(ws);
-            Ok::<bool, tl_store::StoreError>(state.trust.is_trusted(ws.canonical_root(), &scan))
+            let scan = noj_store::scan_workspace_scripts(ws);
+            Ok::<bool, noj_store::StoreError>(state.trust.is_trusted(ws.canonical_root(), &scan))
         })
         .unwrap_or(false),
         pause_on_failure: false,
@@ -1449,7 +1449,7 @@ pub async fn suite_run_start(
         default_timeout_ms,
         workspace_root,
     };
-    let suite_req = tl_engine::scheduler::SuiteRequest {
+    let suite_req = noj_engine::scheduler::SuiteRequest {
         run_id: run_id.clone(),
         suite_name,
         test_paths,
@@ -1467,7 +1467,7 @@ pub async fn suite_run_start(
     tauri::async_runtime::spawn(async move {
         let _claim = claim;
         let summary =
-            tl_engine::scheduler::run_suite(factory, suite_ports, suite_req, observer, cancel)
+            noj_engine::scheduler::run_suite(factory, suite_ports, suite_req, observer, cancel)
                 .await;
         let _ = on_event.send(RunEvent::Finished {
             status: summary.status,
@@ -1511,7 +1511,7 @@ pub fn heal_accept_promotion(
     element_key: String,
     locator_json: String,
 ) -> Result<ElementEntryDto, IpcError> {
-    let locator: tl_core::Locator = serde_json::from_str(&locator_json).map_err(|e| {
+    let locator: noj_core::Locator = serde_json::from_str(&locator_json).map_err(|e| {
         IpcError::new(
             ErrorCode::InvalidArgument,
             format!("invalid locator JSON: {e}"),
@@ -1535,11 +1535,11 @@ pub fn locator_health_list(
 }
 
 fn preview_from_report(
-    ws: &tl_store::OpenWorkspace,
-    report: &tl_core::ImportReport,
+    ws: &noj_store::OpenWorkspace,
+    report: &noj_core::ImportReport,
 ) -> ImportPreviewDto {
     let rels: Vec<String> = report.tests.iter().map(|(p, _)| p.clone()).collect();
-    let conflicts = tl_store::detect_conflicts(ws.workspace_root(), &rels);
+    let conflicts = noj_store::detect_conflicts(ws.workspace_root(), &rels);
     ImportPreviewDto {
         tests: report
             .tests
@@ -1561,7 +1561,7 @@ pub fn import_preview_side(
     state: State<'_, AppState>,
     content: String,
 ) -> Result<ImportPreviewDto, IpcError> {
-    let report = tl_core::parse_side_json(&content)
+    let report = noj_core::parse_side_json(&content)
         .map_err(|e| IpcError::new(ErrorCode::InvalidArgument, e.to_string()))?;
     with_current(&state.current, |ws| Ok(preview_from_report(ws, &report)))
 }
@@ -1572,7 +1572,7 @@ pub fn import_preview_katalon(
     name: String,
     content: String,
 ) -> Result<ImportPreviewDto, IpcError> {
-    let report = tl_core::parse_katalon_script(&name, &content);
+    let report = noj_core::parse_katalon_script(&name, &content);
     with_current(&state.current, |ws| Ok(preview_from_report(ws, &report)))
 }
 
@@ -1585,10 +1585,10 @@ pub fn import_commit(
     overwrite: std::collections::BTreeMap<String, bool>,
 ) -> Result<ImportCommitSummaryDto, IpcError> {
     let report = match kind.as_str() {
-        "side" => tl_core::parse_side_json(&content)
+        "side" => noj_core::parse_side_json(&content)
             .map_err(|e| IpcError::new(ErrorCode::InvalidArgument, e.to_string()))?,
         "katalon" => {
-            tl_core::parse_katalon_script(name.as_deref().unwrap_or("Katalon Test"), &content)
+            noj_core::parse_katalon_script(name.as_deref().unwrap_or("Katalon Test"), &content)
         }
         other => {
             return Err(IpcError::new(
@@ -1598,7 +1598,7 @@ pub fn import_commit(
         }
     };
     with_current(&state.current, |ws| {
-        let sum = tl_store::commit_import_report(
+        let sum = noj_store::commit_import_report(
             &*state.deps.fs,
             ws.workspace_root(),
             &report,
@@ -1617,18 +1617,18 @@ pub fn export_snippet(
     state: State<'_, AppState>,
     test_path: String,
     language: String,
-) -> Result<tl_core::SnippetExport, IpcError> {
+) -> Result<noj_core::SnippetExport, IpcError> {
     with_current(&state.current, |ws| {
         let view = ws.read_test(&test_path)?;
         let test = view.test.ok_or_else(|| {
-            tl_store::StoreError::InvalidArgument(format!("test '{test_path}' is read-only"))
+            noj_store::StoreError::InvalidArgument(format!("test '{test_path}' is read-only"))
         })?;
-        let el_src = tl_store::load_element_source(&state.deps.fs, ws.workspace_root())?;
+        let el_src = noj_store::load_element_source(&state.deps.fs, ws.workspace_root())?;
         let out = match language.as_str() {
-            "playwright-ts" => tl_core::export_playwright_ts(&test, &*el_src),
-            "selenium-py" => tl_core::export_selenium_py(&test, &*el_src),
+            "playwright-ts" => noj_core::export_playwright_ts(&test, &*el_src),
+            "selenium-py" => noj_core::export_selenium_py(&test, &*el_src),
             other => {
-                return Err(tl_store::StoreError::InvalidArgument(format!(
+                return Err(noj_store::StoreError::InvalidArgument(format!(
                     "unsupported snippet language '{other}'"
                 )));
             }
@@ -1644,7 +1644,7 @@ pub fn workspace_export_zip(
 ) -> Result<ZipExportSummaryDto, IpcError> {
     let dest = require_absolute(&out_path)?;
     with_current(&state.current, |ws| {
-        let sum = tl_store::export_workspace_zip(ws.workspace_root(), &dest)?;
+        let sum = noj_store::export_workspace_zip(ws.workspace_root(), &dest)?;
         Ok(ZipExportSummaryDto {
             out_path: sum.out_path,
             file_count: u32::try_from(sum.file_count).unwrap_or(u32::MAX),
@@ -1660,7 +1660,7 @@ pub fn workspace_preview_zip(
 ) -> Result<ZipPreviewDto, IpcError> {
     let src = require_absolute(&zip_path)?;
     with_current(&state.current, |ws| {
-        let prev = tl_store::preview_workspace_zip(ws.workspace_root(), &src)?;
+        let prev = noj_store::preview_workspace_zip(ws.workspace_root(), &src)?;
         Ok(ZipPreviewDto {
             files: prev.files,
             conflicts: prev.conflicts,
@@ -1677,7 +1677,7 @@ pub fn workspace_import_zip(
     let src = require_absolute(&zip_path)?;
     with_current(&state.current, |ws| {
         let sum =
-            tl_store::import_workspace_zip(&*state.deps.fs, ws.workspace_root(), &src, &overwrite)?;
+            noj_store::import_workspace_zip(&*state.deps.fs, ws.workspace_root(), &src, &overwrite)?;
         Ok(ZipImportSummaryDto {
             written: sum.written,
             skipped: sum.skipped,
@@ -1688,9 +1688,9 @@ pub fn workspace_import_zip(
 #[tauri::command]
 pub fn workspace_trust_status(state: State<'_, AppState>) -> Result<WorkspaceTrustDto, IpcError> {
     with_current(&state.current, |ws| {
-        let scan = tl_store::scan_workspace_scripts(ws);
+        let scan = noj_store::scan_workspace_scripts(ws);
         let restricted = !state.trust.is_trusted(ws.canonical_root(), &scan);
-        Ok::<WorkspaceTrustDto, tl_store::StoreError>(WorkspaceTrustDto {
+        Ok::<WorkspaceTrustDto, noj_store::StoreError>(WorkspaceTrustDto {
             restricted,
             scripts: scan.locations.into_iter().map(Into::into).collect(),
         })
@@ -1700,11 +1700,11 @@ pub fn workspace_trust_status(state: State<'_, AppState>) -> Result<WorkspaceTru
 #[tauri::command]
 pub fn workspace_trust_accept(state: State<'_, AppState>) -> Result<WorkspaceTrustDto, IpcError> {
     with_current(&state.current, |ws| {
-        let scan = tl_store::scan_workspace_scripts(ws);
+        let scan = noj_store::scan_workspace_scripts(ws);
         if scan.has_scripts() {
             state.trust.trust(ws.canonical_root(), &scan.fingerprint)?;
         }
-        Ok::<WorkspaceTrustDto, tl_store::StoreError>(WorkspaceTrustDto {
+        Ok::<WorkspaceTrustDto, noj_store::StoreError>(WorkspaceTrustDto {
             restricted: false,
             scripts: scan.locations.into_iter().map(Into::into).collect(),
         })

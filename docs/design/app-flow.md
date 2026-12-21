@@ -60,7 +60,7 @@ Stop selalu menutup browser dalam 2 s (R5.4). Step yang healed ditandai dan dida
 Banner di atas editor: `Reload` atau `Keep my edits`. Edit yang belum disimpan tidak pernah ditimpa (R1.5).
 
 ### 3.4 Jalur CLI
-`testlite run <selection>` menjalankan engine yang sama, mencetak progres, keluar dengan 0 / 1 / 2 / 3 (R11.3). Hasil sama dengan run GUI (D7).
+`noj-cli run <selection>` menjalankan engine yang sama, mencetak progres, keluar dengan 0 / 1 / 2 / 3 (R11.3). Hasil sama dengan run GUI (D7).
 
 ## 4. Model state toolbar
 

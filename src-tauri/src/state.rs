@@ -1,10 +1,10 @@
 //! Process-wide state managed by Tauri.
 use std::sync::{Arc, Mutex};
 
-use tl_core::SecretStore;
-use tl_driver::port::BrowserDriver;
-use tl_engine::{RecorderHandle, RunHandle};
-use tl_store::{AppSettingsStore, Deps, OpenWorkspace, RecentWorkspaces, WorkspaceTrustStore};
+use noj_core::SecretStore;
+use noj_driver::port::BrowserDriver;
+use noj_engine::{RecorderHandle, RunHandle};
+use noj_store::{AppSettingsStore, Deps, OpenWorkspace, RecentWorkspaces, WorkspaceTrustStore};
 
 #[derive(Clone)]
 pub struct AppState {

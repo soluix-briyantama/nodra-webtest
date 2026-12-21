@@ -5,7 +5,7 @@
 ## 1. Pendekatan
 
 1. Fase 0 adalah prototipe sekali pakai; tidak ada yang dikirim dari sana (D11).
-2. Bangun dari dalam ke luar: `tl-core` dan port, lalu `tl-store` dan `tl-driver`, lalu `tl-engine`, lalu dua root (`src-tauri`, `tl-cli`), lalu `ui/` ([arsitektur bersih](../architecture/clean-architecture.md)).
+2. Bangun dari dalam ke luar: `noj-core` dan port, lalu `noj-store` dan `noj-driver`, lalu `noj-engine`, lalu dua root (`src-tauri`, `noj-cli`), lalu `ui/` ([arsitektur bersih](../architecture/clean-architecture.md)).
 3. Setiap fase mulai dari 1A dapat digunakan secara mandiri; sebuah story tidak boleh melintasi fase.
 4. Pengujian adalah bagian dari Definition of Done setiap tugas ([panduan pengujian](../engineering/testing-guide.md)).
 5. Aturan urutan: driver port dan engine sebelum recorder; locator sebelum recorder dan healing; secrets sebelum merekam form login.
@@ -19,11 +19,11 @@ E00 → E01 → E02 → E03 (membutuhkan E04) → E08 secrets → E06 → E05 (b
 | Fase | Epik berurutan | Crate / path utama | Selesai saat (lihat peta jalan untuk exit lengkap) |
 |---|---|---|---|
 | 0 | E00 S01-S05 | Cargo workspace, shell `src-tauri`, harness prototipe | Angka R12.1-R12.5 tercatat; launch + klik CDP pada Chrome dan Edge; spike recorder menangkap satu klik; sign-off |
-| 1A | E01, E04, E02 paralel → E03, E07 (S01-S03) → E14 | `tl-core`, `tl-store`, `tl-driver`, `tl-engine`, `ui/` | Test tulisan tangan berjalan dengan auto-wait; screenshot kegagalan; budget terpenuhi; installer dibangun |
-| 1B | E08 S01 → E06 → E05, E16 → E15 S01-S02 | aset agent `tl-driver`, `tl-engine::widgets`, view recorder `ui/` | Login BCAF + grid direkam dan diputar ulang (R18.1) |
-| 2 | E08 S02-S06, E07 S04-S06, E09, E10, E15 S03-S04, S06 | scheduler `tl-engine`, `tl-cli`, penulis laporan | GUI = hasil CLI; laporan dapat diekspor; pass rate >= 95% / 20 run |
-| 3 | E12, E11, E04 S06, E03 S06, E15 S05 | `tl-core::heal`, `tl-core::import`, `tl-driver::webdriver` | Healing membutuhkan persetujuan pengguna; Firefox via WebDriver; impor `.side` |
-| 4 | E13 | `tl-engine` + `rquickjs` di balik feature | Batas sandbox script diterapkan |
+| 1A | E01, E04, E02 paralel → E03, E07 (S01-S03) → E14 | `noj-core`, `noj-store`, `noj-driver`, `noj-engine`, `ui/` | Test tulisan tangan berjalan dengan auto-wait; screenshot kegagalan; budget terpenuhi; installer dibangun |
+| 1B | E08 S01 → E06 → E05, E16 → E15 S01-S02 | aset agent `noj-driver`, `noj-engine::widgets`, view recorder `ui/` | Login BCAF + grid direkam dan diputar ulang (R18.1) |
+| 2 | E08 S02-S06, E07 S04-S06, E09, E10, E15 S03-S04, S06 | scheduler `noj-engine`, `noj-cli`, penulis laporan | GUI = hasil CLI; laporan dapat diekspor; pass rate >= 95% / 20 run |
+| 3 | E12, E11, E04 S06, E03 S06, E15 S05 | `noj-core::heal`, `noj-core::import`, `noj-driver::webdriver` | Healing membutuhkan persetujuan pengguna; Firefox via WebDriver; impor `.side` |
+| 4 | E13 | `noj-engine` + `rquickjs` di balik feature | Batas sandbox script diterapkan |
 
 ## 4. Daftar periksa per fase
 
@@ -36,7 +36,7 @@ E00 → E01 → E02 → E03 (membutuhkan E04) → E08 secrets → E06 → E05 (b
 
 ### Fase 1A
 - [x] Workspace create/open/save, atomic write, `schemaVersion`, read-only pada skema yang lebih baru, reload saat ada perubahan eksternal (E01)
-- [x] Model step di `tl-core`, tabel step dengan undo/redo dan pindah naik/turun (E02)
+- [x] Model step di `noj-core`, tabel step dengan undo/redo dan pindah naik/turun (E02)
 - [x] Port `BrowserDriver` + `CdpDriver`; deteksi browser, launch, kill tree, tanpa orphan (E04)
 - [x] Run loop, auto-wait, assertion, cancel, bukti kegagalan (E03)
 - [x] View run, riwayat, artifact store (E07 S01-S03)
@@ -53,7 +53,7 @@ E00 → E01 → E02 → E03 (membutuhkan E04) → E08 secrets → E06 → E05 (b
 - [x] Environment, run berbasis data, precedence variabel (E08)
 - [x] Laporan HTML / JUnit / JSON, retensi (E07 S04-S06); OP-5 diputuskan (Opsi B1)
 - [x] Suite, scheduler, batas worker `ResourceProbe` (E09)
-- [x] `tl-cli` dengan exit code dan tanpa link ke Tauri (E10)
+- [x] `noj-cli` dengan exit code dan tanpa link ke Tauri (E10)
 - [x] Upload, download, login-once, peringatan rate-limit (E15)
 
 ### Fase 3 / 4
@@ -65,7 +65,7 @@ E00 → E01 → E02 → E03 (membutuhkan E04) → E08 secrets → E06 → E05 (b
 | Item | Memblokir | Keputusan pemilik |
 |---|---|---|
 | OP-1, OP-3 | Rilis Fase 1A | Product owner |
-| OP-7, OP-9 | Awal Fase 1B | Diputuskan: target live `https://tujupan.vercel.app/` (`/menu`, `/admin/login` `admin@tujupan.com`, `/cashier/login` `kasir@tujupan.com`, password hanya di runtime via Secrets UI / `TESTLITE_SECRET_*`); `fixtures/site/` sebagai stand-in `ag-grid` & widget hingga UAT BCAF terjangkau; aplikasi referensi tidak memiliki `data-testid` (ranking mengandalkan `role`+`name`, `label`, `text`, `placeholder`, `css`, `xpath` + jumlah match) |
+| OP-7, OP-9 | Awal Fase 1B | Diputuskan: target live `https://tujupan.vercel.app/` (`/menu`, `/admin/login` `admin@tujupan.com`, `/cashier/login` `kasir@tujupan.com`, password hanya di runtime via Secrets UI / `NOJ_TEST_SECRET_*`); `fixtures/site/` sebagai stand-in `ag-grid` & widget hingga UAT BCAF terjangkau; aplikasi referensi tidak memiliki `data-testid` (ranking mengandalkan `role`+`name`, `label`, `text`, `placeholder`, `css`, `xpath` + jumlah match) |
 | OP-5 | Awal Fase 2 | Diputuskan (Opsi B1): perekaman video opsional on-failure menggunakan ffmpeg lokal di PATH (default off; tanpa bundle encoder di installer; fallback mulus ke screenshot + DOM + console + network jika ffmpeg tidak terpasang; peringatan UI bahwa piksel video tidak dapat di-masking otomatis) |
 | OP-4 | Awal Fase 3 | Diputuskan: Chrome & Edge (CDP) serta Firefox (`geckodriver`) dan Safari (`safaridriver`, macOS) via W3C WebDriver masuk lingkup; capability matrix eksplisit dan pesan jelas jika driver belum terpasang/aktif (tanpa auto-download) |
 | OP-6 | Awal Fase 3 | Ditunda (nanti saja): impor `.side` dibangun penuh; impor Katalon menggunakan best-effort dengan daftar command yang tidak terpetakan, fidelitas penuh menyusul setelah sampel export tersedia |

@@ -1,0 +1,23 @@
+[package]
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+thiserror = "2"
+serde-saphyr = { version = "3.1", default-features = false, features = ["serialize", "deserialize"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
+notify-debouncer-full = "0.8"
+ulid = "3"
+base64 = { version = "0.23", default-features = false, features = ["std"] }
+keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service"] }
+zip = { version = "9", default-features = false }
+
+[dev-dependencies]
+tempfile = "3"

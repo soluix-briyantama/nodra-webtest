@@ -23,7 +23,7 @@ Nodra - NOJ (No Overthinking Just) Test runs tests against browsers. What it sen
 
 ## What stays on disk (and where)
 
-- Workspaces: the user's folder (YAML test files, `.testlite/` artifacts such as screenshots).
+- Workspaces: the user's folder (YAML test files, `.noj-test/` artifacts such as screenshots).
 - App data folder: recent-workspaces list and app settings (`updateCheck`). No test content, no credentials.
 - Secrets entered in a test stay in that test file and in history only in masked form once E08 lands; until then treat test files as sensitive.
 
@@ -33,7 +33,7 @@ Nodra - NOJ (No Overthinking Just) Test runs tests against browsers. What it sen
 
 - `src-tauri/capabilities/default.json` gains a plugin-prefixed permission (`http`, `shell`, `fs`, `updater`, `process`, `opener`, `websocket`, `dialog`, `os`);
 - the CSP gains `connect-src`, remote schemes or `unsafe-eval`;
-- an HTTP/TLS crate (`reqwest`, `hyper`, `ureq`, `rustls`, `native-tls`, `tauri-plugin-updater`) enters the dependency graph of the inner crates (`tl-core`, `tl-store`, `tl-engine`, `tl-driver`, `tl-cli`);
+- an HTTP/TLS crate (`reqwest`, `hyper`, `ureq`, `rustls`, `native-tls`, `tauri-plugin-updater`) enters the dependency graph of the inner crates (`noj-core`, `noj-store`, `noj-engine`, `noj-driver`, `noj-cli`);
 - `updater` or `download_and_install` appears in any Rust source outside `update.rs`/`main.rs`.
 
 Net effect: the webview cannot reach the network at all, the engine crates cannot either, and the whole product's external surface is one reviewed Rust module plus the user's own test traffic.

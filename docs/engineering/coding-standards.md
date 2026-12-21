@@ -12,7 +12,7 @@ Formatting and lint configs are the tool defaults (`rustfmt`, `clippy`, TypeScri
 | Format | `cargo fmt --check`, default `rustfmt` config | - |
 | Lint | `cargo clippy --workspace --all-targets --locked -- -D warnings` | TS-§10 |
 | Workspace lints | `unsafe_code = "forbid"`; clippy `unwrap_used`, `expect_used`, `dbg_macro`, `todo`, `unimplemented`, `print_stdout`, `print_stderr`, `await_holding_lock`, `await_holding_refcell_ref` set to deny in library crates; `clippy.toml` allows `unwrap` and `expect` in tests only | - |
-| `unsafe` | Forbidden everywhere except one module of `tl-driver` that creates the Windows Job Object (R6.4, ADR-0003); every `unsafe` block carries a `// SAFETY:` comment naming the invariant | NFR-4 |
+| `unsafe` | Forbidden everywhere except one module of `noj-driver` that creates the Windows Job Object (R6.4, ADR-0003); every `unsafe` block carries a `// SAFETY:` comment naming the invariant | NFR-4 |
 | Supply chain | `cargo deny check` (licenses, advisories, duplicate versions, banned crates) | TS-§10 |
 | TypeScript | `strict: true`, `noUncheckedIndexedAccess: true`, `exactOptionalPropertyTypes: true`; `svelte-check` clean | TS-§3 |
 | UI lint | A rule forbidding `{@html}` (for example `svelte/no-at-html-tags`), no `console.*` outside a dev-only logger | [security](security-standards.md) |
@@ -24,10 +24,10 @@ A panic hook in each binary writes the panic message and location to the local l
 
 The dependency rule and the crate table are in [clean architecture](../architecture/clean-architecture.md). Rules that apply to every change:
 
-- `tl-core` has no IO and no async. It holds steps, locators, variable resolution, validation, and ids.
-- `tl-engine` depends on the `BrowserDriver` port, never on CDP or WebDriver types ([ADR-0004](../architecture/adr/0004-driver-port-cdp-and-webdriver.md)). Auto-wait, locator resolution, retries, and secret masking live here and nowhere else ([ADR-0008](../architecture/adr/0008-one-engine-gui-and-cli.md)).
-- `tauri` appears only in `src-tauri`. `clap` appears only in `tl-cli`. A CI check fails if `cargo tree` for `tl-core`, `tl-engine`, `tl-driver`, `tl-store`, or `tl-cli` lists `tauri` (R11.4).
-- SQL and workspace file IO appear only in `tl-store` ([database standards](database-standards.md)).
+- `noj-core` has no IO and no async. It holds steps, locators, variable resolution, validation, and ids.
+- `noj-engine` depends on the `BrowserDriver` port, never on CDP or WebDriver types ([ADR-0004](../architecture/adr/0004-driver-port-cdp-and-webdriver.md)). Auto-wait, locator resolution, retries, and secret masking live here and nowhere else ([ADR-0008](../architecture/adr/0008-one-engine-gui-and-cli.md)).
+- `tauri` appears only in `src-tauri`. `clap` appears only in `noj-cli`. A CI check fails if `cargo tree` for `noj-core`, `noj-engine`, `noj-driver`, `noj-store`, or `noj-cli` lists `tauri` (R11.4).
+- SQL and workspace file IO appear only in `noj-store` ([database standards](database-standards.md)).
 - Time, randomness, secrets, filesystem, and the browser are ports passed in through constructors. No `Instant::now()`, `SystemTime::now()`, or `rand::thread_rng()` in engine or core code; use the `Clock` and seeded RNG ports so runs are reproducible (R7.6) and auto-wait is testable on a paused clock.
 - One reason to change per module. Add a trait only at a real boundary (I/O, browser, OS credential store, clock) or when a second implementation exists. Duplicate twice, abstract on the third.
 - Objects are valid after construction; prefer immutable data and constructors that return `Result`. Newtypes for ids (`TestId`, `StepId`, `RunId`), for `WorkspacePath`, and for `Secret`; no bare `String` for these.
@@ -37,7 +37,7 @@ The dependency rule and the crate table are in [clean architecture](../architect
 
 | Kind | Convention | Example |
 |---|---|---|
-| Rust crates | `tl-<area>`; renamed with the product (OP-1) | `tl-engine` |
+| Rust crates | `noj-<area>`; renamed with the product (OP-1) | `noj-engine` |
 | Rust modules, functions, variables, files | `snake_case` | `auto_wait.rs`, `resolve_locator` |
 | Rust types, traits, enum variants | `PascalCase`; ports are nouns, no `I` prefix | `BrowserDriver`, `StepResult` |
 | Rust constants | `SCREAMING_SNAKE_CASE` | `DEFAULT_STEP_TIMEOUT_MS` |
@@ -57,16 +57,16 @@ A rune module and a component never share a stem (`toast.svelte.ts` next to `Toa
 
 ## 4. Errors
 
-Libraries use `thiserror`; `anyhow` appears only in binaries (`tl-cli` `main`, `src-tauri` setup) at the point where an error is turned into an exit code or a dialog (TS-§10).
+Libraries use `thiserror`; `anyhow` appears only in binaries (`noj-cli` `main`, `src-tauri` setup) at the point where an error is turned into an exit code or a dialog (TS-§10).
 
 ### 4.1 Typed errors per crate
 
 | Crate | Error type | Examples |
 |---|---|---|
-| `tl-core` | `ValidationError`, `ParseError` | missing target, unknown variable, circular `runTest` (R2.5, R2.7) |
-| `tl-driver` | `DriverError` | `Timeout`, `Cancelled`, `TargetClosed`, `Protocol { method, code }`, `BrowserNotFound`, `CapabilityAbsent`, `LaunchFailed` |
-| `tl-store` | `StoreError` | `UnsupportedSchemaVersion`, `DbLocked`, `Io { path }`, `Corrupt` |
-| `tl-engine` | `EngineError` | wraps the above with `#[from]`; adds `UnresolvedVariable { name }`, `AmbiguousLocator`, `RestrictedMode` |
+| `noj-core` | `ValidationError`, `ParseError` | missing target, unknown variable, circular `runTest` (R2.5, R2.7) |
+| `noj-driver` | `DriverError` | `Timeout`, `Cancelled`, `TargetClosed`, `Protocol { method, code }`, `BrowserNotFound`, `CapabilityAbsent`, `LaunchFailed` |
+| `noj-store` | `StoreError` | `UnsupportedSchemaVersion`, `DbLocked`, `Io { path }`, `Corrupt` |
+| `noj-engine` | `EngineError` | wraps the above with `#[from]`; adds `UnresolvedVariable { name }`, `AmbiguousLocator`, `RestrictedMode` |
 
 Rules:
 
@@ -97,7 +97,7 @@ pub struct IpcError {
 
 ## 5. Async rules
 
-The engine owns the tokio runtime; Tauri and `#[tokio::main]` hand it a handle (TS-§4). `tl-core` is synchronous.
+The engine owns the tokio runtime; Tauri and `#[tokio::main]` hand it a handle (TS-§4). `noj-core` is synchronous.
 
 1. **Every driver call has a timeout and a cancellation token.** A hung call ends at its timeout and the run is marked errored (R5.7); stop ends the browser session within 2 s (R5.4). Use `tokio::time::timeout` around the call and `select!` on the token; never an unbounded `await` on the browser.
 2. **No blocking on the executor.** `rusqlite`, file IO, `keyring`, process waits, and CPU-heavy work (YAML parse of a large tree, report rendering) run on `spawn_blocking` or on the store's writer thread ([database standards](database-standards.md#2-sqlite-conventions)). The UI thread never touches the database.
@@ -114,7 +114,7 @@ The engine owns the tokio runtime; Tauri and `#[tokio::main]` hand it a handle (
 
 - `tracing` with structured fields; event names are short constants (`step.finished`), not interpolated sentences. Levels `error`, `warn`, `info`, `debug`; `trace` is off in release.
 - Local only (D8, R17.4): a rolling file in the app data folder and stderr for the CLI. No network sink, no crash upload.
-- Masking is applied once, at the sink, by the filter owned by `tl-engine` (TS-§9). Code still must not put secret values in fields: the `Secret` type makes that a compile error for `Serialize` and prints `***` for `Debug`.
+- Masking is applied once, at the sink, by the filter owned by `noj-engine` (TS-§9). Code still must not put secret values in fields: the `Secret` type makes that a compile error for `Serialize` and prints `***` for `Debug`.
 - `info` and above never log page content (DOM, console text, request bodies) or CDP payloads. `debug` may log CDP method names and ids, not parameters that contain typed text.
 - The CDP browser WebSocket URL is a capability: never logged ([security](security-standards.md#4-the-cdp-port)).
 - `print!`, `println!`, and `eprintln!` are lint errors in library crates. The CLI prints through one output module that handles `--verbose` (R11.6).
@@ -125,7 +125,7 @@ The engine owns the tokio runtime; Tauri and `#[tokio::main]` hand it a handle (
 - **Paths:** workspace-relative references go through `WorkspacePath::resolve`; no raw `PathBuf::join` with data from a file, an import, or the UI ([security](security-standards.md#6-paths-and-files)).
 - **IPC:** Rust deserializes typed arguments; ids are parsed into newtypes at the command edge; strings have length caps where they are stored.
 - **Page data:** everything that returns from the browser (recorder messages, evaluation results, evidence) is parsed into typed structs with size caps and treated as untrusted data ([security](security-standards.md#3-untrusted-pages-and-the-recorder-bridge)).
-- **Variables:** `{{name}}` resolution is a pure function in `tl-core`; an unresolved name fails the step before acting and names the variable (R7.7).
+- **Variables:** `{{name}}` resolution is a pure function in `noj-core`; an unresolved name fails the step before acting and names the variable (R7.7).
 
 ## 8. Dependencies
 
@@ -169,11 +169,11 @@ Svelte 5 runes only; plain Svelte SPA built with Vite, no SvelteKit routing or S
 ```text
 Cargo.toml  rust-toolchain.toml  deny.toml  clippy.toml
 crates/
-  tl-core/    src/  tests/
-  tl-engine/  src/  tests/
-  tl-driver/  src/{port, cdp, webdriver, fake}  tests/
-  tl-store/   src/  migrations/  tests/
-  tl-cli/     src/  tests/
+  noj-core/    src/  tests/
+  noj-engine/  src/  tests/
+  noj-driver/  src/{port, cdp, webdriver, fake}  tests/
+  noj-store/   src/  migrations/  tests/
+  noj-cli/     src/  tests/
 src-tauri/    src/  capabilities/  build.rs  tauri.conf.json
 ui/           src/lib/{ipc, state, components, views}  src/App.svelte
 fixtures/     site/  server/  workspaces/                (dev only, see testing strategy)
@@ -192,8 +192,8 @@ acceptance/   workspace of the R18 reference suites      (no credentials, R18.13
 
 ## 13. Code review checklist
 
-- [ ] Layer rule holds: no `tauri` below `src-tauri`, no CDP type above the port, SQL and file IO only in `tl-store`.
-- [ ] `tl-core` change adds no IO and no async.
+- [ ] Layer rule holds: no `tauri` below `src-tauri`, no CDP type above the port, SQL and file IO only in `noj-store`.
+- [ ] `noj-core` change adds no IO and no async.
 - [ ] Errors typed with stable codes; test failure, usage error, and infrastructure error stay distinct.
 - [ ] No `unwrap`, `expect`, `todo!`, `dbg!`, or `println!` outside tests; no new `unsafe`.
 - [ ] Every driver call has a timeout and a cancellation token; no blocking call on the executor; no lock across `.await`.

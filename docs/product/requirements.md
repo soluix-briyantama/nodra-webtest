@@ -1,10 +1,10 @@
-# Requirements: Testlite
+# Requirements: noj-test
 
 > Draft v1 (2026-12-15). Proposed; numbers marked *(proposal)* are validated by the Fase 0 prototype (D11).
 
 ## Introduction
 
-Testlite lets QA engineers record, edit, and run browser UI tests on an ordinary laptop. It drives the user's installed Chrome or Edge directly, stores tests as plain text files, keeps run history in SQLite, and runs the same engine from the GUI and the CLI. It is offline: no account, no telemetry.
+noj-test lets QA engineers record, edit, and run browser UI tests on an ordinary laptop. It drives the user's installed Chrome or Edge directly, stores tests as plain text files, keeps run history in SQLite, and runs the same engine from the GUI and the CLI. It is offline: no account, no telemetry.
 
 ## Release Phases
 
@@ -23,7 +23,7 @@ R18.12 and R18.13 apply from Fase 2 onward. Until R7.5 ships in Fase 1B, Fase 1A
 
 These bind every requirement and SHALL NOT be violated by design or tasks.
 
-- **D1 - No bundled browser.** Testlite uses the Chrome or Edge already installed. It never ships or downloads a browser or a driver binary for Chromium browsers.
+- **D1 - No bundled browser.** noj-test uses the Chrome or Edge already installed. It never ships or downloads a browser or a driver binary for Chromium browsers.
 - **D2 - Driver port with two adapters.** Execution goes through one `BrowserDriver` port. Adapter 1 speaks the Chrome DevTools Protocol (CDP) directly to Chrome and Edge (Fase 1A). Adapter 2 speaks W3C WebDriver for Firefox (Fase 3); Safari is included only if OP-4 resolves in favor.
 - **D3 - Text workspace plus SQLite.** A workspace is a folder; tests, elements, suites, environments, and data are human-readable text files with stable key order that diff cleanly in Git. SQLite holds run history, step results, artifact index, recorder drafts, and locator health. Losing the database loses history only, never tests.
 - **D4 - Steps are data.** A test is an ordered list of declarative steps (action, target, value, options). Code is never required. Optional JavaScript steps exist only as a Fase 4 escape hatch (R14).
@@ -40,7 +40,7 @@ These bind every requirement and SHALL NOT be violated by design or tasks.
 
 | Term | Meaning |
 |---|---|
-| Workspace | Folder with `testlite.workspace.yml` and test files |
+| Workspace | Folder with `noj-test.workspace.yml` and test files |
 | Test | Ordered steps with a name, tags, and settings |
 | Step | One action (click, type, navigate, assert, wait, ...) |
 | Element | Named target with ranked locators, stored in the element repository |
@@ -58,7 +58,7 @@ These bind every requirement and SHALL NOT be violated by design or tasks.
 **Phase:** 1A
 **User story:** As a QA engineer, I want my tests in a folder I can version, so that I can share them with my team.
 
-1. The system SHALL create a workspace as a folder containing `testlite.workspace.yml`, `tests/`, `elements/`, `suites/`, `environments/`, and `data/`.
+1. The system SHALL create a workspace as a folder containing `noj-test.workspace.yml`, `tests/`, `elements/`, `suites/`, `environments/`, and `data/`.
 2. The system SHALL open a workspace by folder and keep a recent-workspaces list.
 3. The system SHALL write every file atomically (write to temp, then rename) with stable key order and a `schemaVersion` field.
 4. WHEN a file has a newer `schemaVersion` than the app supports THEN the system SHALL open it read-only and explain why.
@@ -162,7 +162,7 @@ These bind every requirement and SHALL NOT be violated by design or tasks.
 1. The system SHALL store every run in SQLite: run, tests, step results, timings, and an index of artifacts.
 2. The system SHALL show a run view with a step timeline, per-step status, duration, screenshot on failure, and the error.
 3. The system SHALL keep a history list filterable by test, suite, status, environment, and date.
-4. Artifacts (screenshots, and video only if OP-5 is resolved in favor) SHALL be stored in a workspace-local, git-ignored `.testlite/` folder; a retention setting SHALL delete old runs and artifacts (default keep the last 50 runs *(proposal)*).
+4. Artifacts (screenshots, and video only if OP-5 is resolved in favor) SHALL be stored in a workspace-local, git-ignored `.noj-test/` folder; a retention setting SHALL delete old runs and artifacts (default keep the last 50 runs *(proposal)*).
 5. The system SHALL export a run or suite report as a single self-contained HTML file that opens offline, JUnit XML, and JSON.
 6. Reports SHALL mask secrets and record app version, browser version, environment, and time.
 7. The system SHALL mark a test flaky when it passes after a retry and show a flakiness rate across the last N runs.
@@ -185,7 +185,7 @@ These bind every requirement and SHALL NOT be violated by design or tasks.
 **Phase:** 2
 **User story:** As a developer, I want to run the same tests in CI, so that results match the desktop.
 
-1. The system SHALL provide a CLI `testlite run <workspace> [--test|--suite|--tag] [--env] [--profile] [--workers] [--report junit,html,json]`.
+1. The system SHALL provide a CLI `noj-cli run <workspace> [--test|--suite|--tag] [--env] [--profile] [--workers] [--report junit,html,json]`.
 2. The CLI SHALL use the same engine crate as the GUI (D7); the same test SHALL produce the same step results.
 3. Exit codes SHALL be: 0 all passed, 1 test failures, 2 usage or workspace error, 3 browser or infrastructure error.
 4. The CLI SHALL run without a display (headless browser) and without the Tauri runtime; it SHALL be a separate binary or mode that does not link the UI.
@@ -266,7 +266,7 @@ Reference machine: 4 cores, 8 GB RAM, SSD, Windows 11 *(proposal)*.
 ### R18. Reference Applications (Acceptance Gate)
 
 **Phase:** 1B-3 (marked per criterion)
-**User story:** As the product owner, I want Testlite proven on our own web apps, so that "works" means working on real pages.
+**User story:** As the product owner, I want noj-test proven on our own web apps, so that "works" means working on real pages.
 
 Reference apps (facts from a read-only scan, 2026-12-15; re-verify before design freeze):
 
@@ -291,7 +291,7 @@ Neither app has an existing automated UI test.
 10. (Fase 3) For the CRM Portal, reCAPTCHA Enterprise SHALL NOT be bypassed by the tool. The system SHALL support these documented routes: reuse a saved login state (R18.7), run against an environment where the team has configured the reCAPTCHA test key or disabled it, or pause the run at the captcha step for a human to solve it ("manual step") and then continue. The tool SHALL NOT solve or evade captchas.
 11. (Fase 3) The system SHALL treat the softphone and WebRTC widgets of the CRM Portal as out of scope for assertions; a test SHALL be able to dismiss their permission prompts through the profile (R6.3 permissions).
 12. The reference suites (login, one grid search per menu, create and save on one form, one upload, one download, and the 15 UAT rows expressed as tests) SHALL run on the reference machine within the R12 budgets, with a pass rate of at least 95 percent over 20 consecutive runs of the unchanged apps *(proposal)*.
-13. Workspace files for these suites SHALL contain no credentials; the scan found plaintext secrets in committed deployment configs, and Testlite files SHALL NOT repeat that pattern (R1.6, R7.5).
+13. Workspace files for these suites SHALL contain no credentials; the scan found plaintext secrets in committed deployment configs, and noj-test files SHALL NOT repeat that pattern (R1.6, R7.5).
 
 ## Non-Functional Summary
 
@@ -320,4 +320,4 @@ Neither app has an existing automated UI test.
 | OP-6 | Katalon import fidelity depends on obtaining sample exports |
 | OP-7 | Which environment and test accounts the reference suites use (the BCAF dev host is a `nip.io` address on an internal network; the UAT host is not in the repos) |
 | OP-8 | Whether the CRM Portal team can provide a non-production environment with reCAPTCHA disabled or a test key |
-| OP-9 | Whether to add `data-testid` attributes to the reference apps, which is a change in those repos and not in Testlite |
+| OP-9 | Whether to add `data-testid` attributes to the reference apps, which is a change in those repos and not in noj-test |

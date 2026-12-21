@@ -25,7 +25,7 @@ No status is tracked here; decisions are recorded in ADRs ([index](../architectu
 | RSK-17 | Parallel runs overload a modest laptop: browser instances exhaust memory, causing timeouts that look like test failures (R10.3, R12.6) | M | M | Worker count derived from CPU and free memory, estimated per instance (R12.6); the UI states when it lowers the count; timeouts caused by resource pressure are reported as errors with that reason, not as step failures | E09 |
 | RSK-18 | Installer signing or SBOM process blocks release: no code-signing certificate, or Windows SmartScreen warns on unsigned per-user installs (R17.1, R17.2) | M | M | Decide certificate source early (Q-03); sign in CI; SmartScreen reputation takes time, so document the first-run warning; SBOM generated from the lockfiles in CI | E14 |
 | RSK-19 | Phase scope too large for the team size; Fase boundaries move (OP-2) | M | H | No dates in the roadmap; Fase 0 sign-off gates commitment; Fase 3 items (healing, WebDriver, import) are the first to defer; boundaries stay adjustable (Q-02) | E00 |
-| RSK-20 | Product name fails trademark or domain clearance; crates and binaries need renaming (OP-1) | M | M | Internal prefix `tl-*` isolated to crate names and the binary name; clearance before public release (Q-01); name is read from one constant where code shows it | E14 |
+| RSK-20 | Product name fails trademark or domain clearance; crates and binaries need renaming (OP-1) | M | M | Internal prefix `noj-*` isolated to crate names and the binary name; clearance before public release (Q-01); name is read from one constant where code shows it | E14 |
 | RSK-21 | Reference app facts change before design freeze: URLs, login flow, widgets, or a rate limit differ from the scan (R18) | M | M | Facts live only in R18 and are re-verified before design freeze, as R18 states; fixtures in E15 are pinned copies of the verified behavior, not live dependencies; the acceptance gate (R18.12) runs on the live apps | E15 |
 | RSK-22 | Katalon import fidelity is unknown without sample exports; import may drop or mis-map commands (R13.2, OP-6) | H | L | Best-effort import with a supported-command table; every unmapped item is listed, never dropped silently (R13.2); obtain samples before Fase 3 starts (Q-06) | E11 |
 | RSK-23 | Video recording requires an encoder; shipping one conflicts with size and no-bundled-binary goals (R9.4, OP-5) | M | L | Default is none; screenshots only; if resolved in favor, add an optional separately downloaded encoder, never in the installer (Q-05) | E07 |
@@ -38,7 +38,7 @@ Needed-by is the Fase before which a decision is required. Owner roles are propo
 
 | ID | OP | Question | Decision owner | Needed by | Related risk |
 |---|---|---|---|---|---|
-| Q-01 | OP-1 | Product name and trademark clearance; rename plan for `tl-*` crates | Product owner | Before public release | RSK-20 |
+| Q-01 | OP-1 | Product name and trademark clearance; rename plan for `noj-*` crates | Product owner | Before public release | RSK-20 |
 | Q-02 | OP-2 | Fase boundaries: anything to pull forward or defer; team size for estimates | Product owner | 1A | RSK-19 |
 | Q-03 | OP-3 | Licensing model; also source of the code-signing certificate | Product owner | 1A | RSK-18 |
 | Q-04 | OP-4 | Is Safari in scope, or only Chrome, Edge, and Firefox. D2 and R6.5 name Safari; this question decides whether they keep it | Product owner | 3 | RSK-08 |
@@ -46,4 +46,4 @@ Needed-by is the Fase before which a decision is required. Owner roles are propo
 | Q-06 | OP-6 | Source of Katalon sample exports to set import fidelity | QA lead | 3 | RSK-22 |
 | Q-07 | OP-7 | Which environment and test accounts the reference suites use; BCAF dev host is a `nip.io` address on an internal network and the UAT host is not in the repos | QA lead | 1B | RSK-06, RSK-21 |
 | Q-08 | OP-8 | Can the CRM Portal team provide a non-production environment with reCAPTCHA disabled or a test key | QA lead | 3 | RSK-05 |
-| Q-09 | OP-9 | Add `data-testid` attributes to the reference apps (a change in those repos, not in Testlite) | Product owner + app teams | 1B | RSK-04 |
+| Q-09 | OP-9 | Add `data-testid` attributes to the reference apps (a change in those repos, not in noj-test) | Product owner + app teams | 1B | RSK-04 |

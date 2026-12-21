@@ -30,13 +30,13 @@ test('only manifest changes are kept; reload(true) clears', async () => {
   });
   await workspace.init();
   cb({ path: 'tests/a.yml', kind: 'modified', conflict: false });
-  expect(workspace.externalChanges['testlite.workspace.yml']).toBeUndefined();
-  cb({ path: 'testlite.workspace.yml', kind: 'modified', conflict: true });
-  expect(workspace.externalChanges['testlite.workspace.yml']?.conflict).toBe(true);
+  expect(workspace.externalChanges['noj-test.workspace.yml']).toBeUndefined();
+  cb({ path: 'noj-test.workspace.yml', kind: 'modified', conflict: true });
+  expect(workspace.externalChanges['noj-test.workspace.yml']?.conflict).toBe(true);
   vi.mocked(ipc.reloadFile).mockResolvedValue(info);
   await workspace.reload(true);
-  expect(ipc.reloadFile).toHaveBeenCalledWith('testlite.workspace.yml', true);
-  expect(workspace.externalChanges['testlite.workspace.yml']).toBeUndefined();
+  expect(ipc.reloadFile).toHaveBeenCalledWith('noj-test.workspace.yml', true);
+  expect(workspace.externalChanges['noj-test.workspace.yml']).toBeUndefined();
 });
 
 test('non-IPC throw is normalized to INTERNAL', async () => {

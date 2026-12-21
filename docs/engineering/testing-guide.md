@@ -25,11 +25,11 @@ Uji pada layer terendah yang bisa gagal karena alasan yang sedang diuji. Semanti
 |---|---|
 | Format dan lint | `cargo fmt --check` ; `cargo clippy --all-targets --locked` |
 | Rust L1+L2 | `cargo test --workspace --locked` |
-| Satu crate | `cargo test -p tl-engine --locked` |
+| Satu crate | `cargo test -p noj-engine --locked` |
 | Kebijakan dependency | `cargo deny check` |
 | UI unit | `npm ci` lalu `npm test` di `ui/` |
 | Fixture site | `npm ci` di `fixtures/site/`, lalu serve secara lokal untuk L4 |
-| CLI tanpa Tauri | `cargo tree -p tl-cli -e normal,build --prefix none` tidak boleh memuat `tauri`, `wry`, `tao`, `webview2`, `webkit2gtk` |
+| CLI tanpa Tauri | `cargo tree -p noj-cli -e normal,build --prefix none` tidak boleh memuat `tauri`, `wry`, `tao`, `webview2`, `webkit2gtk` |
 
 Perintah adalah bentuk standar Cargo dan npm yang dipakai job CI `fast` ([testing-strategy](testing-strategy.md) §12); repo belum punya kode, jadi nama script bisa berubah setelah workspace ada.
 

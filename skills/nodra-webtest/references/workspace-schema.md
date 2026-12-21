@@ -6,21 +6,21 @@ All YAML files use `schemaVersion: 1` and camelCase keys. Unknown keys are prese
 
 ```text
 <workspace>/
-  testlite.workspace.yml   # Workspace manifest, settings, variables, secret names, inline profiles
+  noj-test.workspace.yml   # Workspace manifest, settings, variables, secret names, inline profiles
   tests/                   # Test files: tests/<path>.yml (referenced as <path> without .yml)
   elements/                # Shared element repositories: elements/<file>.yml (referenced as <file>.<name>)
   suites/                  # Suite definitions: suites/<name>.yml
   environments/            # Environment overrides: environments/<name>.yml
   data/                    # Optional CSV/JSON data-driven test files
   baselines/               # Visual diff baseline PNGs for screenshotMatches assertions
-  .testlite/               # Local run history, SQLite DB, traces, artifacts (gitignore this folder)
+  .noj-test/               # Local run history, SQLite DB, traces, artifacts (gitignore this folder)
 ```
 
-> **Browser profiles live inline** under `profiles:` in `testlite.workspace.yml`. There is **no** `profiles/*.yml` directory.
+> **Browser profiles live inline** under `profiles:` in `noj-test.workspace.yml`. There is **no** `profiles/*.yml` directory.
 
 ## Minimal Valid YAML Templates
 
-### `testlite.workspace.yml`
+### `noj-test.workspace.yml`
 
 ```yaml
 schemaVersion: 1
@@ -152,7 +152,7 @@ Step fields: `id` (required string), `action` (required `ActionKind`), `target` 
 | `storeValue` | Yes | Extract element text/value into a variable |
 | `screenshot` | No | Capture page or element screenshot |
 | `runTest` | No | Invoke another test file by path in `value` (supports `params`) |
-| `pause` | No | Interactive GUI pause (fails in headless `tl-cli` with `UnsupportedAction`) |
+| `pause` | No | Interactive GUI pause (fails in headless `noj-cli` with `UnsupportedAction`) |
 | `widget` | Yes | Composite widget action (readable/writable schema action) |
 | `script` | No | Execute sandboxed QuickJS script (requires `--allow-scripts` or trusted workspace) |
 
@@ -210,14 +210,14 @@ Default resolution order (`settings.locatorOrder` can reorder):
 | 7 | `xpath` | `value` (XPath expression; avoid positional `[1]` indexing) |
 | 8 | `near` | Spatial locator relative to an anchor element |
 
-## Browser Profiles (`profiles.<name>` in `testlite.workspace.yml`)
+## Browser Profiles (`profiles.<name>` in `noj-test.workspace.yml`)
 
 Profile names: 1..64 chars of letters, digits, space, `.`, `-`, `_`.
 
 | Field | Type / Values | Notes |
 |---|---|---|
 | `browser` | `chrome` \| `edge` \| `firefox` \| `safari` | Default auto-detects Chrome/Edge |
-| `headless` | `bool` | Absent = headed in GUI; `tl-cli` defaults `headless: true` unless explicitly `false` |
+| `headless` | `bool` | Absent = headed in GUI; `noj-cli` defaults `headless: true` unless explicitly `false` |
 | `viewport` | `{ width, height }` | Each `100..=10000` px |
 | `device` | `iPhone 14` \| `Pixel 7` \| `iPad Air` \| `Galaxy S20` | Overrides `viewport` |
 | `locale` | BCP-47 tag (e.g. `en-US`) | Browser locale emulation |

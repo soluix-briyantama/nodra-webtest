@@ -1,4 +1,4 @@
-# 0012. Edit commands live in `tl-core`
+# 0012. Edit commands live in `noj-core`
 
 ## Status
 
@@ -10,7 +10,7 @@ The step editor needs add, duplicate, delete, move, enable and field edits with 
 
 ## Decision
 
-- Every edit is an `EditCommand` (`tl-core::edit`), applied by the pure function `apply(&mut Test, &EditCommand) -> Result<Applied, EditError>`. It validates first and mutates only on success.
+- Every edit is an `EditCommand` (`noj-core::edit`), applied by the pure function `apply(&mut Test, &EditCommand) -> Result<Applied, EditError>`. It validates first and mutates only on success.
 - `Applied` carries `undo`, `redo` (both `EditCommand`s) and a human `label`. Undo of a field edit is `ReplaceStep` with the old step; undo of a delete is `InsertStep`. These two low-level variants exist only as inverses.
 - One IPC command applies a command and returns `{test, undo, redo, label}`.
 - The UI undo stack stores the inverse commands Rust returned. It never mutates steps itself.

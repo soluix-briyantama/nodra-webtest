@@ -2,10 +2,10 @@ allow-unwrap-in-tests = true
 allow-expect-in-tests = true
 
 # CA-§8 row 3: CDP and WebDriver types live below the driver port.
-# These paths apply workspace-wide; only `tl-engine` must never import them
-# and the crate-graph script enforces that edge rule. Within `tl-driver` itself
+# These paths apply workspace-wide; only `noj-engine` must never import them
+# and the crate-graph script enforces that edge rule. Within `noj-driver` itself
 # the modules are its own implementation.
 disallowed-types = [
-  { path = "tl_driver::cdp::CdpSession", reason = "CDP types stay behind the driver port (CA-§8)" },
-  { path = "tl_driver::webdriver::WebDriverSession", reason = "WebDriver types stay behind the driver port (CA-§8)" },
+  { path = "noj_driver::cdp::CdpSession", reason = "CDP types stay behind the driver port (CA-§8)" },
+  { path = "noj_driver::webdriver::WebDriverSession", reason = "WebDriver types stay behind the driver port (CA-§8)" },
 ]

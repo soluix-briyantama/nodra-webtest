@@ -23,9 +23,9 @@ Satu engine Rust, dua akar distribusi (GUI Tauri, CLI headless), satu adapter br
 | ID | Persyaratan | Sumber |
 |---|---|---|
 | TR-1 | Crate mengikuti tabel impor; tidak ada siklus; adapter tidak pernah mengimpor satu sama lain | CA-§2, CA-§8 |
-| TR-2 | `tl-cli` dan seluruh library crate tidak pernah bergantung pada Tauri | CA-§5 |
+| TR-2 | `noj-cli` dan seluruh library crate tidak pernah bergantung pada Tauri | CA-§5 |
 | TR-3 | Setiap panggilan driver punya deadline dan cancellation token; stop mengakhiri sesi dalam 2 s | R5.4, R5.7 |
-| TR-4 | Browser berjalan di direktori user data sementara milik Testlite, hanya debug port loopback | R6.2, system-architecture §7 |
+| TR-4 | Browser berjalan di direktori user data sementara milik noj-test, hanya debug port loopback | R6.2, system-architecture §7 |
 | TR-5 | Recorder diinjeksi lewat CDP di isolated world; payload bridge dibatasi ukurannya, divalidasi skemanya, tidak pernah dievaluasi | D6, [security-standards](../engineering/security-standards.md) |
 | TR-6 | File workspace ditulis secara atomik, urutan key stabil, `schemaVersion` | R1.3, [database-standards](../engineering/database-standards.md) |
 | TR-7 | SQLite: satu writer thread per workspace, WAL; hasil bersifat append-only | system-architecture §4 |

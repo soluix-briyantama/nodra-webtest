@@ -1,0 +1,18 @@
+[package]
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+async-trait = "0.1"
+clap = { version = "4", default-features = false, features = ["std", "help", "usage"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal"] }
+tokio-util = "0.7"
+
+[dev-dependencies]
+tempfile = "3"

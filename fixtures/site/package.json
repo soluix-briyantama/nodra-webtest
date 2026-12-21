@@ -1,5 +1,5 @@
 {
-  "name": "testlite-fixture-site",
+  "name": "noj-test-fixture-site",
   "version": "0.1.0",
   "private": true,
   "description": "Local offline deterministic fixture pages for E16 widget adapters and E15 locator quality tests."

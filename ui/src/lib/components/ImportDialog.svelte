@@ -242,7 +242,7 @@
       {:else}
         <div class="stack">
           <h3>Export Workspace (.zip)</h3>
-          <p class="muted">Excludes <code>.testlite/</code> history, artifacts, and secret values.</p>
+          <p class="muted">Excludes <code>.noj-test/</code> history, artifacts, and secret values.</p>
           <div class="zip-row">
             <label class="field zip-field">
               <span>Export zip path</span>

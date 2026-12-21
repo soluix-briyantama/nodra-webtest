@@ -56,13 +56,13 @@ test('history unavailable banner', () => {
 
 test('conflict reload asks first; Esc cancels; Discard reloads', async () => {
   show(base);
-  workspace.externalChanges = { 'testlite.workspace.yml': { path: 'testlite.workspace.yml', kind: 'modified', conflict: true } };
+  workspace.externalChanges = { 'noj-test.workspace.yml': { path: 'noj-test.workspace.yml', kind: 'modified', conflict: true } };
   flushSync();
   expect(document.body.textContent).toContain('File changed on disk. Reload or keep your edits');
   btn('Reload')?.click();
   flushSync();
   const dlg = document.querySelector('[role=dialog]');
-  expect(dlg?.textContent).toContain('Discard your unsaved edits to testlite.workspace.yml?');
+  expect(dlg?.textContent).toContain('Discard your unsaved edits to noj-test.workspace.yml?');
   dlg?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   flushSync();
   expect(document.querySelector('[role=dialog]')).toBeNull();
@@ -71,12 +71,12 @@ test('conflict reload asks first; Esc cancels; Discard reloads', async () => {
   flushSync();
   btn('Discard edits')?.click();
   await tick();
-  expect(ipc.reloadFile).toHaveBeenCalledWith('testlite.workspace.yml', true);
+  expect(ipc.reloadFile).toHaveBeenCalledWith('noj-test.workspace.yml', true);
 });
 
 test('focus leaves body after discard; busy disables buttons', async () => {
   show(base);
-  workspace.externalChanges = { 'testlite.workspace.yml': { path: 'testlite.workspace.yml', kind: 'modified', conflict: true } };
+  workspace.externalChanges = { 'noj-test.workspace.yml': { path: 'noj-test.workspace.yml', kind: 'modified', conflict: true } };
   flushSync();
   btn('Reload')?.click();
   flushSync();
@@ -84,7 +84,7 @@ test('focus leaves body after discard; busy disables buttons', async () => {
   btn('Discard edits')?.click();
   await tick();
   expect(document.activeElement).not.toBe(document.body);
-  workspace.externalChanges = { 'testlite.workspace.yml': { path: 'testlite.workspace.yml', kind: 'modified', conflict: false } };
+  workspace.externalChanges = { 'noj-test.workspace.yml': { path: 'noj-test.workspace.yml', kind: 'modified', conflict: false } };
   workspace.busy = true;
   flushSync();
   const bs = ['Close workspace', 'Reload', 'Keep my edits'].map(btn);

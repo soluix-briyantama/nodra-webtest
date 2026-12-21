@@ -17,7 +17,7 @@ ADRs capture decisions that are costly to reverse. Format: MADR-lite (Status, Co
 | [0009](0009-webview-idle-memory-budget.md) | WebView2 idle memory against R12.3 | Accepted |
 | [0010](0010-yaml-crate.md) | YAML crate: `serde-saphyr` | Accepted |
 | [0011](0011-ipc-types-ts-rs.md) | IPC types generated with ts-rs | Accepted |
-| [0012](0012-edit-commands-in-core.md) | Edit commands live in `tl-core` | Accepted |
+| [0012](0012-edit-commands-in-core.md) | Edit commands live in `noj-core` | Accepted |
 | [0013](0013-engine-driver-dispatch-and-attach.md) | Engine driver dispatch, attach-only browser and evidence in the event stream | Accepted |
 | [0014](0014-browser-launch-profiles-and-process-lifetime.md) | Browser launch, profiles and process lifetime | Accepted |
 | [0015](0015-run-recording-and-history-store.md) | Run recording and history store | Accepted |
