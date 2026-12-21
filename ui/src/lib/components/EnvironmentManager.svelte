@@ -238,7 +238,7 @@
 {/if}
 
 <style>
-  .env-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+  .env-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: var(--space-2); }
   .env-item {
     padding: var(--space-2) var(--space-3);
     background: var(--surface);
@@ -246,5 +246,5 @@
     border-radius: var(--radius-sm);
   }
   .env-meta { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
-  .rate-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+  .rate-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: var(--space-3); }
 </style>

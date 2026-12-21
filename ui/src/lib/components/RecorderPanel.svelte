@@ -239,10 +239,22 @@
     border: 1px solid var(--border);
     border-radius: var(--radius-sm);
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
+    overflow-wrap: anywhere;
     gap: var(--space-1);
   }
   .draft-box { padding-top: var(--space-2); border-top: 1px solid var(--border); }
-  .draft-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+  .draft-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
+    overflow-wrap: anywhere;
+    gap: var(--space-2);
+  }
   .draft-item {
     padding: var(--space-2) var(--space-3);
     background: var(--surface);

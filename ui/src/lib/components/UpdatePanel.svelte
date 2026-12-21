@@ -33,4 +33,8 @@
   .updates {
     gap: var(--space-2);
   }
+  .updates .meta,
+  .updates .error {
+    overflow-wrap: anywhere;
+  }
 </style>

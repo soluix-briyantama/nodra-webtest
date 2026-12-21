@@ -81,3 +81,10 @@
     </ul>
   {/if}
 </div>
+
+<style>
+  ul,
+  code {
+    overflow-wrap: anywhere;
+  }
+</style>

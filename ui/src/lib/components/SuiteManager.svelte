@@ -141,11 +141,23 @@
 </section>
 
 <style>
-  .suite-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+  .suite-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
+    gap: var(--space-2);
+  }
   .suite-item {
     padding: var(--space-2) var(--space-3);
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: var(--radius-sm);
+  }
+  .suite-item strong {
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 </style>

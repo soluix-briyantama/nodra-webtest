@@ -45,3 +45,9 @@
     </div>
   </div>
 </div>
+
+<style>
+  p {
+    overflow-wrap: anywhere;
+  }
+</style>

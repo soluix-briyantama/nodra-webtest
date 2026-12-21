@@ -230,3 +230,21 @@
     oncancel={() => (pendingDelete = null)}
   />
 {/if}
+
+<style>
+  input[type='search'] {
+    width: 100%;
+    min-width: 0;
+  }
+  ul {
+    padding-left: var(--space-4);
+    margin: 0;
+  }
+  code {
+    overflow-wrap: anywhere;
+  }
+  .data-table th,
+  .data-table td {
+    padding: var(--space-1) var(--space-2);
+  }
+</style>

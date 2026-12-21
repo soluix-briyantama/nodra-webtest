@@ -85,7 +85,7 @@
   }
 </script>
 
-<section aria-label="Run result">
+<section class="card" aria-label="Run result">
   {#if summary}
     <p>{summaryText}{#if attempt && attempt.of > 1} (attempt {attempt.n} of {attempt.of}){/if}</p>
   {/if}
@@ -242,6 +242,7 @@
   }
   .details {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-2);
     min-width: 0;
     overflow-wrap: anywhere;
@@ -255,6 +256,7 @@
   }
   .details code,
   .locator-code {
+    min-width: 0;
     overflow-wrap: anywhere;
     word-break: break-word;
   }
@@ -277,6 +279,8 @@
   }
   .visual-diff {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
     gap: var(--space-2);
     margin-top: var(--space-1);
   }
@@ -288,12 +292,16 @@
   .diff-grid figure {
     margin: 0;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
     gap: var(--space-1);
   }
   .heal-candidates {
     margin: 0;
     padding-left: var(--space-4);
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
     gap: var(--space-2);
   }
 </style>

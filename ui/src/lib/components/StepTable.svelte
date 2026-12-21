@@ -345,7 +345,7 @@
           {#each [1, 2, 3, 4] as c (c)}
             {@const f = FIELDS[c] as StepField}
             {@const text = f === 'action' ? ACTION_LABELS[step.action] : step[f]}
-            <td role="gridcell" data-row={i} data-col={c} tabindex={i === curRow && col === c ? 0 : -1} title={text} ondblclick={() => startEdit(i, c)}>
+            <td role="gridcell" class:a-cell={f === 'action'} data-row={i} data-col={c} tabindex={i === curRow && col === c ? 0 : -1} title={text} ondblclick={() => startEdit(i, c)}>
               {#if editing && editing.row === i && editing.col === c}
                 {#if f === 'action'}
                   <select class="cell-edit" aria-label="{HEADERS[c]} of step {i + 1}" aria-invalid={editing.error ? 'true' : undefined} aria-describedby={editing.error ? 'step-edit-error' : undefined} bind:value={editing.draft} use:init>

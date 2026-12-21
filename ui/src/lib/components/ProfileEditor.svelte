@@ -238,7 +238,8 @@
 
 <style>
   .dialog-form { display: flex; flex-direction: column; gap: var(--space-3); min-height: 0; flex: 1; }
-  .profile-fields { border: 0; padding: 0; margin: 0; display: grid; gap: var(--space-3); }
+  .profile-fields { border: 0; padding: 0; margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: var(--space-3); }
   .dir-row { display: flex; gap: var(--space-2); align-items: flex-end; }
-  .dir-field { flex: 1; min-width: 0; }
+  .dir-field { flex: 1; grid-template-columns: minmax(0, 1fr); min-width: 0; }
+  ul.error, ul[role="status"] { overflow-wrap: anywhere; }
 </style>

@@ -98,15 +98,16 @@
 
 <style>
   .welcome-bar {
-    max-width: 720px;
+    max-width: 760px;
     margin: 0 auto;
-    padding: var(--space-3) var(--space-6) 0;
+    padding: var(--space-3) var(--space-4) 0;
     border-bottom: 0;
     min-height: auto;
     justify-content: flex-end;
   }
   .welcome-main {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-4);
     padding-top: var(--space-3);
   }

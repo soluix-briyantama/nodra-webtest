@@ -12,6 +12,8 @@
 }
 
 .table-wrap {
+  min-width: 0;
+  max-width: 100%;
   overflow: auto;
   max-height: 70vh;
   border: 1px solid var(--border);
@@ -60,17 +62,24 @@ table.steps th:focus-visible { outline: 2px solid var(--focus); outline-offset: 
 table.steps tr:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 
 /* Scoped column widths: StepTable only */
+table.steps.step-grid {
+  min-width: 720px;
+}
 table.steps.step-grid th:first-child,
 table.steps.step-grid td:first-child {
-  width: 68px;
+  width: 76px;
   font-family: var(--font-mono);
   font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
   color: var(--meta);
 }
+table.steps.step-grid th:nth-child(2),
+table.steps.step-grid td:nth-child(2) {
+  width: 26%;
+}
 table.steps.step-grid th:last-child,
 table.steps.step-grid td:last-child {
-  width: 204px;
+  width: 176px;
   text-align: right;
 }
 
@@ -115,12 +124,9 @@ table.steps.run-steps-table td:first-child {
 }
 table.steps.run-steps-table th:last-child,
 table.steps.run-steps-table td:last-child {
-  width: 96px;
-  text-align: right;
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  font-variant-numeric: tabular-nums;
-  color: var(--muted);
+  min-width: 132px;
+  text-align: left;
+  white-space: nowrap;
 }
 
 /* ─── Status badges (.b) ────────────────────────────────────────── */
@@ -159,9 +165,17 @@ table.steps.run-steps-table td:last-child {
 }
 .drag.locked { cursor: default; opacity: 0.45; }
 
-.cell-edit {
+input.cell-edit:not([type="checkbox"]):not([type="radio"]),
+select.cell-edit {
   width: 100%;
+  height: 28px;
   min-height: 28px;
+  padding: 0 var(--space-2);
+  font-size: var(--text-xs);
+}
+input.cell-edit:focus-visible,
+select.cell-edit:focus-visible {
+  outline-offset: -2px;
 }
 
 .edit-error-bar {
@@ -202,9 +216,13 @@ tr.sel .row-actions { opacity: 1; }
 
 .ctx-menu {
   position: fixed;
-  z-index: var(--z-overlay);
+  z-index: var(--z-menu);
   min-width: 184px;
+  max-width: calc(100vw - var(--space-4));
+  max-height: calc(100vh - var(--space-4));
+  overflow-y: auto;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 2px;
   background: var(--panel);
   border: 1px solid var(--border-control);

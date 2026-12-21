@@ -184,32 +184,35 @@
   {#if doc.readOnly}
     <pre class="raw">{doc.raw}</pre>
   {:else}
-    <div class="toolbar" role="toolbar" aria-label="Run">
-      <span>Run: {phaseLabel}</span>
-      <button type="button" class="btn pri" bind:this={runBtn} disabled={!canRun} title="Runs the steps shown here, including unsaved edits" aria-keyshortcuts="F5" onclick={runAll}>Run</button>
-      <button type="button" class="btn" disabled={!canRun || !sel} aria-keyshortcuts="Control+F5" onclick={runFrom}>Run from here</button>
-      <button type="button" class="btn" disabled={!canRun || !sel} aria-keyshortcuts="Control+Shift+Enter" onclick={runOne}>Run selected step</button>
-      <button type="button" class="btn" disabled={runState.phase !== 'running'} aria-keyshortcuts="Control+Shift+F5" onclick={() => ctl('pause')}>Pause</button>
-      <button type="button" class="btn" disabled={runState.phase !== 'paused'} aria-keyshortcuts="F5" onclick={() => ctl('resume')}>Resume</button>
-      <button type="button" class="btn" disabled={runState.phase !== 'paused'} aria-keyshortcuts="F10" onclick={() => ctl('stepOver')}>Step over</button>
-      <button type="button" class="btn stop" bind:this={stopBtn} disabled={!active} aria-keyshortcuts="Shift+F5" onclick={() => ctl('stop')}>Stop</button>
-      <span class="toolbar-sep" aria-hidden="true"></span>
-      <input
-        type="text"
-        aria-label="Data file path"
-        placeholder="data/rows.csv"
-        bind:value={dataPath}
-        disabled={active}
-      />
-      <label title="Video pixels cannot be auto-masked">
+    <div class="toolbar run-toolbar" role="toolbar" aria-label="Run">
+      <div class="run-actions">
+        <span>Run: {phaseLabel}</span>
+        <button type="button" class="btn pri" bind:this={runBtn} disabled={!canRun} title="Runs the steps shown here, including unsaved edits" aria-keyshortcuts="F5" onclick={runAll}>Run</button>
+        <button type="button" class="btn" disabled={!canRun || !sel} aria-keyshortcuts="Control+F5" onclick={runFrom}>Run from here</button>
+        <button type="button" class="btn" disabled={!canRun || !sel} aria-keyshortcuts="Control+Shift+Enter" onclick={runOne}>Run selected step</button>
+        <button type="button" class="btn" disabled={runState.phase !== 'running'} aria-keyshortcuts="Control+Shift+F5" onclick={() => ctl('pause')}>Pause</button>
+        <button type="button" class="btn" disabled={runState.phase !== 'paused'} aria-keyshortcuts="F5" onclick={() => ctl('resume')}>Resume</button>
+        <button type="button" class="btn" disabled={runState.phase !== 'paused'} aria-keyshortcuts="F10" onclick={() => ctl('stepOver')}>Step over</button>
+        <button type="button" class="btn stop" bind:this={stopBtn} disabled={!active} aria-keyshortcuts="Shift+F5" onclick={() => ctl('stop')}>Stop</button>
+      </div>
+      <div class="run-options">
         <input
-          type="checkbox"
-          bind:checked={recordVideo}
-          disabled={active || ffmpegState === 'missing' || ffmpegState === 'unknown'}
+          type="text"
+          aria-label="Data file path"
+          placeholder="data/rows.csv"
+          bind:value={dataPath}
+          disabled={active}
         />
-        Video on failure ({ffmpegLabel})
-      </label>
-      {#if recordVideo}<span class="muted">Note: video pixels cannot be auto-masked</span>{/if}
+        <label title="Video pixels cannot be auto-masked">
+          <input
+            type="checkbox"
+            bind:checked={recordVideo}
+            disabled={active || ffmpegState === 'missing' || ffmpegState === 'unknown'}
+          />
+          Video on failure ({ffmpegLabel})
+        </label>
+        {#if recordVideo}<span class="muted">Note: video pixels cannot be auto-masked</span>{/if}
+      </div>
     </div>
     <div class="toolbar step-toolbar" role="toolbar" aria-label="Step actions">
       <button type="button" class="btn" disabled={locked} onclick={() => run({ kind: 'addStep', after: sel?.id ?? null, action: 'click' })}>Add step</button>
@@ -221,12 +224,6 @@
       <button type="button" class="btn spacer" disabled={locked || !stack?.canUndo} aria-label={stack?.canUndo ? `Undo: ${stack.nextUndoLabel}` : 'Undo'} onclick={() => void tests.undo(path)}>Undo</button>
       <button type="button" class="btn" disabled={locked || !stack?.canRedo} aria-label={stack?.canRedo ? `Redo: ${stack.nextRedoLabel}` : 'Redo'} onclick={() => void tests.redo(path)}>Redo</button>
     </div>
-    {#if doc.steps.length === 0}
-      <div class="empty-state">
-        <p class="muted">This test has no steps.</p>
-        <div><button type="button" class="btn" disabled={locked} onclick={() => run({ kind: 'addStep', after: null, action: 'click' })}>Add step</button></div>
-      </div>
-    {/if}
     <StepTable
       steps={doc.steps}
       issues={tests.issues[path] ?? []}
@@ -297,6 +294,27 @@
 {/if}
 
 <style>
+  .run-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    background: var(--panel);
+    border: 1px solid var(--border-soft);
+    border-radius: var(--radius-md);
+  }
+  .run-actions,
+  .run-options {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+  .run-options input[type='text'] {
+    width: 100%;
+    max-width: 220px;
+  }
   .step-toolbar {
     padding-top: var(--space-2);
     border-top: 1px solid var(--border-soft);

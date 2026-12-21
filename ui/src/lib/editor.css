@@ -1,6 +1,7 @@
 /* Workspace shell, navigation sidebar, editor layout, and settings panel. */
 .shell {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
   padding: var(--space-4);
   min-height: 100vh;
@@ -13,19 +14,30 @@
   border-bottom: 1px solid var(--border);
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2) var(--space-3);
   flex-wrap: wrap;
+  min-width: 0;
 }
 .topbar-title {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 2px;
   min-width: 0;
 }
-.topbar-path {
-  max-width: 360px;
+.topbar-title h1 {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  max-width: 260px;
+}
+.topbar-path {
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.env-select {
+  max-width: 180px;
 }
 
 .shell .grid {
@@ -49,8 +61,11 @@ main.wide {
   border-radius: var(--radius-md);
   padding: var(--space-3);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
   gap: var(--space-3);
   min-width: 0;
+  overflow: hidden;
 }
 
 .sidebar-tabs {
@@ -71,10 +86,15 @@ main.wide {
   margin: 0;
   padding: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-1);
+  min-width: 0;
 }
+.test-list li { min-width: 0; }
 .test-list .btn {
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
   justify-content: flex-start;
   text-align: left;
   border-color: transparent;
@@ -98,7 +118,9 @@ main.wide {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: var(--space-2);
+  min-width: 0;
 }
 
 .toolbar {
@@ -115,7 +137,13 @@ main.wide {
   margin: 0 var(--space-1);
 }
 
-.editor-head { display: grid; gap: var(--space-1); }
+.editor-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  gap: var(--space-1);
+}
+.editor-head h1 { min-width: 0; overflow-wrap: anywhere; }
 .editor-head .row { justify-content: space-between; }
 
 .raw {
@@ -132,6 +160,8 @@ main.wide {
 
 .settings {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: var(--space-3);
   border: 0;
   padding: 0;
@@ -139,6 +169,8 @@ main.wide {
 }
 .settings fieldset {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: var(--space-2);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
@@ -156,11 +188,15 @@ main.wide {
 
 .param-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
-  align-items: end;
+  padding: var(--space-2);
+  background: var(--surface);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
 }
 .param-row input { min-width: 0; width: 100%; }
+.param-row > .btn { justify-self: start; }
 
 /* ─── Responsive breakpoints ────────────────────────────────────── */
 @media (max-width: 1199px) {

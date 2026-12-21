@@ -43,6 +43,8 @@
 
 <style>
   .diag-panel {
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
     overflow-wrap: anywhere;
     max-height: 45vh;
     overflow-y: auto;
@@ -53,6 +55,7 @@
   }
   .diag-group {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-1);
     min-width: 0;
   }
@@ -60,6 +63,8 @@
     margin: 0;
     padding-left: var(--space-4);
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
     gap: var(--space-1);
     font-size: var(--text-xs);
     font-family: var(--font-mono);

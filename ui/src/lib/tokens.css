@@ -100,7 +100,7 @@
   --win-min-h:     600px;
   --topbar-h:      48px;
   --statusbar-h:   28px;
-  --sidebar-w:     232px;
+  --sidebar-w:     248px;
   --inspector-w:   320px;
   --row-h:         36px;   /* step table row; target size >= 24px (SC 2.5.8) */
   --control-h:     32px;
@@ -108,6 +108,7 @@
   /* Overlay. */
   --z-sticky:   10;
   --z-overlay:  100;
+  --z-menu:     150;
   --z-toast:    200;
   --scrim:      rgba(0, 0, 0, 0.55);
   --dialog-w:   480px;
@@ -131,9 +132,9 @@
   --muted: var(--gray-300);   /* secondary text */
   --meta:  var(--gray-400);   /* tertiary text: labels, timestamps */
 
-  --border:         rgba(255, 255, 255, 0.08);  /* dividers, card edges */
-  --border-soft:    rgba(255, 255, 255, 0.05);
-  --border-control: var(--gray-500);            /* buttons, inputs: >= 3:1 */
+  --border:         rgba(255, 255, 255, 0.16);  /* dividers, card edges */
+  --border-soft:    rgba(255, 255, 255, 0.10);
+  --border-control: var(--gray-450);            /* buttons, inputs: >= 4:1 */
 
   --hover:  rgba(255, 255, 255, 0.03);
   --hover2: rgba(255, 255, 255, 0.06);

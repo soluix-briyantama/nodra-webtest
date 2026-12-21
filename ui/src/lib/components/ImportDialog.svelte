@@ -311,4 +311,5 @@
 <style>
   .zip-row { display: flex; gap: var(--space-2); align-items: flex-end; flex-wrap: wrap; }
   .zip-field { flex: 1; min-width: 220px; }
+  .dialog-body code { overflow-wrap: anywhere; }
 </style>

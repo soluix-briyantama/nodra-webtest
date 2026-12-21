@@ -43,11 +43,14 @@
 {#if creating}<CreateTestDialog oncancel={() => (creating = false)} />{/if}
 
 <style>
+  .list-head h2 {
+    min-width: 0;
+  }
   .test-item {
     gap: var(--space-2);
   }
   .test-name {
-    flex: 1;
+    flex: 1 1 auto;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;

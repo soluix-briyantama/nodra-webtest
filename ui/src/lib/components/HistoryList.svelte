@@ -150,7 +150,7 @@
             {@const browser = `${r.browserName} ${r.browserVersion}`.trim()}
             <tr aria-rowindex={i + 2}>
               <td><button type="button" class="btn sm" data-run={r.id} aria-label={`Open run ${title}, ${when(r.startedAt)}`} onclick={() => open(r.id)}>{when(r.startedAt)}</button></td>
-              <td title={title}>{title}</td>
+              <td class="col-trunc" title={title}>{title}</td>
               <td><StepBadge kind={runKind(r.status)} /></td>
               <td class="col-num">{fmtDuration(r.durationMs)}</td>
               <td class="col-trunc" title={r.environment ?? undefined}>{r.environment ?? '-'}</td>
@@ -173,6 +173,6 @@
 {/if}
 
 <style>
-  .filters { align-items: end; }
+  .filters { align-items: end; flex-wrap: wrap; gap: var(--space-2) var(--space-3); }
   .filters select { max-width: 220px; }
 </style>
