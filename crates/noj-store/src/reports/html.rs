@@ -121,6 +121,9 @@ pub fn render(detail: &RunDetail) -> String {
                 if let Some(url) = &ev.url {
                     let _ = write!(out, "<div>URL: <code>{}</code></div>", esc(url));
                 }
+                if let Some(title) = &ev.page_title {
+                    let _ = write!(out, "<div>Title: <span>{}</span></div>", esc(title));
+                }
                 if let Some(b64) = &ev.screenshot_png_base64 {
                     let _ = write!(
                         out,
@@ -140,6 +143,28 @@ pub fn render(detail: &RunDetail) -> String {
                             "<tr><td>{}</td><td><code>{}</code></td></tr>",
                             esc(&c.level),
                             esc(&c.text)
+                        );
+                    }
+                    out.push_str("</tbody></table></details>");
+                }
+                if !ev.recent_requests.is_empty() {
+                    let _ = write!(
+                        out,
+                        "<details><summary>Network requests ({})</summary><table><thead><tr><th>Method</th><th>Status</th><th>Type</th><th>Duration</th><th>URL</th><th>Error</th></tr></thead><tbody>",
+                        ev.recent_requests.len()
+                    );
+                    for req in &ev.recent_requests {
+                        let row_cls = if req.failed { " class=\"failed\"" } else { "" };
+                        let _ = write!(
+                            out,
+                            "<tr{}><td><code>{}</code></td><td>{}</td><td>{}</td><td>{}</td><td><code>{}</code></td><td>{}</td></tr>",
+                            row_cls,
+                            esc(&req.method),
+                            req.status.map(|v| v.to_string()).unwrap_or_else(|| "—".into()),
+                            esc(req.resource_type.as_deref().unwrap_or("—")),
+                            req.duration_ms.map(|d| format!("{d} ms")).unwrap_or_else(|| "—".into()),
+                            esc(&req.url),
+                            esc(req.error.as_deref().unwrap_or("")),
                         );
                     }
                     out.push_str("</tbody></table></details>");

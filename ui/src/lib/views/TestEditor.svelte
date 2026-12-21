@@ -8,7 +8,7 @@
   import RunPanel from '../components/RunPanel.svelte';
   import { onMount } from 'svelte';
   import * as ipc from '../ipc';
-  import type { SnippetExport } from '../ipc';
+  import type { ScreenshotMode, SnippetExport, VideoMode } from '../ipc';
   import { environments } from '../state/environments.svelte';
   import { run as runState } from '../state/run.svelte';
   import { tests } from '../state/tests.svelte';
@@ -19,16 +19,10 @@
   let snippetDlg = $state<HTMLDivElement>();
   let snippetErr = $state<string | null>(null);
   let dataPath = $state('');
-  let recordVideo = $state(false);
+  let videoMode = $state<VideoMode>('off');
+  let screenshotMode = $state<ScreenshotMode>('on-failure');
   let ffmpegState = $state<'checking' | 'ready' | 'missing' | 'unknown'>('checking');
-  const ffmpegLabel = $derived(
-    {
-      checking: 'checking',
-      ready: 'ffmpeg ready',
-      missing: 'install ffmpeg',
-      unknown: 'ffmpeg unavailable',
-    }[ffmpegState],
-  );
+  const ffmpegMissing = $derived(ffmpegState === 'missing' || ffmpegState === 'unknown');
   onMount(() => {
     void ipc
       .detectFfmpeg()
@@ -63,7 +57,9 @@
     void runState.start(path, selection, ids(), {
       environment: environments.active || null,
       dataPath: dataPath.trim() || null,
-      recordVideo,
+      recordVideo: videoMode !== 'off',
+      videoMode,
+      screenshotMode,
     });
   const runAll = () => go({ kind: 'all' });
   const runFrom = () => sel && go({ kind: 'from', stepId: sel.id });
@@ -203,15 +199,26 @@
           bind:value={dataPath}
           disabled={active}
         />
-        <label title="Video pixels cannot be auto-masked">
-          <input
-            type="checkbox"
-            bind:checked={recordVideo}
-            disabled={active || ffmpegState === 'missing' || ffmpegState === 'unknown'}
-          />
-          Video on failure ({ffmpegLabel})
+        <label
+          class="capture-select"
+          title={ffmpegMissing ? 'Install ffmpeg to enable video recording' : 'Video pixels cannot be auto-masked'}
+        >
+          Video
+          <select aria-label="Video" bind:value={videoMode} disabled={active || ffmpegMissing}>
+            <option value="off">Off</option>
+            <option value="on-failure">On failure</option>
+            <option value="always">Always</option>
+          </select>
         </label>
-        {#if recordVideo}<span class="muted">Note: video pixels cannot be auto-masked</span>{/if}
+        <label class="capture-select">
+          Screenshot
+          <select aria-label="Screenshot" bind:value={screenshotMode} disabled={active}>
+            <option value="on-failure">On failure</option>
+            <option value="on-finish">On finish</option>
+            <option value="always">Every step</option>
+          </select>
+        </label>
+        {#if videoMode !== 'off'}<span class="muted">Note: video pixels cannot be auto-masked</span>{/if}
       </div>
     </div>
     <div class="toolbar step-toolbar" role="toolbar" aria-label="Step actions">

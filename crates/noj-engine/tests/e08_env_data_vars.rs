@@ -205,7 +205,8 @@ async fn precedence_row_before_store_value_and_run_after() {
         interactive: true,
         allow_scripts: false,
         pause_on_failure: false,
-        record_video_on_failure: false,
+        video_mode: noj_core::VideoMode::Off,
+        screenshot_mode: noj_core::ScreenshotMode::OnFailure,
         default_timeout_ms: 2000,
         workspace_root: PathBuf::from("/ws"),
     };
@@ -263,7 +264,8 @@ async fn seeded_dynamic_vars_are_reproducible() {
             interactive: true,
             allow_scripts: false,
             pause_on_failure: false,
-            record_video_on_failure: false,
+            video_mode: noj_core::VideoMode::Off,
+            screenshot_mode: noj_core::ScreenshotMode::OnFailure,
             default_timeout_ms: 2000,
             workspace_root: PathBuf::from("/ws"),
         };
@@ -353,7 +355,8 @@ async fn csv_data_driven_executes_three_rows_and_masks_env_secrets() {
         interactive: true,
         allow_scripts: false,
         pause_on_failure: false,
-        record_video_on_failure: false,
+        video_mode: noj_core::VideoMode::Off,
+        screenshot_mode: noj_core::ScreenshotMode::OnFailure,
         default_timeout_ms: 2000,
         workspace_root: PathBuf::from("/ws"),
     };

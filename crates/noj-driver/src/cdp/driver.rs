@@ -12,10 +12,10 @@ use crate::port::{
     ElementInfo, ElementRef, FrameTarget, KeyPress, Match, TabTarget,
 };
 use async_trait::async_trait;
-use noj_core::run::{ConsoleEntry, NetworkFailure};
+use noj_core::run::{ConsoleEntry, NetworkFailure, NetworkRequestEntry};
 use noj_core::testcase::Locator;
 use serde_json::{json, Value};
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant as StdInstant};
 use tokio::sync::broadcast::error::RecvError;
@@ -105,6 +105,7 @@ fn cap_text(s: &str, max: usize) -> String {
 struct DiagLog {
     items: Vec<Diag>,
     dropped: u64,
+    requests: VecDeque<(u64, NetworkRequestEntry)>,
 }
 
 impl DiagLog {
@@ -114,6 +115,13 @@ impl DiagLog {
         } else {
             self.dropped += 1;
         }
+    }
+
+    fn push_request(&mut self, req: NetworkRequestEntry) {
+        if self.requests.len() >= DIAG_MAX {
+            self.requests.pop_front();
+        }
+        self.requests.push_back((self.mark(), req));
     }
 
     fn mark(&self) -> u64 {
@@ -126,6 +134,14 @@ impl DiagLog {
             .min(self.items.len());
         &self.items[from..]
     }
+
+    fn requests_since(&self, mark: u64) -> Vec<NetworkRequestEntry> {
+        self.requests
+            .iter()
+            .filter(|(seq, _)| *seq >= mark)
+            .map(|(_, req)| req.clone())
+            .collect()
+    }
 }
 
 enum Diag {
@@ -133,8 +149,16 @@ enum Diag {
     Net(NetworkFailure),
 }
 
+struct InflightReq {
+    url: String,
+    method: String,
+    resource_type: Option<String>,
+    started_at: StdInstant,
+    responded: bool,
+}
+
 struct NetState {
-    urls: HashMap<String, String>,
+    meta: HashMap<String, InflightReq>,
     inflight: HashSet<String>,
     last: StdInstant,
 }
@@ -288,85 +312,179 @@ fn console_entry(method: &str, p: &Value) -> Option<ConsoleEntry> {
     }
 }
 
-/// Updates request tracking; returns a network failure when the event is one.
-fn on_network(method: &str, p: &Value, n: &mut NetState) -> Option<NetworkFailure> {
-    let rid = p.get("requestId").and_then(Value::as_str)?.to_owned();
+/// Updates request tracking; returns a network failure and/or completed request entry.
+fn on_network(
+    method: &str,
+    p: &Value,
+    n: &mut NetState,
+) -> (Option<NetworkFailure>, Option<NetworkRequestEntry>) {
+    let Some(rid) = p.get("requestId").and_then(Value::as_str) else {
+        return (None, None);
+    };
+    let rid = rid.to_owned();
     match method {
         "Network.requestWillBeSent" => {
             let url = p
                 .pointer("/request/url")
                 .and_then(Value::as_str)
                 .unwrap_or("");
-            n.urls.insert(rid.clone(), url.to_owned());
             let rtype = p.get("type").and_then(Value::as_str).unwrap_or("");
+            if !url.starts_with("data:") && !url.starts_with("blob:") {
+                let req_method = p
+                    .pointer("/request/method")
+                    .and_then(Value::as_str)
+                    .unwrap_or("GET")
+                    .to_owned();
+                n.meta.insert(
+                    rid.clone(),
+                    InflightReq {
+                        url: cap_text(url, DIAG_TEXT_MAX),
+                        method: req_method,
+                        resource_type: if rtype.is_empty() {
+                            None
+                        } else {
+                            Some(rtype.to_owned())
+                        },
+                        started_at: StdInstant::now(),
+                        responded: false,
+                    },
+                );
+            }
             if !matches!(rtype, "WebSocket" | "EventSource") {
                 n.inflight.insert(rid);
                 n.last = StdInstant::now();
             }
-            None
+            (None, None)
         }
         "Network.responseReceived" => {
-            let status = p.pointer("/response/status").and_then(Value::as_f64)? as u32;
-            if status < 400 {
-                return None;
-            }
-            let url = cap_text(
-                p.pointer("/response/url")
-                    .and_then(Value::as_str)
-                    .unwrap_or(""),
-                DIAG_TEXT_MAX,
-            );
-            let text = p
-                .pointer("/response/statusText")
+            let Some(status) = p.pointer("/response/status").and_then(Value::as_f64) else {
+                return (None, None);
+            };
+            let status = status as u32;
+            let raw_url = p
+                .pointer("/response/url")
                 .and_then(Value::as_str)
                 .unwrap_or("");
-            let reason = if status == 429 {
-                let retry_after = p
-                    .pointer("/response/headers/retry-after")
-                    .or_else(|| p.pointer("/response/headers/Retry-After"))
-                    .and_then(Value::as_str);
-                match retry_after {
-                    Some(ra) if !ra.is_empty() => {
-                        format!("HTTP 429 rate limited (Retry-After: {ra})")
-                    }
-                    _ => "HTTP 429 rate limited".to_owned(),
+            let (req_method, resource_type, duration_ms, fallback_url) = match n.meta.get_mut(&rid)
+            {
+                Some(m) => {
+                    m.responded = true;
+                    (
+                        m.method.clone(),
+                        m.resource_type.clone(),
+                        Some(u32::try_from(m.started_at.elapsed().as_millis()).unwrap_or(u32::MAX)),
+                        Some(m.url.clone()),
+                    )
                 }
-            } else if text.is_empty() {
-                format!("HTTP {status}")
-            } else {
-                cap_text(text, DIAG_TEXT_MAX)
+                None => (
+                    "GET".to_owned(),
+                    p.get("type")
+                        .and_then(Value::as_str)
+                        .filter(|s| !s.is_empty())
+                        .map(str::to_owned),
+                    None,
+                    None,
+                ),
             };
-            Some(NetworkFailure {
-                url,
-                status: Some(status),
-                reason,
-            })
+            let effective_url = if !raw_url.is_empty() {
+                cap_text(raw_url, DIAG_TEXT_MAX)
+            } else {
+                fallback_url.unwrap_or_default()
+            };
+            let is_inline_scheme =
+                effective_url.starts_with("data:") || effective_url.starts_with("blob:");
+            let (failure, error_text) = if status >= 400 {
+                let text = p
+                    .pointer("/response/statusText")
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                let reason = if status == 429 {
+                    let retry_after = p
+                        .pointer("/response/headers/retry-after")
+                        .or_else(|| p.pointer("/response/headers/Retry-After"))
+                        .and_then(Value::as_str);
+                    match retry_after {
+                        Some(ra) if !ra.is_empty() => {
+                            format!("HTTP 429 rate limited (Retry-After: {ra})")
+                        }
+                        _ => "HTTP 429 rate limited".to_owned(),
+                    }
+                } else if text.is_empty() {
+                    format!("HTTP {status}")
+                } else {
+                    cap_text(text, DIAG_TEXT_MAX)
+                };
+                (
+                    Some(NetworkFailure {
+                        url: effective_url.clone(),
+                        status: Some(status),
+                        reason: reason.clone(),
+                    }),
+                    Some(reason),
+                )
+            } else {
+                (None, None)
+            };
+            let entry = if is_inline_scheme {
+                None
+            } else {
+                Some(NetworkRequestEntry {
+                    method: req_method,
+                    url: effective_url,
+                    resource_type,
+                    status: Some(status),
+                    duration_ms,
+                    error: error_text,
+                    failed: status >= 400,
+                })
+            };
+            (failure, entry)
         }
         "Network.loadingFinished" => {
-            n.urls.remove(&rid);
+            n.meta.remove(&rid);
             n.inflight.remove(&rid);
             n.last = StdInstant::now();
-            None
+            (None, None)
         }
         "Network.loadingFailed" => {
-            let url = n.urls.remove(&rid).unwrap_or_default();
+            let meta = n.meta.remove(&rid);
             n.inflight.remove(&rid);
             n.last = StdInstant::now();
             if p.get("canceled").and_then(Value::as_bool).unwrap_or(false) {
-                return None;
+                return (None, None);
             }
+            let url = meta.as_ref().map(|m| m.url.clone()).unwrap_or_default();
             let reason = p
                 .get("errorText")
                 .and_then(Value::as_str)
                 .unwrap_or("failed")
                 .to_owned();
-            Some(NetworkFailure {
-                url,
+            let failure = NetworkFailure {
+                url: url.clone(),
                 status: None,
-                reason,
-            })
+                reason: reason.clone(),
+            };
+            let entry = if url.starts_with("data:") || url.starts_with("blob:") {
+                None
+            } else {
+                Some(NetworkRequestEntry {
+                    method: meta
+                        .as_ref()
+                        .map(|m| m.method.clone())
+                        .unwrap_or_else(|| "GET".to_owned()),
+                    url,
+                    resource_type: meta.as_ref().and_then(|m| m.resource_type.clone()),
+                    status: None,
+                    duration_ms: meta.map(|m| {
+                        u32::try_from(m.started_at.elapsed().as_millis()).unwrap_or(u32::MAX)
+                    }),
+                    error: Some(reason),
+                    failed: true,
+                })
+            };
+            (Some(failure), entry)
         }
-        _ => None,
+        _ => (None, None),
     }
 }
 
@@ -852,13 +970,19 @@ impl Inner {
                 if let Some(c) = console_entry(m, p) {
                     lock(&self.diag).push(Diag::Console(c));
                 } else if m.starts_with("Network.") {
-                    let f = on_network(m, p, &mut lock(&self.net));
-                    if let Some(f) = f {
-                        if f.status == Some(429) {
-                            self.rate_limit_hits
-                                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    let (f, req) = on_network(m, p, &mut lock(&self.net));
+                    if f.is_some() || req.is_some() {
+                        let mut d = lock(&self.diag);
+                        if let Some(f) = f {
+                            if f.status == Some(429) {
+                                self.rate_limit_hits
+                                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            }
+                            d.push(Diag::Net(f));
                         }
-                        lock(&self.diag).push(Diag::Net(f));
+                        if let Some(req) = req {
+                            d.push_request(req);
+                        }
                     }
                 }
             }
@@ -993,7 +1117,7 @@ impl CdpDriver {
             diag: Mutex::new(DiagLog::default()),
             bootstrap_error: Mutex::new(None),
             net: Mutex::new(NetState {
-                urls: HashMap::new(),
+                meta: HashMap::new(),
                 inflight: HashSet::new(),
                 last: StdInstant::now(),
             }),
@@ -1104,13 +1228,42 @@ impl BrowserDriver for CdpDriver {
         _cx: &CallCtx,
         mark: u64,
     ) -> Result<Diagnostics, DriverError> {
-        let d = lock(&self.inner.diag);
         let mut out = Diagnostics::default();
-        for e in d.since(mark) {
-            match e {
-                Diag::Console(c) => out.console_errors.push(c.clone()),
-                Diag::Net(n) => out.network_failures.push(n.clone()),
+        {
+            let d = lock(&self.inner.diag);
+            for e in d.since(mark) {
+                match e {
+                    Diag::Console(c) => out.console_errors.push(c.clone()),
+                    Diag::Net(n) => out.network_failures.push(n.clone()),
+                }
             }
+            out.recent_requests = d.requests_since(mark);
+        }
+        {
+            let n = lock(&self.inner.net);
+            for rid in &n.inflight {
+                if let Some(meta) = n.meta.get(rid) {
+                    if !meta.responded {
+                        out.recent_requests.push(NetworkRequestEntry {
+                            method: meta.method.clone(),
+                            url: meta.url.clone(),
+                            resource_type: meta.resource_type.clone(),
+                            status: None,
+                            duration_ms: Some(
+                                u32::try_from(meta.started_at.elapsed().as_millis())
+                                    .unwrap_or(u32::MAX),
+                            ),
+                            error: Some("in-flight at failure".into()),
+                            failed: false,
+                        });
+                    }
+                }
+            }
+        }
+        const RECENT_REQUESTS_CAP: usize = 50;
+        if out.recent_requests.len() > RECENT_REQUESTS_CAP {
+            let drain = out.recent_requests.len() - RECENT_REQUESTS_CAP;
+            out.recent_requests.drain(..drain);
         }
         Ok(out)
     }
@@ -2144,7 +2297,7 @@ mod tests {
 
     fn net() -> NetState {
         NetState {
-            urls: HashMap::new(),
+            meta: HashMap::new(),
             inflight: HashSet::new(),
             last: StdInstant::now(),
         }
@@ -2153,11 +2306,13 @@ mod tests {
     #[test]
     fn network_events_track_inflight_and_failures() {
         let mut n = net();
-        let sent = json!({"requestId": "1", "request": {"url": "http://x/a"}});
-        assert!(on_network("Network.requestWillBeSent", &sent, &mut n).is_none());
+        let sent = json!({"requestId": "1", "request": {"url": "http://x/a", "method": "POST"}, "type": "XHR"});
+        assert!(on_network("Network.requestWillBeSent", &sent, &mut n)
+            .0
+            .is_none());
         assert_eq!(n.inflight.len(), 1);
         let resp = json!({"requestId": "1", "response": {"url": "http://x/a", "status": 404, "statusText": ""}});
-        let f = on_network("Network.responseReceived", &resp, &mut n);
+        let (f, req) = on_network("Network.responseReceived", &resp, &mut n);
         assert_eq!(
             f,
             Some(NetworkFailure {
@@ -2166,8 +2321,15 @@ mod tests {
                 reason: "HTTP 404".into()
             })
         );
+        let req = req.unwrap();
+        assert_eq!(req.method, "POST");
+        assert_eq!(req.resource_type.as_deref(), Some("XHR"));
+        assert_eq!(req.status, Some(404));
+        assert!(req.failed);
         let ok = json!({"requestId": "1", "response": {"url": "u", "status": 200}});
-        assert!(on_network("Network.responseReceived", &ok, &mut n).is_none());
+        let (f, req) = on_network("Network.responseReceived", &ok, &mut n);
+        assert!(f.is_none());
+        assert!(req.is_some_and(|r| !r.failed && r.status == Some(200)));
         on_network(
             "Network.loadingFinished",
             &json!({"requestId": "1"}),
@@ -2181,18 +2343,21 @@ mod tests {
             &mut n,
         );
         let failed = json!({"requestId": "2", "errorText": "net::ERR_FAILED"});
-        let f = on_network("Network.loadingFailed", &failed, &mut n);
+        let (f, req) = on_network("Network.loadingFailed", &failed, &mut n);
         assert_eq!(
             f.map(|f| (f.url, f.reason)),
             Some(("http://x/b".into(), "net::ERR_FAILED".into()))
         );
+        assert!(req.is_some_and(|r| r.failed && r.error.as_deref() == Some("net::ERR_FAILED")));
         on_network(
             "Network.requestWillBeSent",
             &json!({"requestId": "3", "request": {"url": "u"}}),
             &mut n,
         );
         let aborted = json!({"requestId": "3", "errorText": "net::ERR_ABORTED", "canceled": true});
-        assert!(on_network("Network.loadingFailed", &aborted, &mut n).is_none());
+        assert!(on_network("Network.loadingFailed", &aborted, &mut n)
+            .0
+            .is_none());
         assert!(n.inflight.is_empty());
     }
 

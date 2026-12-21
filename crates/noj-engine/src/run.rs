@@ -5,7 +5,8 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 use noj_core::run::{
-    PauseReason, RunError, RunErrorCode, RunEvent, RunSelection, RunStatus, StepResult, StepStatus,
+    Evidence, PauseReason, RunError, RunErrorCode, RunEvent, RunSelection, RunStatus,
+    ScreenshotMode, StepResult, StepStatus, VideoMode,
 };
 use noj_core::testcase::{ActionKind, Step, Test};
 use noj_core::vars::placeholders;
@@ -20,7 +21,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::control::{channel, Controller, Gate, RunHandle};
 use crate::ctx::{failed, run_error, StepCx, StepError, CLOSE_TIMEOUT, MAX_CALL_DEPTH};
-use crate::evidence::capture_failure;
+use crate::evidence::{capture_failure, capture_step_screenshot};
 use crate::mask::{Masker, MaskingObserver};
 use crate::steps::{execute, RunState, StepOutcome};
 use crate::{EnginePorts, RunRequest, RunSummary};
@@ -273,7 +274,7 @@ impl Engine {
         });
         let launched = selected.is_ok();
         let video_active = launched
-            && self.req.record_video_on_failure
+            && self.req.video_mode != VideoMode::Off
             && noj_driver::video::detect_ffmpeg().available;
         if video_active {
             let cx = CallCtx {
@@ -299,7 +300,12 @@ impl Engine {
                 cancel: CancellationToken::new(),
             };
             if let Ok(frames) = self.ports.driver.stop_screencast(&cx).await {
-                if status != RunStatus::Passed && !frames.is_empty() {
+                let should_save_video = match self.req.video_mode {
+                    VideoMode::Off => false,
+                    VideoMode::OnFailure => status != RunStatus::Passed,
+                    VideoMode::Always => true,
+                };
+                if should_save_video && !frames.is_empty() {
                     let rel = format!(".noj-test/artifacts/{}-video.mp4", self.req.run_id);
                     let dest = self.req.workspace_root.join(&rel);
                     if let Some(parent) = dest.parent() {
@@ -446,11 +452,22 @@ impl Engine {
         stack: &'a mut Vec<String>,
     ) -> StepsFuture<'a> {
         Box::pin(async move {
+            let last_enabled_top = if parent.is_none() {
+                indices
+                    .iter()
+                    .copied()
+                    .rev()
+                    .find(|&i| test.steps.get(i).is_some_and(|s| s.enabled))
+            } else {
+                None
+            };
             for i in indices {
                 let Some(step) = test.steps.get(i) else {
                     continue;
                 };
-                self.step_one(step, test, params, parent, stack).await?;
+                let is_last_top_level = last_enabled_top == Some(i);
+                self.step_one(step, test, params, parent, is_last_top_level, stack)
+                    .await?;
             }
             Ok(())
         })
@@ -462,6 +479,7 @@ impl Engine {
         test: &Test,
         params: &BTreeMap<String, String>,
         parent: Option<u32>,
+        is_last_top_level: bool,
         stack: &mut Vec<String>,
     ) -> Result<(), Stop> {
         let mut active_step = step.clone();
@@ -543,7 +561,27 @@ impl Engine {
                         result.status = StepStatus::Passed;
                     }
                     result.locator = o.locator;
-                    result.evidence = o.evidence;
+                    let mut evidence = o.evidence;
+                    let want_shot = match self.req.screenshot_mode {
+                        ScreenshotMode::Always => active_step.action != ActionKind::RunTest,
+                        ScreenshotMode::OnFinish => {
+                            is_last_top_level
+                                && matches!(result.status, StepStatus::Passed | StepStatus::Healed)
+                        }
+                        ScreenshotMode::OnFailure => false,
+                    };
+                    let has_shot = evidence
+                        .as_ref()
+                        .is_some_and(|ev| ev.screenshot_png_base64.is_some());
+                    if want_shot && !has_shot {
+                        if let Some(png) =
+                            capture_step_screenshot(&*self.ports.driver, &self.cancel).await
+                        {
+                            let ev = evidence.get_or_insert_with(Evidence::default);
+                            ev.screenshot_png_base64 = Some(png);
+                        }
+                    }
+                    result.evidence = evidence;
                     self.emit(RunEvent::StepFinished { result });
                     self.ctl.step_done();
                     return Ok(());
@@ -1107,7 +1145,8 @@ mod tests {
             interactive: true,
             allow_scripts: false,
             pause_on_failure: false,
-            record_video_on_failure: false,
+            video_mode: VideoMode::Off,
+            screenshot_mode: ScreenshotMode::OnFailure,
             default_timeout_ms: 2000,
             workspace_root: PathBuf::new(),
         };

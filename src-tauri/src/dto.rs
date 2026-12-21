@@ -1083,6 +1083,7 @@ pub enum ReportFormatDto {
     Html,
     Junit,
     Json,
+    Markdown,
 }
 
 impl From<ReportFormatDto> for noj_store::ReportFormat {
@@ -1091,6 +1092,7 @@ impl From<ReportFormatDto> for noj_store::ReportFormat {
             ReportFormatDto::Html => Self::Html,
             ReportFormatDto::Junit => Self::Junit,
             ReportFormatDto::Json => Self::Json,
+            ReportFormatDto::Markdown => Self::Markdown,
         }
     }
 }

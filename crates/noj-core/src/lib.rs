@@ -54,9 +54,9 @@ pub use profile::{
     IssueSeverity, ProfileIssue, ProfileIssueCode, DEVICES, PERMISSION_KEYS,
 };
 pub use run::{
-    ConsoleEntry, DriverError, Evidence, NetworkFailure, PauseReason, ResolvedLocator, RunControl,
-    RunError, RunErrorCode, RunEvent, RunSelection, RunStatus, StepResult, StepStatus,
-    VisualDiffSummary,
+    ConsoleEntry, DriverError, Evidence, NetworkFailure, NetworkRequestEntry, PauseReason,
+    ResolvedLocator, RunControl, RunError, RunErrorCode, RunEvent, RunSelection, RunStatus,
+    ScreenshotMode, StepResult, StepStatus, VideoMode, VisualDiffSummary,
 };
 pub use schema::{classify_schema, SchemaError, SchemaStatus, WORKSPACE_SCHEMA_VERSION};
 pub use secrets::{

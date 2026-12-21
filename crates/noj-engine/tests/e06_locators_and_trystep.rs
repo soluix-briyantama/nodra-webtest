@@ -158,7 +158,8 @@ async fn pause_on_failure_allows_try_step_and_replace_and_resume() {
         interactive: true,
         allow_scripts: false,
         pause_on_failure: true,
-        record_video_on_failure: false,
+        video_mode: noj_core::VideoMode::Off,
+        screenshot_mode: noj_core::ScreenshotMode::OnFailure,
         default_timeout_ms: 200,
         workspace_root: "/ws".into(),
     };

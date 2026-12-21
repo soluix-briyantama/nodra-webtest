@@ -333,6 +333,7 @@ pub async fn test_keep_edits(state: State<'_, AppState>, path: String) -> Result
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn run_start(
     state: State<'_, AppState>,
     path: String,
@@ -340,8 +341,16 @@ pub async fn run_start(
     environment: Option<String>,
     data_path: Option<String>,
     record_video: Option<bool>,
+    video_mode: Option<noj_core::VideoMode>,
+    screenshot_mode: Option<noj_core::ScreenshotMode>,
     on_event: Channel<RunEvent>,
 ) -> Result<RunStartedDto, IpcError> {
+    let video_mode = video_mode.unwrap_or(if record_video.unwrap_or(false) {
+        noj_core::VideoMode::OnFailure
+    } else {
+        noj_core::VideoMode::Off
+    });
+    let screenshot_mode = screenshot_mode.unwrap_or(noj_core::ScreenshotMode::OnFailure);
     let state = state.inner().clone();
     let run_id = noj_store::new_run_id()?;
     // Claim before connecting so a losing start never opens a browser tab; freed on every early return.
@@ -482,7 +491,8 @@ pub async fn run_start(
         })
         .unwrap_or(false),
         pause_on_failure: false,
-        record_video_on_failure: record_video.unwrap_or(false),
+        video_mode,
+        screenshot_mode,
         default_timeout_ms: snap.default_timeout_ms,
         workspace_root: snap.workspace_root,
     };
@@ -1170,10 +1180,11 @@ pub async fn report_export(
     blocking(move || {
         with_current(&current, |ws| {
             let detail = ws.get_run(&run_id)?;
-            let ext = match format {
-                ReportFormatDto::Html => "html",
-                ReportFormatDto::Junit => "xml",
-                ReportFormatDto::Json => "json",
+            let (ext, fmt) = match format {
+                ReportFormatDto::Html => ("html", noj_store::ReportFormat::Html),
+                ReportFormatDto::Junit => ("xml", noj_store::ReportFormat::Junit),
+                ReportFormatDto::Json => ("json", noj_store::ReportFormat::Json),
+                ReportFormatDto::Markdown => ("md", noj_store::ReportFormat::Markdown),
             };
             let dest = match dest_path.filter(|s| !s.trim().is_empty()) {
                 Some(p) => std::path::PathBuf::from(p),
@@ -1183,7 +1194,7 @@ pub async fn report_export(
                     .join("reports")
                     .join(format!("{run_id}.{ext}")),
             };
-            noj_store::export_report(&detail, format.into(), &dest, fs.as_ref())?;
+            noj_store::export_report(&detail, fmt, &dest, fs.as_ref())?;
             Ok(dest.to_string_lossy().into_owned())
         })
     })
@@ -1282,8 +1293,16 @@ pub async fn suite_run_start(
     profile: Option<String>,
     workers: Option<u32>,
     record_video: Option<bool>,
+    video_mode: Option<noj_core::VideoMode>,
+    screenshot_mode: Option<noj_core::ScreenshotMode>,
     on_event: Channel<RunEvent>,
 ) -> Result<SuiteRunStartedDto, IpcError> {
+    let video_mode = video_mode.unwrap_or(if record_video.unwrap_or(false) {
+        noj_core::VideoMode::OnFailure
+    } else {
+        noj_core::VideoMode::Off
+    });
+    let screenshot_mode = screenshot_mode.unwrap_or(noj_core::ScreenshotMode::OnFailure);
     let state = state.inner().clone();
     let run_id = noj_store::new_run_id()?;
     let claim = RunClaim::try_claim(&state.run, &run_id)
@@ -1445,7 +1464,8 @@ pub async fn suite_run_start(
         })
         .unwrap_or(false),
         pause_on_failure: false,
-        record_video_on_failure: record_video.unwrap_or(false),
+        video_mode,
+        screenshot_mode,
         default_timeout_ms,
         workspace_root,
     };

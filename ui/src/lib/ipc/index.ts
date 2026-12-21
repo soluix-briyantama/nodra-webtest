@@ -10,7 +10,7 @@ import type { IssueCode } from './generated/IssueCode';
 import type { Param } from './generated/Param';
 import type { RecentEntryDto } from './generated/RecentEntryDto';
 import type { ConsoleEntry } from './generated/ConsoleEntry';
-import type { Evidence } from './generated/Evidence';
+import type { Evidence as GeneratedEvidence } from './generated/Evidence';
 import type { NetworkFailure } from './generated/NetworkFailure';
 import type { PauseReason } from './generated/PauseReason';
 import type { RunControl } from './generated/RunControl';
@@ -59,7 +59,6 @@ import type { EnvironmentDto } from './generated/EnvironmentDto';
 import type { FfmpegStatusDto } from './generated/FfmpegStatusDto';
 import type { LoginRateLimitDto } from './generated/LoginRateLimitDto';
 import type { PruneReportDto } from './generated/PruneReportDto';
-import type { ReportFormatDto } from './generated/ReportFormatDto';
 import type { SuiteDto } from './generated/SuiteDto';
 import type { ElementHealthDto } from './generated/ElementHealthDto';
 import type { HealProposalDto } from './generated/HealProposalDto';
@@ -71,6 +70,30 @@ import type { ZipImportSummaryDto } from './generated/ZipImportSummaryDto';
 import type { ZipPreviewDto } from './generated/ZipPreviewDto';
 import type { SuiteRunStartedDto } from './generated/SuiteRunStartedDto';
 import type { UpdateInfoDto } from './generated/UpdateInfoDto';
+
+export type VideoMode = 'off' | 'on-failure' | 'always';
+export type ScreenshotMode = 'on-failure' | 'on-finish' | 'always';
+export type ReportFormatDto = 'html' | 'junit' | 'json' | 'markdown';
+export type NetworkRequestEntry = {
+  method: string;
+  url: string;
+  resourceType?: string;
+  status?: number;
+  durationMs?: number;
+  error?: string;
+  failed: boolean;
+};
+export type Evidence = GeneratedEvidence & {
+  pageTitle?: string | null;
+  recentRequests?: NetworkRequestEntry[];
+};
+export type RunStartOpts = {
+  environment?: string | null;
+  dataPath?: string | null;
+  recordVideo?: boolean;
+  videoMode?: VideoMode;
+  screenshotMode?: ScreenshotMode;
+};
 
 export type {
   ActionKind,
@@ -91,7 +114,6 @@ export type {
   FfmpegStatusDto,
   LoginRateLimitDto,
   PruneReportDto,
-  ReportFormatDto,
   SuiteDto,
   SuiteRunStartedDto,
   LocatorTestResultDto,
@@ -111,7 +133,6 @@ export type {
   EditResultDto,
   ConsoleEntry,
   ErrorCode,
-  Evidence,
   IpcError,
   NetworkFailure,
   IssueCode,
@@ -182,7 +203,7 @@ export const runStart = (
   path: string,
   selection: RunSelection,
   onEvent: (e: RunEvent) => void,
-  opts?: { environment?: string | null; dataPath?: string | null; recordVideo?: boolean },
+  opts?: RunStartOpts,
 ) => {
   const channel = new Channel<RunEvent>();
   channel.onmessage = onEvent;
@@ -191,7 +212,9 @@ export const runStart = (
     selection,
     environment: opts?.environment ?? null,
     dataPath: opts?.dataPath ?? null,
-    recordVideo: opts?.recordVideo ?? false,
+    recordVideo: opts?.recordVideo ?? (opts?.videoMode !== undefined ? opts.videoMode !== 'off' : false),
+    videoMode: opts?.videoMode ?? null,
+    screenshotMode: opts?.screenshotMode ?? null,
     onEvent: channel,
   });
 };
@@ -258,7 +281,14 @@ export const deleteSuite = (name: string) => call<void>('suite_delete', { name }
 export const suiteRunStart = (
   name: string,
   onEvent: (e: RunEvent) => void,
-  opts?: { environment?: string | null; profile?: string | null; workers?: number | null; recordVideo?: boolean },
+  opts?: {
+    environment?: string | null;
+    profile?: string | null;
+    workers?: number | null;
+    recordVideo?: boolean;
+    videoMode?: VideoMode;
+    screenshotMode?: ScreenshotMode;
+  },
 ) => {
   const channel = new Channel<RunEvent>();
   channel.onmessage = onEvent;
@@ -267,7 +297,9 @@ export const suiteRunStart = (
     environment: opts?.environment ?? null,
     profile: opts?.profile ?? null,
     workers: opts?.workers ?? null,
-    recordVideo: opts?.recordVideo ?? false,
+    recordVideo: opts?.recordVideo ?? (opts?.videoMode !== undefined ? opts.videoMode !== 'off' : false),
+    videoMode: opts?.videoMode ?? null,
+    screenshotMode: opts?.screenshotMode ?? null,
     onEvent: channel,
   });
 };

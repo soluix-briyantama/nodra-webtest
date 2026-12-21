@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use noj_core::locator::CandidateLocator;
-use noj_core::run::{ConsoleEntry, NetworkFailure};
+use noj_core::run::{ConsoleEntry, NetworkFailure, NetworkRequestEntry};
 use noj_core::testcase::Locator;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
@@ -101,6 +101,7 @@ pub struct Capabilities {
 pub struct Diagnostics {
     pub console_errors: Vec<ConsoleEntry>,
     pub network_failures: Vec<NetworkFailure>,
+    pub recent_requests: Vec<NetworkRequestEntry>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]

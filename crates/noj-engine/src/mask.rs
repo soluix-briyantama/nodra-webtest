@@ -103,6 +103,7 @@ impl Masker {
 
     pub fn mask_evidence(&self, ev: &mut Evidence) {
         self.mask_opt(&mut ev.url);
+        self.mask_opt(&mut ev.page_title);
         self.mask_opt(&mut ev.dom_snippet);
         for c in &mut ev.console_errors {
             c.text = self.mask_str(&c.text);
@@ -110,6 +111,10 @@ impl Masker {
         for n in &mut ev.network_failures {
             n.url = self.mask_str(&n.url);
             n.reason = self.mask_str(&n.reason);
+        }
+        for r in &mut ev.recent_requests {
+            r.url = self.mask_str(&r.url);
+            self.mask_opt(&mut r.error);
         }
     }
 
@@ -227,6 +232,7 @@ mod tests {
         let mut ev = Evidence {
             screenshot_png_base64: None,
             url: Some(format!("https://example.test/?p={url_enc}")),
+            page_title: Some(format!("Dashboard for {raw}")),
             dom_snippet: Some(format!("<div>{raw} {json_inner}</div>")),
             console_errors: vec![ConsoleEntry {
                 level: "error".into(),
@@ -237,16 +243,34 @@ mod tests {
                 status: Some(401),
                 reason: format!("bad {raw}"),
             }],
+            recent_requests: vec![noj_core::run::NetworkRequestEntry {
+                method: "POST".into(),
+                url: format!("https://api.test/login?tok={url_enc}"),
+                resource_type: Some("Fetch".into()),
+                status: Some(401),
+                duration_ms: Some(12),
+                error: Some(format!("denied {raw}")),
+                failed: true,
+            }],
             omitted: vec![],
             visual_diff: None,
         };
         masker.mask_evidence(&mut ev);
 
         assert_eq!(ev.url.as_deref(), Some("https://example.test/?p=******"));
+        assert_eq!(ev.page_title.as_deref(), Some("Dashboard for ******"));
         assert_eq!(ev.dom_snippet.as_deref(), Some("<div>****** ******</div>"));
         assert_eq!(ev.console_errors[0].text, "auth=******");
         assert_eq!(ev.network_failures[0].url, "https://api.test/******");
         assert_eq!(ev.network_failures[0].reason, "bad ******");
+        assert_eq!(
+            ev.recent_requests[0].url,
+            "https://api.test/login?tok=******"
+        );
+        assert_eq!(
+            ev.recent_requests[0].error.as_deref(),
+            Some("denied ******")
+        );
 
         let mut err = RunError {
             code: RunErrorCode::AssertionFailed,

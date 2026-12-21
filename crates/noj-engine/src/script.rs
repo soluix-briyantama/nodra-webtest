@@ -356,6 +356,8 @@ pub(crate) async fn execute_script(input: ScriptInput<'_>) -> Result<ScriptOutpu
             network_failures: Vec::new(),
             omitted: Vec::new(),
             visual_diff: None,
+            page_title: None,
+            recent_requests: Vec::new(),
         })
     };
 

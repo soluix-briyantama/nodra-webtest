@@ -1,5 +1,5 @@
 import * as ipc from '../ipc';
-import type { IpcError, PauseReason, RunControl, RunError, RunEvent, RunSelection, RunStatus, StepResult } from '../ipc';
+import type { IpcError, PauseReason, RunControl, RunError, RunEvent, RunSelection, RunStartOpts, RunStatus, StepResult } from '../ipc';
 
 export type RunPhase = 'idle' | 'running' | 'paused' | 'finished';
 
@@ -25,7 +25,7 @@ class RunState {
     path: string,
     selection: RunSelection,
     stepIds: string[],
-    opts?: { environment?: string | null; dataPath?: string | null; recordVideo?: boolean },
+    opts?: RunStartOpts,
   ): Promise<void> {
     if (this.phase === 'running' || this.phase === 'paused') return;
     this.reset();

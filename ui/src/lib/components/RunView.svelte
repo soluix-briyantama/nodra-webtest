@@ -100,6 +100,9 @@
         <button type="button" class="btn" disabled={exporting !== null} onclick={() => void exportAs('json')}>
           {exporting === 'json' ? 'Exporting…' : 'Export JSON'}
         </button>
+        <button type="button" class="btn" disabled={exporting !== null} onclick={() => void exportAs('markdown')}>
+          {exporting === 'markdown' ? 'Exporting…' : 'Export Markdown'}
+        </button>
       </div>
     {/if}
   </div>

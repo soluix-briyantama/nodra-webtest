@@ -35,12 +35,13 @@ pub(crate) async fn capture_failure(
     }
     let caps = driver.capabilities();
     let want_diag = caps.console_capture || caps.network_capture;
-    let (shot, url, dom, diag) = tokio::join!(
+    let (shot, url, title, dom, diag) = tokio::join!(
         bounded(
             cancel,
             |c| async move { driver.screenshot_png_base64(&c).await }
         ),
         bounded(cancel, |c| async move { driver.current_url(&c).await }),
+        bounded(cancel, |c| async move { driver.title(&c).await }),
         async {
             match element {
                 Some(el) => {
@@ -68,6 +69,7 @@ pub(crate) async fn capture_failure(
     if ev.url.is_none() {
         ev.omitted.push("url".into());
     }
+    ev.page_title = title.filter(|t| !t.is_empty());
     match dom {
         Some(Some(s)) => ev.dom_snippet = Some(s),
         Some(None) => ev.omitted.push("domSnippet".into()),
@@ -78,6 +80,7 @@ pub(crate) async fn capture_failure(
         Some(d) => {
             ev.console_errors = d.console_errors;
             ev.network_failures = d.network_failures;
+            ev.recent_requests = d.recent_requests;
             if !caps.console_capture {
                 ev.omitted.push("consoleErrors".into());
             }
@@ -91,6 +94,21 @@ pub(crate) async fn capture_failure(
         }
     }
     ev
+}
+
+/// Best-effort bounded screenshot for passing/finishing steps (`ScreenshotMode::Always` / `OnFinish`).
+pub(crate) async fn capture_step_screenshot(
+    driver: &dyn BrowserDriver,
+    cancel: &CancellationToken,
+) -> Option<String> {
+    if cancel.is_cancelled() {
+        return None;
+    }
+    bounded(
+        cancel,
+        |c| async move { driver.screenshot_png_base64(&c).await },
+    )
+    .await
 }
 
 /// Evidence for a `screenshot` step: only the PNG. A failed call fails the step.

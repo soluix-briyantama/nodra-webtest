@@ -21,7 +21,7 @@ use std::sync::Arc;
 
 use std::time::Duration;
 
-use noj_core::run::{DriverError, RunError, RunSelection, RunStatus};
+use noj_core::run::{DriverError, RunError, RunSelection, RunStatus, ScreenshotMode, VideoMode};
 use noj_core::testcase::{Locator, Test};
 use noj_core::{
     Clock, DataRow, ElementSource, FileSystem, LocatorKind, SecretStore, TestSource, WorkspaceId,
@@ -66,7 +66,8 @@ pub struct RunRequest {
     pub interactive: bool,
     pub allow_scripts: bool,
     pub pause_on_failure: bool,
-    pub record_video_on_failure: bool,
+    pub video_mode: VideoMode,
+    pub screenshot_mode: ScreenshotMode,
     pub default_timeout_ms: u32,
     pub workspace_root: PathBuf,
 }

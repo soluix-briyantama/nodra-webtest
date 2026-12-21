@@ -70,6 +70,7 @@ fn record_run(
         }],
         omitted: vec![],
         visual_diff: None,
+        ..Evidence::default()
     });
     rec.on_event(RunEvent::StepFinished {
         result: StepResult {

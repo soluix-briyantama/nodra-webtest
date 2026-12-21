@@ -110,7 +110,8 @@ fn make_req(test: Test, interactive: bool) -> RunRequest {
         interactive,
         allow_scripts: false,
         pause_on_failure: false,
-        record_video_on_failure: false,
+        video_mode: noj_core::VideoMode::Off,
+        screenshot_mode: noj_core::ScreenshotMode::OnFailure,
         default_timeout_ms: 2000,
         workspace_root: PathBuf::from("/ws"),
     }

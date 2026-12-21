@@ -125,7 +125,13 @@ test('Run, Run from here, Run selected step send selections', async () => {
   expect(btn('Run from here')?.disabled).toBe(true);
   btn('Run')?.click();
   await tick();
-  expect(ipc.runStart).toHaveBeenLastCalledWith('a', { kind: 'all' }, expect.any(Function), { environment: null, dataPath: null, recordVideo: false });
+  expect(ipc.runStart).toHaveBeenLastCalledWith('a', { kind: 'all' }, expect.any(Function), {
+    environment: null,
+    dataPath: null,
+    recordVideo: false,
+    videoMode: 'off',
+    screenshotMode: 'on-failure',
+  });
   run.reset();
   tests.selectedId = 's2';
   flushSync();
@@ -136,7 +142,36 @@ test('Run, Run from here, Run selected step send selections', async () => {
   run.reset();
   btn('Run selected step')?.click();
   await tick();
-  expect(ipc.runStart).toHaveBeenLastCalledWith('a', { kind: 'steps', stepIds: ['s2'] }, expect.any(Function), { environment: null, dataPath: null, recordVideo: false });
+  expect(ipc.runStart).toHaveBeenLastCalledWith('a', { kind: 'steps', stepIds: ['s2'] }, expect.any(Function), {
+    environment: null,
+    dataPath: null,
+    recordVideo: false,
+    videoMode: 'off',
+    screenshotMode: 'on-failure',
+  });
+});
+
+test('Video and Screenshot capture selects forward modes to runStart', async () => {
+  vi.mocked(ipc.detectFfmpeg).mockResolvedValue({ available: true, path: 'ffmpeg', version: null });
+  show({ steps: two });
+  await tick();
+  flushSync();
+  const videoSel = document.querySelector<HTMLSelectElement>('select[aria-label="Video"]')!;
+  const shotSel = document.querySelector<HTMLSelectElement>('select[aria-label="Screenshot"]')!;
+  videoSel.value = 'always';
+  videoSel.dispatchEvent(new Event('change', { bubbles: true }));
+  shotSel.value = 'on-finish';
+  shotSel.dispatchEvent(new Event('change', { bubbles: true }));
+  flushSync();
+  btn('Run')?.click();
+  await tick();
+  expect(ipc.runStart).toHaveBeenLastCalledWith('a', { kind: 'all' }, expect.any(Function), {
+    environment: null,
+    dataPath: null,
+    recordVideo: true,
+    videoMode: 'always',
+    screenshotMode: 'on-finish',
+  });
 });
 
 test('F5, Shift+F5, F10 map to run controls; edit buttons locked while running', async () => {
@@ -169,7 +204,13 @@ test('Ctrl+Shift+Enter on a gridcell runs the step and opens no editor', async (
   flushSync();
   await tick();
   expect(document.querySelector('.cell-edit')).toBeNull();
-  expect(ipc.runStart).toHaveBeenCalledWith('a', { kind: 'steps', stepIds: [expect.any(String)] }, expect.any(Function), { environment: null, dataPath: null, recordVideo: false });
+  expect(ipc.runStart).toHaveBeenCalledWith('a', { kind: 'steps', stepIds: [expect.any(String)] }, expect.any(Function), {
+    environment: null,
+    dataPath: null,
+    recordVideo: false,
+    videoMode: 'off',
+    screenshotMode: 'on-failure',
+  });
 });
 
 test('focus moves to Stop after Run and back to Run after finish', async () => {

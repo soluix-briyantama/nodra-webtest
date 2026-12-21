@@ -2,6 +2,7 @@
 pub mod html;
 pub mod json;
 pub mod junit;
+pub mod markdown;
 
 use noj_core::FileSystem;
 use std::path::Path;
@@ -15,6 +16,7 @@ pub enum ReportFormat {
     Html,
     Junit,
     Json,
+    Markdown,
 }
 
 pub fn render_report(detail: &RunDetail, format: ReportFormat) -> String {
@@ -22,6 +24,7 @@ pub fn render_report(detail: &RunDetail, format: ReportFormat) -> String {
         ReportFormat::Html => html::render(detail),
         ReportFormat::Junit => junit::render(detail),
         ReportFormat::Json => json::render(detail),
+        ReportFormat::Markdown => markdown::render(detail),
     }
 }
 

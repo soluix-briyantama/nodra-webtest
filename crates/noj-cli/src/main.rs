@@ -596,7 +596,12 @@ async fn cmd_run(matches: &clap::ArgMatches) -> u8 {
             interactive: false,
             allow_scripts,
             pause_on_failure: false,
-            record_video_on_failure: record_video,
+            video_mode: if record_video {
+                noj_core::VideoMode::OnFailure
+            } else {
+                noj_core::VideoMode::Off
+            },
+            screenshot_mode: noj_core::ScreenshotMode::OnFailure,
             default_timeout_ms: snap.default_timeout_ms,
             workspace_root: snap.workspace_root,
         };
@@ -779,7 +784,12 @@ async fn cmd_run(matches: &clap::ArgMatches) -> u8 {
         interactive: false,
         allow_scripts,
         pause_on_failure: false,
-        record_video_on_failure: record_video,
+        video_mode: if record_video {
+            noj_core::VideoMode::OnFailure
+        } else {
+            noj_core::VideoMode::Off
+        },
+        screenshot_mode: noj_core::ScreenshotMode::OnFailure,
         default_timeout_ms,
         workspace_root: PathBuf::from(ws.canonical_root()),
     };

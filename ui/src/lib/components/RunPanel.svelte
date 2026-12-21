@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { analyzeFailure } from '../failure-analysis';
   import * as ipc from '../ipc';
+  import type { Evidence } from '../ipc';
   import type { RunStatus } from '../ipc/generated/RunStatus';
   import type { RunError } from '../ipc/generated/RunError';
   import type { StepResult } from '../ipc/generated/StepResult';
@@ -24,7 +26,9 @@
       results.find((r) => r.status === 'failed' || r.status === 'errored'),
   );
   const err = $derived(shown?.error ?? null);
-  const ev = $derived(shown?.evidence ?? null);
+  const ev = $derived((shown?.evidence ?? null) as Evidence | null);
+  const isFailure = $derived(shown?.status === 'failed' || shown?.status === 'errored');
+  const analysis = $derived(shown && isFailure ? analyzeFailure(results, shown, summaryText) : null);
   type Feedback = { kind: 'ok' | 'error'; text: string } | null;
 
   let baselineFeedback = $state<Feedback>(null);
@@ -32,13 +36,26 @@
   let healFeedback = $state<Feedback>(null);
   let promoting = $state(false);
   let dismissedSteps = $state<Record<string, boolean>>({});
+  let copiedReport = $state(false);
 
   $effect(() => {
     void selectedStepId;
     void results;
     baselineFeedback = null;
     healFeedback = null;
+    copiedReport = false;
   });
+
+  async function copyFailureReport() {
+    if (!analysis) return;
+    try {
+      await navigator.clipboard.writeText(analysis.markdown);
+      copiedReport = true;
+      setTimeout(() => (copiedReport = false), 2000);
+    } catch {
+      copiedReport = false;
+    }
+  }
 
   $effect(() => {
     void results;
@@ -98,6 +115,57 @@
         {#if err.actual !== null}<p>Actual: <code>{err.actual}</code></p>{/if}
       {/if}
       {#if shown.locator && shown.locator.rank > 1}<p>Fallback locator (rank {shown.locator.rank})</p>{/if}
+      {#if analysis}
+        <div class="analysis-card" aria-label="Failure analysis">
+          <div class="row-between">
+            <strong>Failure Analysis</strong>
+            <button type="button" class="btn sm" onclick={() => void copyFailureReport()}>
+              {copiedReport ? 'Copied' : 'Copy failure report'}
+            </button>
+          </div>
+          <p>{analysis.probableCause}</p>
+          {#if analysis.pageTitle}
+            <p class="meta">Page title: {analysis.pageTitle}</p>
+          {/if}
+          {#if analysis.precedingSteps.length > 0}
+            <div>
+              <p class="meta">Last steps before error</p>
+              <ol class="analysis-steps">
+                {#each analysis.precedingSteps as prev (prev.seq)}
+                  <li>#{prev.seq} <code>{prev.action}</code> ({prev.stepId}) · {prev.status}</li>
+                {/each}
+              </ol>
+            </div>
+          {/if}
+          {#if analysis.endpoints.length > 0}
+            <div class="table-scroll">
+              <p class="meta">Endpoints hit</p>
+              <table class="endpoints-table" aria-label="Endpoints hit">
+                <thead>
+                  <tr>
+                    <th scope="col">Method</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Type</th>
+                    <th scope="col">Duration</th>
+                    <th scope="col">Endpoint</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {#each analysis.endpoints as ep, i (i)}
+                    <tr class:ep-failed={ep.failed}>
+                      <td class="mono">{ep.method}</td>
+                      <td class="mono tabular">{ep.status ?? ep.error ?? (ep.failed ? 'failed' : 'pending')}</td>
+                      <td>{ep.resourceType ?? '-'}</td>
+                      <td class="tabular">{ep.durationMs !== undefined ? `${ep.durationMs} ms` : '-'}</td>
+                      <td class="mono ep-url">{ep.url}</td>
+                    </tr>
+                  {/each}
+                </tbody>
+              </table>
+            </div>
+          {/if}
+        </div>
+      {/if}
       {#if ev}
         {#if ev.url}<p>URL: {ev.url}</p>{/if}
         {#if ev.domSnippet}<p>DOM snippet</p><pre>{ev.domSnippet}</pre>{/if}
@@ -156,7 +224,10 @@
             </div>
           </div>
         {:else if ev.screenshotPngBase64}
-          <img alt="Screenshot at failure" src="data:image/png;base64,{ev.screenshotPngBase64}" />
+          <img
+            alt={isFailure ? 'Screenshot at failure' : 'Screenshot at finish'}
+            src="data:image/png;base64,{ev.screenshotPngBase64}"
+          />
         {/if}
         {#if ev.omitted.length > 0}<p class="muted">Not captured: {ev.omitted.join(', ')}</p>{/if}
       {/if}

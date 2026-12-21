@@ -59,3 +59,28 @@ test('empty lists say None; no img without screenshot', () => {
   expect(document.querySelector('img')).toBeNull();
   expect(t).not.toContain('Not captured');
 });
+
+test('failure analysis renders probable cause, page title, and endpoints hit table', () => {
+  const ev = {
+    screenshotPngBase64: null,
+    url: 'https://app.example.com/pay',
+    pageTitle: 'Pay Now',
+    domSnippet: null,
+    consoleErrors: [],
+    networkFailures: [],
+    recentRequests: [
+      { method: 'POST', url: 'https://app.example.com/api/pay', resourceType: 'fetch', status: 500, durationMs: 120, failed: true },
+    ],
+    omitted: [],
+  };
+  const t = show([res({ evidence: ev as StepResult['evidence'] })]);
+  expect(t).toContain('Failure Analysis');
+  expect(t).toContain('Server error (HTTP 500) on POST https://app.example.com/api/pay');
+  expect(t).toContain('Page title: Pay Now');
+  const table = document.querySelector('table[aria-label="Endpoints hit"]');
+  expect(table).not.toBeNull();
+  expect(table?.textContent).toContain('POST');
+  expect(table?.textContent).toContain('500');
+  expect(table?.textContent).toContain('https://app.example.com/api/pay');
+  expect(document.querySelector('section[aria-label="Run result"] [role="status"]')).toBeNull();
+});
