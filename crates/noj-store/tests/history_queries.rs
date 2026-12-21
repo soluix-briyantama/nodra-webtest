@@ -5,6 +5,9 @@ use std::time::{Duration, Instant};
 
 use base64::prelude::{Engine, BASE64_STANDARD};
 use rusqlite::params;
+use noj_core::{Clock, WorkspaceId};
+use noj_store::session::{Deps, OpenWorkspace};
+use noj_store::{HistoryCursor, HistoryFilter, StdFileSystem, StoreError};
 
 struct FixedClock;
 impl Clock for FixedClock {
@@ -318,6 +321,7 @@ fn seed_detail(w: &OpenWorkspace, dir: &Path, art_rel: &str, write_file: bool) {
         ws_exec(w, seq, action, parent, status, diag);
     }
     if write_file {
+        let d = dir.join(".noj-test/artifacts");
         std::fs::create_dir_all(&d).unwrap();
         std::fs::write(d.join(art_rel), PNG).unwrap();
     }
@@ -416,6 +420,7 @@ fn oversized_artifact_file_is_omitted() {
     seed_detail(&w, t.path(), &rel, true);
     // 21 MiB, over the 20 MiB recorder cap.
     std::fs::write(
+        t.path().join(".noj-test/artifacts").join(&rel),
         vec![0u8; 21 * 1024 * 1024],
     )
     .unwrap();
@@ -449,6 +454,7 @@ fn delete_run_cascades_and_removes_files() {
     let w = ws(t.path());
     let rel = format!("{}-3.png", "B".repeat(26));
     seed_detail(&w, t.path(), &rel, true);
+    let file = t.path().join(".noj-test/artifacts").join(&rel);
     assert!(file.exists());
     w.delete_run(&rid(1)).unwrap();
     wait_until("file gone", || !file.exists());
@@ -478,6 +484,7 @@ fn delete_run_tolerates_missing_file_and_refuses_running() {
 fn history_unavailable_on_newer_schema() {
     let t = tempfile::tempdir().unwrap();
     drop(ws(t.path()));
+    let c = rusqlite::Connection::open(t.path().join(".noj-test/noj-test.db")).unwrap();
     c.pragma_update(None, "user_version", 99).unwrap();
     drop(c);
     let w = OpenWorkspace::open(t.path(), deps()).unwrap();

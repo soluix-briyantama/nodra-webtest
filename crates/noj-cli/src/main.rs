@@ -6,9 +6,20 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 use clap::{Arg, ArgAction, Command};
+use noj_core::run::{DriverError, RunEvent, RunSelection, RunStatus};
+use noj_core::testcase::ActionKind;
+use noj_core::{
     match_tag_expression, resolve_locator_order, validate_suite, BrowserKind, Profile, RunObserver,
     DEFAULT_SECRET_ENV,
 };
+use noj_driver::cdp::{CdpDriver, Emulation};
+use noj_driver::detect::{detect, DetectEnv, DetectedBrowser};
+use noj_driver::launch::BrowserProcess;
+use noj_driver::port::BrowserDriver;
+use noj_engine::resource::SysResourceProbe;
+use noj_engine::scheduler::{run_suite, DriverFactory, SuitePorts, SuiteRequest};
+use noj_engine::{EnginePorts, RunRequest, TeeObserver};
+use noj_store::{
     export_report, new_run_id, new_test_id, ChainSecretStore, Deps, EnvSecretStore,
     FsElementSource, FsTestSource, KeyringSecretStore, LaunchedFrom, OpenWorkspace, ReportFormat,
     RunKind, RunMeta, StdFileSystem, SystemClock,
@@ -189,6 +200,7 @@ impl DriverFactory for CliDriverFactory {
             self.browser.kind,
             BrowserKind::Firefox | BrowserKind::Safari
         ) {
+            let wd = noj_driver::webdriver::WebDriverDriver::launch(
                 self.browser.kind,
                 &self.profile,
                 self.test_id_attribute.clone(),
@@ -414,6 +426,8 @@ async fn cmd_run(matches: &clap::ArgMatches) -> u8 {
         Vec::new()
     };
 
+    // Secret store: keyring + NOJ_TEST_SECRET_* env vars
+    let secrets: Arc<dyn noj_core::SecretStore> = Arc::new(ChainSecretStore::new(vec![
         Arc::new(KeyringSecretStore::new()),
         Arc::new(EnvSecretStore::from_process_env()),
     ]));
@@ -492,6 +506,7 @@ async fn cmd_run(matches: &clap::ArgMatches) -> u8 {
 
         let driver: Arc<dyn BrowserDriver> = match wanted {
             Some(k @ (BrowserKind::Firefox | BrowserKind::Safari)) => {
+                match noj_driver::webdriver::WebDriverDriver::launch(
                     k,
                     &profile,
                     snap.test_id_attribute.clone(),
@@ -585,6 +600,7 @@ async fn cmd_run(matches: &clap::ArgMatches) -> u8 {
             default_timeout_ms: snap.default_timeout_ms,
             workspace_root: snap.workspace_root,
         };
+        let (handle, join) = noj_engine::start(ports, req, Arc::new(TeeObserver::new(observers)));
         let cancel_watch = cancel.clone();
         let stopper = tokio::spawn(async move {
             cancel_watch.cancelled().await;
@@ -739,6 +755,7 @@ async fn cmd_run(matches: &clap::ArgMatches) -> u8 {
         resource_probe: Arc::new(SysResourceProbe),
     };
     let placeholder_test = match new_test_id() {
+        Ok(id) => noj_core::Test::new(id, suite_name.clone()),
         Err(e) => {
             eprintln!("error: {e}");
             return 3;
@@ -804,6 +821,7 @@ async fn main() -> ExitCode {
         Err(e) => {
             let _ = e.print();
             let code = if e.use_stderr() { 2 } else { 0 };
+            let killed = noj_driver::launch::kill_all();
             return ExitCode::from(final_code(code, killed));
         }
     };
@@ -821,6 +839,7 @@ async fn main() -> ExitCode {
         _ => 2,
     };
 
+    let killed = noj_driver::launch::kill_all();
     ExitCode::from(final_code(code, killed))
 }
 

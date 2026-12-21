@@ -1,4 +1,8 @@
 //! `assert` step: re-evaluates a check every `POLL` until it passes or the step deadline.
+use noj_core::options::AssertCheck;
+use noj_core::run::{ResolvedLocator, RunErrorCode};
+use noj_core::testcase::Locator;
+use noj_driver::port::ElementRef;
 
 use crate::ctx::{failed, locate_once, Located, StepCx, StepError, POLL};
 
@@ -305,6 +309,8 @@ mod tests {
     use super::*;
     use std::collections::BTreeMap;
     use std::time::Duration;
+    use noj_core::ElementSource;
+    use noj_driver::fake::{FakeDriver, FakeElement};
     use tokio::time::Instant;
     use tokio_util::sync::CancellationToken;
 

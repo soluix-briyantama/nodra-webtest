@@ -1,4 +1,5 @@
 use crate::StoreError;
+use noj_core::{TestId, WorkspaceId};
 
 pub fn new_workspace_id() -> Result<WorkspaceId, StoreError> {
     WorkspaceId::parse(&ulid::Ulid::generate().to_string())

@@ -19,6 +19,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{sync_channel, SyncSender};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
+use noj_core::{format_utc_millis, Clock};
 
 type Job = Box<dyn FnOnce(&mut Connection) + Send>;
 
@@ -69,6 +70,7 @@ impl SqliteHistoryStore {
 
         let (tx, rx) = sync_channel::<Job>(64);
         let thread = std::thread::Builder::new()
+            .name("noj-store-writer".into())
             .spawn(move || {
                 while let Ok(job) = rx.recv() {
                     job(&mut conn);
@@ -277,6 +279,7 @@ mod tests {
     #[test]
     fn fresh_db_is_configured_and_reopen_is_noop() {
         let t = tempfile::tempdir().unwrap();
+        let p = t.path().join("noj-test.db");
         let s = SqliteHistoryStore::open(&p, clock()).unwrap();
         assert_eq!(s.stale_runs_marked(), 0);
         let fk = s
@@ -312,6 +315,7 @@ mod tests {
     #[test]
     fn newer_db_is_rejected_untouched() {
         let t = tempfile::tempdir().unwrap();
+        let p = t.path().join("noj-test.db");
         {
             let c = Connection::open(&p).unwrap();
             c.pragma_update_and_check(None, "journal_mode", "WAL", |r| r.get::<_, String>(0))
@@ -340,6 +344,7 @@ mod tests {
     #[test]
     fn garbage_file_is_an_error() {
         let t = tempfile::tempdir().unwrap();
+        let p = t.path().join("noj-test.db");
         std::fs::write(&p, vec![0xAB; 4096]).unwrap();
         let err = SqliteHistoryStore::open(&p, clock()).err().unwrap();
         assert!(matches!(
@@ -351,6 +356,7 @@ mod tests {
     #[test]
     fn stale_running_rows_become_errored() {
         let t = tempfile::tempdir().unwrap();
+        let p = t.path().join("noj-test.db");
         let s = SqliteHistoryStore::open(&p, clock()).unwrap();
         s.with_writer(|c| {
             c.execute("DELETE FROM runs", [])?;
@@ -396,6 +402,7 @@ mod tests {
     #[test]
     fn writer_handle_outlives_the_store_and_the_thread_ends_with_the_last_handle() {
         let t = tempfile::tempdir().unwrap();
+        let p = t.path().join("noj-test.db");
         let s = SqliteHistoryStore::open(&p, clock()).unwrap();
         let w1 = s.writer().unwrap();
         let w2 = w1.clone();
@@ -429,6 +436,7 @@ mod tests {
     #[test]
     fn concurrent_writes_all_succeed() {
         let t = tempfile::tempdir().unwrap();
+        let s = Arc::new(SqliteHistoryStore::open(&t.path().join("noj-test.db"), clock()).unwrap());
         let hs: Vec<_> = (0..4)
             .map(|i| {
                 let s = s.clone();

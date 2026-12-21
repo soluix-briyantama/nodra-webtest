@@ -2,6 +2,8 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use noj_core::validate::{callee_paths, Callee};
+use noj_core::{
     classify_schema, FileSystem, SchemaStatus, Test, TestHeader, TestId, TEST_SCHEMA_VERSION,
 };
 
@@ -24,6 +26,7 @@ pub struct TestSummary {
 #[derive(Debug)]
 pub enum TestLoad {
     Current(Box<Test>),
+    /// Saved by a newer noj-test: only the header is read.
     Newer {
         found: u32,
         header: Box<TestHeader>,
@@ -318,6 +321,9 @@ pub struct FsTestSource {
     pub root: WorkspaceRoot,
 }
 
+impl noj_core::TestSource for FsTestSource {
+    fn load(&self, path: &str) -> Result<Test, noj_core::TestLoadError> {
+        use noj_core::TestLoadError as E;
         match read_test(&*self.fs, &self.root, path) {
             Ok((TestLoad::Current(t), _, _)) => Ok(*t),
             Ok((TestLoad::Newer { found, .. }, _, _)) => Err(E::Unreadable(format!(
@@ -333,6 +339,7 @@ pub struct FsTestSource {
 mod tests {
     use super::*;
     use crate::StdFileSystem;
+    use noj_core::{ActionKind, Param, Step};
 
     fn ws() -> (tempfile::TempDir, WorkspaceRoot) {
         let d = tempfile::tempdir().unwrap();
@@ -462,6 +469,7 @@ mod tests {
         fn create_dir_all(&self, p: &std::path::Path) -> std::io::Result<()> {
             self.0.create_dir_all(p)
         }
+        fn read_dir(&self, _: &std::path::Path) -> std::io::Result<Vec<noj_core::DirEntryInfo>> {
             Err(std::io::ErrorKind::PermissionDenied.into())
         }
         fn is_file(&self, p: &std::path::Path) -> bool {

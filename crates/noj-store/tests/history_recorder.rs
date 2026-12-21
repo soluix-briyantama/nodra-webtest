@@ -5,6 +5,11 @@ use std::time::{Duration, Instant};
 
 use base64::prelude::{Engine, BASE64_STANDARD};
 use rusqlite::Connection;
+use noj_core::run::{Evidence, RunError, RunErrorCode, RunEvent, RunStatus, StepResult, StepStatus};
+use noj_core::testcase::ActionKind;
+use noj_core::{Clock, RunObserver, WorkspaceId};
+use noj_store::session::{Deps, OpenWorkspace};
+use noj_store::{LaunchedFrom, RunKind, RunMeta, StdFileSystem};
 
 struct FixedClock;
 impl Clock for FixedClock {
@@ -92,6 +97,7 @@ fn finished(status: RunStatus, msg: Option<&str>) -> RunEvent {
 }
 
 fn db(dir: &Path) -> Connection {
+    Connection::open(dir.join(".noj-test/noj-test.db")).unwrap()
 }
 
 fn q<T: rusqlite::types::FromSql>(dir: &Path, sql: &str) -> T {
@@ -194,6 +200,7 @@ fn failing_run_stores_screenshot_file_and_slim_diagnostics() {
         1
     );
     assert_eq!(
+        std::fs::read(p.join(".noj-test/artifacts").join(&rel)).unwrap(),
         png
     );
     let diag: String = q(p, "SELECT diagnostics_json FROM step_results");
@@ -363,6 +370,7 @@ fn undecodable_screenshot_is_omitted() {
     let p = t.path();
     assert_eq!(q::<i64>(p, "SELECT count(*) FROM artifacts"), 0);
     assert!(q::<String>(p, "SELECT diagnostics_json FROM step_results").contains("\"screenshot\""));
+    let n = std::fs::read_dir(p.join(".noj-test/artifacts"))
         .unwrap()
         .count();
     assert_eq!(n, 0);
@@ -454,6 +462,7 @@ fn failed_flush_removes_its_screenshots_and_keeps_the_final_status() {
     assert_eq!(q::<String>(p, "SELECT status FROM runs"), "failed");
     assert_eq!(q::<String>(p, "SELECT error FROM runs"), "boom");
     assert_eq!(q::<i64>(p, "SELECT count(*) FROM step_results"), 0);
+    let left = std::fs::read_dir(p.join(".noj-test/artifacts"))
         .map(|d| d.count())
         .unwrap_or(0);
     assert_eq!(left, 0, "orphan screenshot files");

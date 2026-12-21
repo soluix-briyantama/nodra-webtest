@@ -1,5 +1,6 @@
 //! Recorder draft persistence in SQLite (`recorder_drafts`, E05-S06).
 use rusqlite::{params, Connection, OptionalExtension};
+use noj_core::testcase::Step;
 
 use crate::error::StoreError;
 
@@ -106,6 +107,7 @@ pub fn delete_draft(conn: &Connection, id: &str) -> Result<(), StoreError> {
 mod tests {
     use super::*;
     use crate::history::migrations::{apply, MIGRATIONS};
+    use noj_core::testcase::ActionKind;
 
     #[test]
     fn roundtrips_recorder_drafts_in_sqlite() {

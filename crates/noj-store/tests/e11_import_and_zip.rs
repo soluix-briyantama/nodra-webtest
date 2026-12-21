@@ -4,6 +4,9 @@ use std::fs::File;
 use std::io::Write;
 use std::sync::Arc;
 
+use noj_core::import::parse_side_json;
+use noj_core::{Clock, WorkspaceId};
+use noj_store::{
     commit_import_report, detect_conflicts, export_workspace_zip, import_workspace_zip,
     preview_workspace_zip, Deps, OpenWorkspace, StdFileSystem,
 };
@@ -18,6 +21,7 @@ impl Clock for FixedClock {
 }
 
 #[test]
+fn workspace_zip_excludes_noj_test_dir_and_enforces_conflict_confirmation() {
     let dir1 = tempfile::tempdir().unwrap();
     let deps = Deps {
         fs: Arc::new(StdFileSystem),
@@ -36,6 +40,7 @@ impl Clock for FixedClock {
     )
     .unwrap();
     std::fs::write(
+        ws1.canonical_root().join(".noj-test/secret-marker.txt"),
         "private",
     )
     .unwrap();
@@ -56,6 +61,7 @@ impl Clock for FixedClock {
     std::fs::write(ws2.canonical_root().join("tests/demo.yml"), "EXISTING").unwrap();
 
     let preview = preview_workspace_zip(ws2.workspace_root(), &zip_path).unwrap();
+    assert!(!preview.files.iter().any(|f| f.starts_with(".noj-test/")));
     assert!(preview.conflicts.contains(&"tests/demo.yml".to_owned()));
 
     // Without overwrite approval, tests/demo.yml is skipped and preserved.
@@ -85,6 +91,7 @@ impl Clock for FixedClock {
 }
 
 #[test]
+fn preview_workspace_zip_rejects_zip_slip_and_noj_test_entries() {
     let dir = tempfile::tempdir().unwrap();
     let deps = Deps {
         fs: Arc::new(StdFileSystem),
@@ -117,6 +124,7 @@ impl Clock for FixedClock {
         let f = File::create(&state_zip).unwrap();
         let mut z = ZipWriter::new(f);
         z.start_file(
+            ".noj-test/noj-test.db",
             SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored),
         )
         .unwrap();

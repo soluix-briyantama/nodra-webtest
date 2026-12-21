@@ -4,11 +4,18 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use noj_core::run::{
     PauseReason, RunControl, RunErrorCode, RunEvent, RunSelection, RunStatus, StepStatus,
 };
+use noj_core::testcase::{ActionKind, Step, Test};
+use noj_core::workspace::Profile;
+use noj_core::{
     Clock, DirEntryInfo, ElementSource, FileSystem, NoSecrets, RunObserver, TestId, TestLoadError,
     TestSource, DEFAULT_SECRET_ENV,
 };
+use noj_driver::fake::FakeDriver;
+use noj_driver::launch::launch_args;
+use noj_engine::{start, EnginePorts, RunRequest};
 use tokio::sync::mpsc;
 
 struct NoTests;
@@ -19,6 +26,7 @@ impl TestSource for NoTests {
 }
 struct NoEl;
 impl ElementSource for NoEl {
+    fn locators(&self, _: &str) -> Option<Vec<noj_core::testcase::Locator>> {
         None
     }
 }
@@ -198,6 +206,7 @@ fn softphone_permissions_inject_fake_media_stream_flags() {
     profile
         .permissions
         .insert("microphone".into(), "allow".into());
+    let args = launch_args(&profile, Path::new("/tmp/noj-prof"));
     assert!(args.iter().any(|a| a == "--use-fake-ui-for-media-stream"));
     assert!(args
         .iter()
@@ -208,6 +217,7 @@ fn softphone_permissions_inject_fake_media_stream_flags() {
     deny_only
         .permissions
         .insert("notifications".into(), "deny".into());
+    let deny_args = launch_args(&deny_only, Path::new("/tmp/noj-prof"));
     assert!(deny_args.iter().any(|a| a == "--deny-permission-prompts"));
     assert!(!deny_args
         .iter()

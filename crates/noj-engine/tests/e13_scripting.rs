@@ -6,9 +6,15 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use serde_json::json;
+use noj_core::ports::{DirEntryInfo, TestLoadError};
+use noj_core::run::{RunErrorCode, RunEvent, RunSelection, RunStatus, StepStatus};
+use noj_core::testcase::{ActionKind, Step, Test};
+use noj_core::{
     Clock, ElementSource, FileSystem, RunObserver, Secret, SecretStore, TestId, TestSource,
     WorkspaceId,
 };
+use noj_driver::fake::FakeDriver;
+use noj_engine::{start, EnginePorts, RunRequest};
 use tokio::sync::mpsc;
 
 struct FixedClock;
@@ -27,6 +33,7 @@ impl TestSource for EmptyTests {
 
 struct EmptyElements;
 impl ElementSource for EmptyElements {
+    fn locators(&self, _name: &str) -> Option<Vec<noj_core::testcase::Locator>> {
         None
     }
 }
@@ -38,6 +45,7 @@ impl SecretStore for MemSecrets {
         _ws: &WorkspaceId,
         _env: &str,
         name: &str,
+    ) -> Result<Option<Secret>, noj_core::SecretError> {
         Ok(self
             .0
             .get(name)
@@ -49,6 +57,7 @@ impl SecretStore for MemSecrets {
         _env: &str,
         _name: &str,
         _val: &Secret,
+    ) -> Result<(), noj_core::SecretError> {
         Ok(())
     }
     fn delete(
@@ -56,6 +65,7 @@ impl SecretStore for MemSecrets {
         _ws: &WorkspaceId,
         _env: &str,
         _name: &str,
+    ) -> Result<(), noj_core::SecretError> {
         Ok(())
     }
 }

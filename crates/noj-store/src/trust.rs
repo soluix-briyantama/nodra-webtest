@@ -6,6 +6,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
+use noj_core::testcase::ActionKind;
+use noj_core::FileSystem;
 
 use crate::atomic::atomic_write;
 use crate::error::StoreError;

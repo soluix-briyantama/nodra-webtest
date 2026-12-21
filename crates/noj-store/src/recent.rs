@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
+use noj_core::{format_utc_millis, Clock, FileSystem};
 
 use crate::atomic::atomic_write;
 use crate::error::StoreError;
@@ -199,6 +200,7 @@ mod tests {
         fn create_dir_all(&self, p: &Path) -> std::io::Result<()> {
             StdFileSystem.create_dir_all(p)
         }
+        fn read_dir(&self, p: &Path) -> std::io::Result<Vec<noj_core::DirEntryInfo>> {
             StdFileSystem.read_dir(p)
         }
         fn is_file(&self, p: &Path) -> bool {

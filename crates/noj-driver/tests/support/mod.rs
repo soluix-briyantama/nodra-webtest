@@ -14,6 +14,8 @@ use std::sync::{Arc, Mutex};
 static SERIAL: Mutex<()> = Mutex::new(());
 use std::time::{Duration, Instant};
 
+use noj_driver::cdp::{CdpConfig, CdpDriver};
+use noj_driver::port::{CallCtx, ElementRef};
 use tokio_util::sync::CancellationToken;
 
 // ---------- browsers ----------
@@ -25,6 +27,7 @@ pub struct BrowserExe {
 }
 
 pub fn browsers() -> Vec<BrowserExe> {
+    if let Ok(p) = std::env::var("NOJ_TEST_TEST_BROWSER") {
         let path = PathBuf::from(p);
         let name = path
             .file_stem()
@@ -271,8 +274,10 @@ pub fn command_line(pid: u32) -> String {
     String::from_utf8_lossy(&out.stdout).trim().to_owned()
 }
 
+/// `noj_core::FileSystem` over `std::fs`.
 pub struct RealFs;
 
+impl noj_core::FileSystem for RealFs {
     fn read(&self, p: &Path) -> std::io::Result<Vec<u8>> {
         std::fs::read(p)
     }
@@ -288,9 +293,11 @@ pub struct RealFs;
     fn create_dir_all(&self, p: &Path) -> std::io::Result<()> {
         std::fs::create_dir_all(p)
     }
+    fn read_dir(&self, p: &Path) -> std::io::Result<Vec<noj_core::DirEntryInfo>> {
         std::fs::read_dir(p)?
             .map(|e| {
                 let e = e?;
+                Ok(noj_core::DirEntryInfo {
                     name: e.file_name().to_string_lossy().into_owned(),
                     is_dir: e.path().is_dir(),
                 })
@@ -489,6 +496,7 @@ impl Env {
     }
 }
 
+/// Runs `f` once per browser found. No browser: fails, unless `NOJ_TEST_SKIP_L3=1`.
 pub fn each_browser<F, Fut>(pages: &[(&str, &str)], f: F)
 where
     F: Fn(Env) -> Fut,
@@ -496,8 +504,10 @@ where
 {
     let found = browsers();
     if found.is_empty() {
+        if std::env::var("NOJ_TEST_SKIP_L3").as_deref() == Ok("1") {
             return;
         }
+        panic!("no Chrome or Edge found (set NOJ_TEST_TEST_BROWSER or NOJ_TEST_SKIP_L3=1)");
     }
     let _serial = SERIAL
         .lock()
@@ -533,9 +543,11 @@ pub fn cx(ms: u64) -> CallCtx {
     }
 }
 
+pub fn loc(v: serde_json::Value) -> noj_core::testcase::Locator {
     serde_json::from_value(v).expect("locator json")
 }
 
+pub fn css(sel: &str) -> noj_core::testcase::Locator {
     loc(serde_json::json!({"kind": "css", "value": sel}))
 }
 
@@ -558,6 +570,8 @@ where
     }
 }
 
+pub async fn one(d: &CdpDriver, l: &noj_core::testcase::Locator) -> ElementRef {
+    use noj_driver::port::BrowserDriver;
     let m = d.query(&cx(5000), l).await.expect("query");
     assert_eq!(m.count, 1, "locator {l:?} matched {} elements", m.count);
     m.element.expect("element ref")

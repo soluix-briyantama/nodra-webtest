@@ -2,9 +2,13 @@
 #![allow(clippy::unwrap_used)]
 use std::sync::Arc;
 
+use noj_core::run::{
     ConsoleEntry, Evidence, NetworkFailure, RunError, RunErrorCode, RunEvent, RunStatus,
     StepResult, StepStatus,
 };
+use noj_core::testcase::ActionKind;
+use noj_core::{Clock, RunObserver, WorkspaceId, SECRET_MASK};
+use noj_store::{
     export_report, new_run_id, render_report, Deps, HistoryFilter, LaunchedFrom, OpenWorkspace,
     ReportFormat, RunKind, RunMeta, StdFileSystem,
 };
@@ -101,6 +105,7 @@ fn record_run(
         },
     });
     if with_video {
+        let rel = format!(".noj-test/artifacts/{run_id}-video.mp4");
         let abs = ws.canonical_root().join(&rel);
         std::fs::write(&abs, b"fake-mp4-bytes").unwrap();
         rec.on_event(RunEvent::ArtifactRecorded {
@@ -223,6 +228,7 @@ fn retention_prunes_oldest_finished_runs_and_artifact_files_preserving_running()
     for old_id in &finished_ids[0..3] {
         assert!(
             !ws.canonical_root()
+                .join(format!(".noj-test/artifacts/{old_id}-video.mp4"))
                 .exists(),
             "old video should be removed"
         );

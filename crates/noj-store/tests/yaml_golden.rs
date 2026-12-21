@@ -1,5 +1,8 @@
 //! Golden round-trips for the YAML codec (ADR-0010). Golden files are frozen: a diff here is a format change.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
+use noj_core::Workspace;
+use noj_store::yaml::{from_yaml, to_yaml};
+use noj_store::StoreError;
 
 fn roundtrip(name: &str) -> (String, Workspace) {
     let text = std::fs::read_to_string(format!("tests/golden/{name}")).unwrap();
@@ -62,6 +65,7 @@ fn yaml_flow_style_is_read_and_normalized_to_block() {
 #[test]
 fn yaml_broken_file_names_line_and_column() {
     let err = from_yaml::<Workspace>(
+        "noj-test.workspace.yml",
         "schemaVersion: 1\nname: [unclosed\n",
     )
     .unwrap_err();

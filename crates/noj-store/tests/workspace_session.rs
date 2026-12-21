@@ -4,6 +4,10 @@ use std::path::Path;
 use std::sync::{mpsc, Arc};
 use std::time::Duration;
 
+use noj_core::{Clock, ErrorCode, WorkspaceId};
+use noj_store::manifest::{LAYOUT_DIRS, MANIFEST_FILE};
+use noj_store::session::{Deps, HistoryStatus, OpenWorkspace};
+use noj_store::{to_yaml, StdFileSystem, StoreError};
 
 struct ManualClock;
 impl Clock for ManualClock {
@@ -49,6 +53,7 @@ fn create_builds_layout_and_golden_manifest() {
         assert!(t.path().join(d).is_dir(), "{d}");
     }
     assert_eq!(
+        fs::read(t.path().join(".noj-test/.gitignore")).unwrap(),
         b"*\n"
     );
     let golden = fs::read(concat!(
@@ -58,6 +63,7 @@ fn create_builds_layout_and_golden_manifest() {
     .unwrap();
     assert_eq!(fs::read(manifest(t.path())).unwrap(), golden);
     let conn = rusqlite::Connection::open_with_flags(
+        t.path().join(".noj-test/noj-test.db"),
         rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
     )
     .unwrap();
@@ -117,6 +123,7 @@ fn newer_schema_opens_read_only_with_zero_writes() {
     assert_eq!((ro.found_version, ro.supported_version), (2, 1));
     assert_eq!(ws.info().name, "X");
     assert!(ws.workspace().is_none());
+    let w = noj_core::Workspace::new(id(), "Y".into());
     let e = ws.save_workspace(&w).err().unwrap();
     assert!(matches!(
         e,
@@ -127,6 +134,7 @@ fn newer_schema_opens_read_only_with_zero_writes() {
         }
     ));
     assert_eq!(fs::read_to_string(manifest(t.path())).unwrap(), body);
+    assert!(!t.path().join(".noj-test").exists());
     assert_eq!(fs::read_dir(t.path()).unwrap().count(), 1);
 }
 
@@ -246,6 +254,9 @@ fn open_removes_stale_temp() {
 fn corrupt_db_degrades_history_only() {
     let t = tempfile::tempdir().unwrap();
     drop(created(t.path()));
+    fs::write(t.path().join(".noj-test/noj-test.db"), vec![0xABu8; 4096]).unwrap();
+    let _ = fs::remove_file(t.path().join(".noj-test/noj-test.db-wal"));
+    let _ = fs::remove_file(t.path().join(".noj-test/noj-test.db-shm"));
     let ws = OpenWorkspace::open(t.path(), deps()).unwrap();
     match ws.info().history {
         HistoryStatus::Unavailable { code, .. } => {
@@ -280,6 +291,8 @@ fn link_dir(target: &Path, link: &Path) -> bool {
 fn history_failure_never_fails_open() {
     let t = tempfile::tempdir().unwrap();
     drop(created(t.path()));
+    fs::remove_dir_all(t.path().join(".noj-test")).unwrap();
+    fs::write(t.path().join(".noj-test"), "file").unwrap();
     let ws = OpenWorkspace::open(t.path(), deps()).unwrap();
     assert!(matches!(
         ws.info().history,
@@ -293,6 +306,8 @@ fn state_dir_link_escape_writes_nothing_outside() {
     let t = tempfile::tempdir().unwrap();
     let out = tempfile::tempdir().unwrap();
     drop(created(t.path()));
+    fs::remove_dir_all(t.path().join(".noj-test")).unwrap();
+    if !link_dir(out.path(), &t.path().join(".noj-test")) {
         return; // cannot create a link on this machine
     }
     let ws = OpenWorkspace::open(t.path(), deps()).unwrap();
@@ -338,6 +353,7 @@ fn reload_to_newer_drops_history_and_blocks_save() {
     fs::write(manifest(t.path()), "schemaVersion: 2\nname: N\n").unwrap();
     ws.reload_file(MANIFEST_FILE, true).unwrap();
     assert!(ws.history().is_none());
+    let w = noj_core::Workspace::new(id(), "X".into());
     let e = ws.save_workspace(&w).err().unwrap();
     assert!(matches!(e, StoreError::UnsupportedSchemaVersion { .. }));
     assert_eq!(

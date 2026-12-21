@@ -5,6 +5,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use base64::Engine as _;
+use noj_core::options::{AssertCheck, WaitKind};
+use noj_core::run::{DriverError, Evidence, ResolvedLocator, RunErrorCode, VisualDiffSummary};
+use noj_core::testcase::{ActionKind, Locator, Step};
+use noj_core::FileSystem;
+use noj_driver::port::{Actionability, ClickKind, ElementRef, FrameTarget, KeyPress, TabTarget};
 
 use crate::assertions::{assert_check, invalid, poll_sleep};
 use crate::ctx::{failed, map_driver_error, or_deadline, StepCx, StepError};
@@ -418,6 +423,7 @@ pub(crate) async fn execute(
             })?;
             if check == AssertCheck::ScreenshotMatches {
                 let baseline_name = value.trim();
+                noj_core::visual::validate_baseline_name(baseline_name)
                     .map_err(|e| invalid(e.to_string()))?;
                 let threshold = step.option_f64("threshold").unwrap_or(0.5);
                 let c = cx.call_ctx();
@@ -461,6 +467,7 @@ pub(crate) async fn execute(
                         ));
                     }
                 };
+                let diff = noj_core::visual::compare_png(&baseline_bytes, &actual_bytes, 4)
                     .map_err(|e| {
                         failed(
                             RunErrorCode::AssertionFailed,

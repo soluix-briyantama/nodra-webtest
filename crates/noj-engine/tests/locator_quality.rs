@@ -2,6 +2,8 @@
 #![allow(clippy::unwrap_used)]
 use std::path::PathBuf;
 
+use noj_core::locator::{fragile_reasons, rank_candidates, CandidateLocator, DEFAULT_LOCATOR_ORDER};
+use noj_core::testcase::Locator;
 
 fn workspace_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -154,6 +156,7 @@ fn non_testid_controls_achieve_at_least_90_percent_unique_non_fragile_top_rank()
 #[test]
 fn acceptance_fixture_workspaces_exist_and_have_no_plaintext_secrets() {
     let root = workspace_root();
+    let tujupan_ws = root.join("fixtures/workspaces/tujupan-acceptance/noj-test.workspace.yml");
     let tujupan_admin = root.join("fixtures/workspaces/tujupan-acceptance/tests/admin-login.yml");
     let tujupan_cashier =
         root.join("fixtures/workspaces/tujupan-acceptance/tests/cashier-login.yml");

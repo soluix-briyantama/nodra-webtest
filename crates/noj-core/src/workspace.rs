@@ -1,3 +1,4 @@
+//! Workspace manifest model (`noj-test.workspace.yml`). Field order = file key order.
 use crate::ids::WorkspaceId;
 use crate::schema::WORKSPACE_SCHEMA_VERSION;
 use serde::{Deserialize, Serialize};

@@ -7,11 +7,15 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use async_trait::async_trait;
+use noj_core::locator::CandidateLocator;
+use noj_core::run::{ConsoleEntry, NetworkFailure};
+use noj_core::testcase::Locator;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
 use crate::recorder::{RawEvent, WidgetHint};
 
+pub use noj_core::run::DriverError;
 
 /// Deadline and cancellation of one driver call.
 #[derive(Debug, Clone)]
@@ -328,6 +332,7 @@ pub trait BrowserDriver: Send + Sync {
     async fn dom_snapshot(
         &self,
         _cx: &CallCtx,
+    ) -> Result<Vec<noj_core::DomNodeSnapshot>, DriverError> {
         Ok(Vec::new())
     }
 

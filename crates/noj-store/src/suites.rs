@@ -1,4 +1,5 @@
 //! Suite file (`suites/<name>.yml`) persistence and test resolution (E09).
+use noj_core::{
     match_tag_expression, validate_suite, validate_suite_name, FileSystem, SuiteFile,
     SUITE_SCHEMA_VERSION,
 };

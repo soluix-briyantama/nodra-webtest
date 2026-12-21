@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
+use noj_core::{
     callee_paths, compute_element_usage, find_cycle, has_errors, resolve_locator_order,
     validate_profile, validate_profile_name, validate_secret_name, Applied, Clock, DataRow,
     EditCommand, ElementEntry, ElementUsage, EnvironmentFile, ErrorCode, FileSystem, IssueSeverity,
@@ -166,6 +167,7 @@ fn newer_status(found: u32) -> (ReadOnly, HistoryStatus) {
     )
 }
 
+/// Writes happen here (temp cleanup, `.noj-test/`, db); never call for a read-only workspace.
 /// Infallible by design: any failure degrades to `HistoryStatus::Unavailable`.
 fn bootstrap_history(
     deps: &Deps,
@@ -173,6 +175,7 @@ fn bootstrap_history(
 ) -> (Option<SqliteHistoryStore>, HistoryStatus) {
     let opened = clean_stale_temps(&*deps.fs, root.canonical())
         .and_then(|_| ensure_state_dir(&*deps.fs, root))
+        .and_then(|dir| SqliteHistoryStore::open(&dir.join("noj-test.db"), deps.clock.clone()));
     match opened {
         Ok(h) => (Some(h), HistoryStatus::Ready),
         Err(e) => (
@@ -417,6 +420,7 @@ impl OpenWorkspace {
             .unwrap_or_default()
     }
 
+    /// Declares a secret name in `noj-test.workspace.yml`. Idempotent if already present.
     pub fn bind_secret(&mut self, name: &str) -> Result<(), StoreError> {
         validate_secret_name(name)?;
         let current = self.manifest_loaded()?.clone();
@@ -428,6 +432,7 @@ impl OpenWorkspace {
         self.save_workspace(&ws)
     }
 
+    /// Removes a secret name from `noj-test.workspace.yml`. Idempotent if absent.
     pub fn unbind_secret(&mut self, name: &str) -> Result<(), StoreError> {
         let current = self.manifest_loaded()?.clone();
         if !current.secrets.contains(name) {
@@ -669,6 +674,7 @@ impl OpenWorkspace {
             .test
             .clone()
             .ok_or_else(|| StoreError::InvalidArgument(format!("test is not loaded: {path}")))?;
+        let applied = noj_core::apply(&mut test, &cmd)
             .map_err(|e| StoreError::InvalidArgument(e.to_string()))?;
         self.reg()?.set_dirty(&rel, true);
         if let Some(o) = self.open_tests.get_mut(path) {
@@ -766,6 +772,7 @@ impl OpenWorkspace {
             elements: known_elements,
             callees,
         };
+        Ok(noj_core::validate_test(test, &ctx))
     }
 
     pub fn list_environments(&self) -> Result<Vec<EnvironmentFile>, StoreError> {
@@ -790,12 +797,15 @@ impl OpenWorkspace {
         environments::delete_environment(&self.root, &*self.deps.fs, name)
     }
 
+    pub fn list_suites(&self) -> Result<Vec<noj_core::SuiteFile>, StoreError> {
         suites::list_suites(&self.root, &*self.deps.fs)
     }
 
+    pub fn read_suite(&self, name: &str) -> Result<noj_core::SuiteFile, StoreError> {
         suites::read_suite(&self.root, &*self.deps.fs, name)
     }
 
+    pub fn save_suite(&self, suite: &noj_core::SuiteFile) -> Result<(), StoreError> {
         if let Some(ro) = &self.info.read_only {
             return Err(Self::newer_err(MANIFEST_FILE, ro));
         }
@@ -811,6 +821,7 @@ impl OpenWorkspace {
 
     pub fn resolve_suite_tests(
         &self,
+        suite: &noj_core::SuiteFile,
     ) -> Result<Vec<String>, StoreError> {
         suites::resolve_suite_tests(&self.root, &*self.deps.fs, suite)
     }
@@ -986,6 +997,7 @@ impl OpenWorkspace {
     pub fn apply_heal_promotion(
         &self,
         element_key: &str,
+        promoted: noj_core::Locator,
     ) -> Result<StoredElement, StoreError> {
         let all = elements::list_elements(&*self.deps.fs, &self.root)?;
         let existing = all

@@ -41,7 +41,9 @@ pub fn validate_secret_name(name: &str) -> Result<(), SecretError> {
     Ok(())
 }
 
+/// Canonical OS credential store key (`noj-test/<workspaceId>/<env>/<name>`, SEC-33).
 pub fn secret_entry_key(workspace_id: &WorkspaceId, env: &str, name: &str) -> String {
+    format!("noj-test/{workspace_id}/{env}/{name}")
 }
 
 /// In-memory secret value; zeroized on drop, never serialized, never printed (SEC-40).
@@ -147,6 +149,7 @@ mod tests {
         let ws = WorkspaceId::parse("01ARZ3NDEKTSV4RRFFQ69G5FAV").unwrap();
         assert_eq!(
             secret_entry_key(&ws, DEFAULT_SECRET_ENV, "admin_pass"),
+            "noj-test/01ARZ3NDEKTSV4RRFFQ69G5FAV/default/admin_pass"
         );
     }
 }

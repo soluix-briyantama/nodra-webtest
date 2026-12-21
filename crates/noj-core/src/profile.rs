@@ -3,6 +3,7 @@ use crate::workspace::Profile;
 use serde::Serialize;
 use std::path::{Component, Path};
 
+/// Browsers noj-test can launch.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum BrowserKind {
     Chrome,
@@ -349,6 +350,7 @@ pub fn validate_profile(p: &Profile) -> Vec<ProfileIssue> {
                 &field,
                 C::ForbiddenFlag,
                 Error,
+                format!("Flag {name} is set by noj-test. Use the profile setting instead"),
             ));
         } else if [
             "--disable-web-security",
@@ -648,6 +650,7 @@ mod tests {
             "flags[0]",
             C::ForbiddenFlag,
             Error,
+            "Flag --headless is set by noj-test. Use the profile setting instead",
         );
         assert_eq!(one(&flag("--user-data-dir=x")).code, C::ForbiddenFlag);
         assert_eq!(one(&flag("--proxy-server=x")).code, C::ForbiddenFlag);

@@ -30,6 +30,7 @@ pub fn from_yaml<T: DeserializeOwned>(path: &str, text: &str) -> Result<T, Store
 #[cfg(test)]
 mod tests {
     use super::*;
+    use noj_core::Workspace;
 
     #[test]
     fn bom_is_stripped() {

@@ -1,5 +1,8 @@
 //! Widget adapter registry (`ag-grid`, date pickers, overlay portals; E16-S01..S04).
 use serde_json::Value;
+use noj_core::run::RunErrorCode;
+use noj_core::testcase::Step;
+use noj_driver::port::ElementRef;
 
 use crate::ctx::{failed, StepCx, StepError};
 use crate::steps::{RunState, StepOutcome};
@@ -18,6 +21,7 @@ pub(crate) async fn execute_widget(
     cx: &StepCx<'_>,
     step: &Step,
     target: &ElementRef,
+    resolved: noj_core::run::ResolvedLocator,
     state: &mut RunState,
 ) -> Result<StepOutcome, StepError> {
     let adapter_id = step

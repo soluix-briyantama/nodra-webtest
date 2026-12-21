@@ -1,4 +1,5 @@
 //! Ports implemented by adapter crates.
+// ponytail: Store traits from clean-architecture CA-§3 are not added: the history recorder is a concrete `noj-store` type behind `RunObserver`; add Store traits with the first consumer that needs a fake.
 use std::io;
 use std::path::{Path, PathBuf};
 

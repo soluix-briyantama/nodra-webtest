@@ -10,9 +10,12 @@ use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
+use noj_core::run::{Evidence, RunEvent, StepResult};
+use noj_core::{format_utc_millis, Clock, FileSystem, RunObserver};
 
 const FLUSH_EVERY: Duration = Duration::from_millis(250);
 pub(super) const MAX_SCREENSHOT_BYTES: usize = 20 * 1024 * 1024;
+const ARTIFACTS_DIR: &str = ".noj-test/artifacts";
 
 /// Sends events to a per-run thread; `on_event` never blocks.
 pub struct RunRecorder {
@@ -91,6 +94,7 @@ impl OpenWorkspace {
             broken: false,
         };
         let thread = std::thread::Builder::new()
+            .name("noj-run-recorder".into())
             .spawn(move || worker.run(&rx))
             .map_err(|e| StoreError::HistoryUnavailable {
                 reason: e.to_string(),
@@ -256,6 +260,7 @@ impl Worker {
                     o.has_steps = true;
                     if matches!(
                         result.status,
+                        noj_core::run::StepStatus::Failed | noj_core::run::StepStatus::Errored
                     ) {
                         o.failed = true;
                     }
@@ -413,6 +418,7 @@ impl Worker {
             let tx = c.transaction()?;
             for (p, art_id) in batch.iter().zip(&art_ids) {
                 let r = &p.result;
+                let healed_flag = i32::from(r.status == noj_core::run::StepStatus::Healed);
                 let heal_cands_json = if r.heal_candidates.is_empty() {
                     None
                 } else {
@@ -428,8 +434,11 @@ impl Worker {
                     ],
                 )?;
                 if let Some(el_key) = &r.element_key {
+                    let passed_inc = i64::from(r.status == noj_core::run::StepStatus::Passed);
+                    let healed_inc = i64::from(r.status == noj_core::run::StepStatus::Healed);
                     let failed_inc = i64::from(matches!(
                         r.status,
+                        noj_core::run::StepStatus::Failed | noj_core::run::StepStatus::Errored
                     ));
                     let fail_at = if failed_inc > 0 {
                         Some(r.started_at.as_str())

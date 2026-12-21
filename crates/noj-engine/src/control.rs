@@ -1,5 +1,8 @@
 //! Run controls: pause, resume, step over, stop.
 #![allow(dead_code)] // wired by the run loop
+use noj_core::run::{PauseReason, RunControl, RunEvent};
+use noj_core::testcase::Step;
+use noj_core::RunObserver;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 

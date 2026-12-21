@@ -7,6 +7,7 @@ use crate::history::queries::is_artifact_name;
 use crate::session::OpenWorkspace;
 
 pub const DEFAULT_KEEP_RUNS: u32 = 50;
+const ARTIFACTS_DIR: &str = ".noj-test/artifacts";
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct PruneReport {
@@ -16,6 +17,7 @@ pub struct PruneReport {
 
 impl OpenWorkspace {
     /// Deletes finished runs beyond `keep_runs` (newest kept), removes their artifact files,
+    /// sweeps unreferenced orphan files in `.noj-test/artifacts/`, and truncates the SQLite WAL.
     pub fn prune_runs(&self, keep_runs: u32) -> Result<PruneReport, StoreError> {
         let Some(store) = self.history() else {
             return Ok(PruneReport::default());
@@ -77,6 +79,7 @@ impl OpenWorkspace {
             }
         }
 
+        // Sweep orphan artifact files in `.noj-test/artifacts/`.
         if let Ok(dir_wp) = self.workspace_root().resolve(ARTIFACTS_DIR) {
             if fs.is_dir(dir_wp.abs()) {
                 if let Ok(entries) = fs.read_dir(dir_wp.abs()) {

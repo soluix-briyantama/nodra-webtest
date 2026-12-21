@@ -1,3 +1,4 @@
+//! L3 of `noj_driver::launch` + `CdpDriver::connect_launched` on real headless Chrome and Edge.
 //! Every test takes the support `serial()` guard: `kill_all` kills every live browser of the binary.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -13,7 +14,13 @@ use std::time::Duration;
 use support::{
     browsers, command_line, cx, eventually, processes_with, serial, BrowserExe, RealFs, Site,
 };
+use noj_core::{BrowserKind, Geolocation, Profile, Viewport};
+use noj_driver::cdp::{CdpDriver, Emulation};
+use noj_driver::detect::{detect, DetectEnv, DetectedBrowser};
+use noj_driver::launch::{kill_all, live_count, BrowserProcess, MARKER_FILE};
+use noj_driver::port::BrowserDriver;
 
+/// Runs `f` once per browser found, one at a time. No browser: fails unless `NOJ_TEST_SKIP_L3=1`.
 fn each<F, Fut>(f: F)
 where
     F: Fn(BrowserExe) -> Fut,
@@ -21,8 +28,10 @@ where
 {
     let found = browsers();
     if found.is_empty() {
+        if std::env::var("NOJ_TEST_SKIP_L3").as_deref() == Ok("1") {
             return;
         }
+        panic!("no Chrome or Edge found (set NOJ_TEST_TEST_BROWSER or NOJ_TEST_SKIP_L3=1)");
     }
     let _serial = serial();
     let rt = tokio::runtime::Builder::new_multi_thread()
@@ -93,6 +102,7 @@ fn detect_finds_the_installed_browsers() {
     let found = browsers();
     if found.is_empty() {
         assert_eq!(
+            std::env::var("NOJ_TEST_SKIP_L3").as_deref(),
             Ok("1"),
             "no Chrome or Edge found"
         );
@@ -100,6 +110,7 @@ fn detect_finds_the_installed_browsers() {
     }
     let _serial = serial();
     let det = detect(&RealFs, &DetectEnv::from_process());
+    if std::env::var("NOJ_TEST_TEST_BROWSER").is_ok() {
         return; // a custom executable is not a standard install location
     }
     for exe in &found {
@@ -310,6 +321,7 @@ fn kill_all_removes_the_temp_profile_dir() {
 #[ignore = "helper process of killing_the_host_process_kills_the_browser"]
 #[allow(clippy::print_stdout)] // the parent reads PID and DIR from this process's stdout
 fn host_helper() {
+    if std::env::var("NOJ_LAUNCH_HELPER").as_deref() != Ok("1") {
         return;
     }
     let exe = browsers().into_iter().next().expect("a browser");
@@ -334,6 +346,7 @@ fn killing_the_host_process_kills_the_browser() {
     let _serial = serial();
     let mut helper = Command::new(std::env::current_exe().expect("exe"))
         .args(["--exact", "host_helper", "--ignored", "--nocapture"])
+        .env("NOJ_LAUNCH_HELPER", "1")
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()

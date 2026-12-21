@@ -2,6 +2,9 @@
 use std::fs;
 use std::sync::Arc;
 
+use noj_core::{Clock, IssueSeverity, Profile, ProfileIssueCode, Viewport, WorkspaceId};
+use noj_store::session::{Deps, OpenWorkspace};
+use noj_store::{StdFileSystem, StoreError};
 
 struct C;
 impl Clock for C {
@@ -23,6 +26,7 @@ fn ws(dir: &std::path::Path) -> OpenWorkspace {
 }
 
 fn manifest(dir: &std::path::Path) -> std::path::PathBuf {
+    dir.join("noj-test.workspace.yml")
 }
 
 fn flags(f: &[&str]) -> Profile {

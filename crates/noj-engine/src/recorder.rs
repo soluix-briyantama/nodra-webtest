@@ -2,6 +2,9 @@
 //! iframe/tab tracking, password placeholders, and pause/resume/undo controls (E05-S01..S05).
 use std::sync::Arc;
 
+use noj_core::locator::{rank_candidates, CandidateLocator, LocatorKind};
+use noj_core::testcase::{ActionKind, Locator, Step, Target};
+use noj_driver::recorder::RawEvent;
 use tokio::sync::mpsc;
 
 use crate::mask::Masker;

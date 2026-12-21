@@ -7,10 +7,12 @@ use crate::StoreError;
 use base64::prelude::{Engine, BASE64_STANDARD};
 use rusqlite::{params, params_from_iter, types::Value, Connection, OptionalExtension};
 use std::io::ErrorKind;
+use noj_core::run::{Evidence, StepResult};
 
 use crate::session::OpenWorkspace;
 
 const STATUSES: [&str; 5] = ["running", "passed", "failed", "errored", "cancelled"];
+const ARTIFACT_DIR: &str = ".noj-test/artifacts";
 
 const RUN_COLS: &str = "r.id, r.kind, r.target, \
     (SELECT t.test_name FROM run_tests t WHERE t.run_id = r.id ORDER BY t.started_at, t.attempt LIMIT 1), \
@@ -369,6 +371,7 @@ impl OpenWorkspace {
             .map_err(db)?;
         let mut out = Vec::with_capacity(rows.len());
         for (step_id, test_path, element_key, status, primary_json, loc_json, cands_json) in rows {
+            let resolved: Option<noj_core::run::ResolvedLocator> = json("locator", loc_json)?;
             out.push(HealProposal {
                 run_id: run_id.to_owned(),
                 step_id,

@@ -4,6 +4,7 @@ pub mod json;
 pub mod junit;
 
 use std::path::Path;
+use noj_core::FileSystem;
 
 use crate::atomic::atomic_write;
 use crate::error::StoreError;

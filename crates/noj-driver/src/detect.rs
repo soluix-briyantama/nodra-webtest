@@ -1,6 +1,7 @@
 //! Finds installed Chrome and Edge. Pure over `FileSystem` + `DetectEnv`.
 use std::path::{Path, PathBuf};
 
+use noj_core::{BrowserKind, FileSystem};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Os {
@@ -254,6 +255,7 @@ mod tests {
     use super::*;
     use std::collections::{BTreeMap, BTreeSet};
     use std::io;
+    use noj_core::DirEntryInfo;
 
     #[derive(Default)]
     struct Fake {

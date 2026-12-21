@@ -3,10 +3,13 @@
 //! - Fresh Runtime + Context per step (SEC-51)
 //! - No filesystem, network, process, os, module loader, or timers (SEC-49)
 //! - Memory limit, stack limit, and interrupt-handler time limit (SEC-50)
+//! - noj-test API only: `vars.get`, `vars.set`, `log`, `assert`, `page.evaluate` (R14.2)
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use noj_core::run::{ConsoleEntry, Evidence, RunErrorCode};
+use noj_driver::port::BrowserDriver;
 use tokio_util::sync::CancellationToken;
 
 use crate::ctx::{failed, StepError};
@@ -231,6 +234,7 @@ pub(crate) async fn execute_script(input: ScriptInput<'_>) -> Result<ScriptOutpu
                                 }
                                 _ => None,
                             };
+                            let call_cx = noj_driver::port::CallCtx {
                                 deadline: rem,
                                 cancel: cancel_eval.clone(),
                             };

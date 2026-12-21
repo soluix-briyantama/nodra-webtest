@@ -5,10 +5,15 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use noj_core::run::{RunEvent, RunSelection, RunStatus};
+use noj_core::testcase::{ActionKind, Locator, Step, Target, Test};
+use noj_core::{
     parse_csv, parse_json_rows, Clock, DataRow, DirEntryInfo, ElementSource, FileSystem,
     RunObserver, Secret, SecretError, SecretStore, TestId, TestLoadError, TestSource, WorkspaceId,
     DEFAULT_SECRET_ENV,
 };
+use noj_driver::fake::{FakeDriver, FakeElement};
+use noj_engine::{start, EnginePorts, RunRequest};
 
 struct FixedClock(i64);
 impl Clock for FixedClock {
@@ -176,6 +181,7 @@ async fn precedence_row_before_store_value_and_run_after() {
         tests: Arc::new(NoTests),
         elements: Arc::new(NoEl),
         fs: Arc::new(NoFs),
+        secrets: Arc::new(noj_core::NoSecrets),
     };
     let req = RunRequest {
         run_id: "r-prec".into(),
@@ -237,6 +243,7 @@ async fn seeded_dynamic_vars_are_reproducible() {
             tests: Arc::new(NoTests),
             elements: Arc::new(NoEl),
             fs: Arc::new(NoFs),
+            secrets: Arc::new(noj_core::NoSecrets),
         };
         let req = RunRequest {
             run_id: "r-dyn".into(),

@@ -2,6 +2,8 @@
 //! This module only builds the calls; the driver sends them.
 
 use serde_json::{json, Value};
+use noj_core::profile::device;
+use noj_core::Profile;
 
 /// Device metrics override of a page.
 #[derive(Debug, Clone, PartialEq)]
@@ -122,6 +124,7 @@ impl Emulation {
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used)]
     use super::*;
+    use noj_core::{Geolocation, Viewport};
 
     #[test]
     fn empty_profile_is_none() {

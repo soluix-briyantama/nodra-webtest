@@ -8,11 +8,18 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde_json::{json, Value};
+use noj_core::run::{DriverError, NetworkFailure};
+use noj_core::run::{
     PauseReason, RunControl, RunErrorCode as C, RunEvent, RunSelection, RunStatus, StepResult,
     StepStatus,
 };
+use noj_core::testcase::{ActionKind as A, Locator, Param, Step, Target, Test};
+use noj_core::{
     Clock, DirEntryInfo, ElementSource, FileSystem, RunObserver, TestId, TestLoadError, TestSource,
 };
+use noj_driver::fake::{FakeDriver, FakeEffect, FakeElement};
+use noj_driver::port::Capabilities;
+use noj_engine::{start, EnginePorts, RunRequest, RunSummary};
 use tokio::time::Instant;
 
 // ---------- local port fakes ----------
@@ -167,6 +174,7 @@ struct Env {
 }
 
 struct Rig {
+    handle: noj_engine::RunHandle,
     join: tokio::task::JoinHandle<RunSummary>,
     obs: Arc<Obs>,
 }
@@ -179,6 +187,7 @@ fn launch(env: Env, test: Test, d: &Arc<FakeDriver>, selection: RunSelection) ->
         tests: Arc::new(Tests(env.tests)),
         elements: Arc::new(NoEl),
         fs: Arc::new(Files(env.files)),
+        secrets: Arc::new(noj_core::NoSecrets),
     };
     let req = RunRequest {
         run_id: "run1".into(),
@@ -189,6 +198,7 @@ fn launch(env: Env, test: Test, d: &Arc<FakeDriver>, selection: RunSelection) ->
         cli_overrides: BTreeMap::new(),
         workspace_vars: BTreeMap::new(),
         env_vars: BTreeMap::new(),
+        secret_env: noj_core::DEFAULT_SECRET_ENV.into(),
         secret_names: Default::default(),
         env_secret_names: Default::default(),
         data_rows: Vec::new(),
@@ -243,6 +253,7 @@ fn msg(r: &StepResult) -> &str {
     &r.error.as_ref().expect("step has an error").message
 }
 
+fn finished(ev: &[RunEvent]) -> (RunStatus, Option<noj_core::run::RunError>, u32) {
     match ev.last() {
         Some(RunEvent::Finished {
             status,

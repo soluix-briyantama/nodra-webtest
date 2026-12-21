@@ -1,6 +1,8 @@
 //! Fan-out of run events to several observers.
 use std::sync::Arc;
 
+use noj_core::run::RunEvent;
+use noj_core::RunObserver;
 
 /// Delivers every event to every member, in member order.
 pub struct TeeObserver(Vec<Arc<dyn RunObserver>>);
@@ -50,6 +52,7 @@ impl RunObserver for CollectingObserver {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use noj_core::run::{PauseReason, RunEvent};
 
     #[test]
     fn tee_delivers_every_event_to_every_member_in_order() {

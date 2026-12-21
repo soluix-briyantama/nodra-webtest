@@ -5,6 +5,8 @@ use std::io::{Read, Write};
 use std::path::Path;
 
 use serde::Serialize;
+use noj_core::import::ImportReport;
+use noj_core::FileSystem;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
@@ -69,8 +71,10 @@ fn validate_archive_rel(raw: &str) -> Result<String, StoreError> {
             reason: "archive entry escapes workspace root",
         });
     }
+    if norm == ".noj-test" || norm.starts_with(".noj-test/") {
         return Err(StoreError::InvalidPath {
             path: raw.to_owned(),
+            reason: "archive must not contain .noj-test/ state",
         });
     }
     Ok(norm)
@@ -104,6 +108,8 @@ fn collect_files(root: &Path, dir_rel: &str, out: &mut Vec<String>) -> Result<()
     Ok(())
 }
 
+/// Exports workspace definitions (`noj-test.workspace.yml` + `tests/`, `elements/`, `suites/`,
+/// `environments/`, `data/`, `baselines/`) into a `.zip` archive. Never includes `.noj-test/`
 /// or secret values.
 pub fn export_workspace_zip(
     root: &WorkspaceRoot,
@@ -154,6 +160,7 @@ pub fn detect_conflicts(root: &WorkspaceRoot, rel_paths: &[String]) -> Vec<Strin
         .collect()
 }
 
+/// Validates a workspace `.zip` archive (rejecting zip-slip, `.noj-test/`, >100 MiB, >5,000 files)
 /// and returns its file list plus any conflicting paths already on disk.
 pub fn preview_workspace_zip(
     root: &WorkspaceRoot,

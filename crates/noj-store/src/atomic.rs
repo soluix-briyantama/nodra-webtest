@@ -2,8 +2,10 @@
 use crate::StoreError;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
+use noj_core::FileSystem;
 
 pub const TEMP_SUFFIX: &str = ".tl-tmp";
+const SKIP_DIRS: [&str; 3] = [".git", ".noj-test", "node_modules"];
 static COUNTER: AtomicU64 = AtomicU64::new(0);
 
 // ponytail: no parent-directory fsync after rename; power loss can revert to the old file, never a half file; add dir fsync if durability is revisited.
@@ -65,6 +67,7 @@ mod tests {
     use crate::StdFileSystem;
     use std::io;
     use std::path::{Path, PathBuf};
+    use noj_core::DirEntryInfo;
 
     #[derive(Default)]
     struct FaultFs {
@@ -202,10 +205,12 @@ mod tests {
     #[test]
     fn skips_state_and_git() {
         let d = tempfile::tempdir().unwrap();
+        for dir in [".noj-test", ".git"] {
             std::fs::create_dir(d.path().join(dir)).unwrap();
             std::fs::write(d.path().join(dir).join("a.tl-tmp"), b"x").unwrap();
         }
         assert_eq!(clean_stale_temps(&StdFileSystem, d.path()).unwrap(), 0);
         assert_eq!(names(&d.path().join(".git")), ["a.tl-tmp"]);
+        assert_eq!(names(&d.path().join(".noj-test")), ["a.tl-tmp"]);
     }
 }

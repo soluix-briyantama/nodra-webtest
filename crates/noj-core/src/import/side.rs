@@ -131,6 +131,7 @@ fn make_placeholder_id(idx: usize) -> Result<TestId, ImportError> {
     TestId::parse(&s).map_err(|e| ImportError::Parse(e.to_string()))
 }
 
+/// Parses a Selenium IDE `.side` JSON document into noj-test tests and reports every unmapped command.
 pub fn parse_side_json(src: &str) -> Result<ImportReport, ImportError> {
     let side: SideFile =
         serde_json::from_str(src).map_err(|e| ImportError::Parse(e.to_string()))?;

@@ -145,6 +145,7 @@ pub fn encode_frames_to_mp4(frames_jpeg: &[Vec<u8>], fps: u32, dest: &Path) -> R
 
 fn strip_secret_env(cmd: &mut Command) {
     for (k, _) in std::env::vars() {
+        if k.starts_with("NOJ_TEST_SECRET_") {
             cmd.env_remove(&k);
         }
     }

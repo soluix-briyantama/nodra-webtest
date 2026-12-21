@@ -4,6 +4,9 @@ use std::path::Path;
 use std::sync::{mpsc, Arc};
 use std::time::Duration;
 
+use noj_core::{ActionKind, Clock, EditCommand, IssueCode, StepField, Test, TestId, WorkspaceId};
+use noj_store::session::{Deps, OpenWorkspace};
+use noj_store::{to_yaml, ChangeKind, StdFileSystem, StoreError};
 
 struct ManualClock;
 impl Clock for ManualClock {
@@ -263,7 +266,9 @@ fn validate_rules() {
     );
     w.save_element(
         "common.btn",
+        noj_core::ElementEntry {
             description: None,
+            locators: vec![noj_core::Locator::css("#btn")],
             extra: Default::default(),
         },
     )

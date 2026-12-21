@@ -1,6 +1,9 @@
 //! Target resolution with auto-wait: poll, actionability, restart on detach/obscured.
 use std::future::Future;
 
+use noj_core::run::{DriverError, ResolvedLocator, RunErrorCode};
+use noj_core::testcase::Locator;
+use noj_driver::port::{Actionability, CallCtx, ElementRef};
 use tokio::time::Instant;
 
 use crate::assertions::poll_sleep;
@@ -76,6 +79,7 @@ pub(crate) async fn resolve_actionable(
     locators: &[Locator],
     need: Actionability,
 ) -> Result<(ResolvedLocator, ElementRef), StepError> {
+    let ranked = noj_core::rank_locators(locators, cx.locator_order);
     let started = Instant::now();
     let mut restart: Option<DriverError> = None;
     let mut counts: Vec<usize> = Vec::new();

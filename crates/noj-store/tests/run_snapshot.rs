@@ -2,6 +2,9 @@
 use std::fs;
 use std::sync::Arc;
 
+use noj_core::{ActionKind, Clock, EditCommand, TestLoadError, TestSource, WorkspaceId};
+use noj_store::session::{Deps, OpenWorkspace};
+use noj_store::{StdFileSystem, StoreError};
 
 struct C;
 impl Clock for C {
@@ -23,6 +26,7 @@ fn ws(dir: &std::path::Path) -> OpenWorkspace {
 }
 
 fn set_manifest(dir: &std::path::Path, extra: &str) {
+    let p = dir.join("noj-test.workspace.yml");
     let s = fs::read_to_string(&p).unwrap();
     fs::write(&p, format!("{s}{extra}")).unwrap();
 }
@@ -128,6 +132,7 @@ fn snapshot_profile_missing_name_errors_and_none_is_default() {
     let mut w = ws(t.path());
     let v = w.create_test("a").unwrap();
     let snap = w.run_snapshot(&v.path).unwrap();
+    assert_eq!(snap.profile, noj_core::Profile::default());
     assert_eq!(snap.profile_name, None);
     drop(w);
     set_manifest(t.path(), "settings:\n  defaultProfile: ghost\n");

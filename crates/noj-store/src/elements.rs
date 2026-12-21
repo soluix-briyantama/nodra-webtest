@@ -2,6 +2,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+use noj_core::{
     ElementEntry, ElementFile, ElementRefKey, ElementSource, FileSystem, Locator,
     ELEMENT_SCHEMA_VERSION,
 };

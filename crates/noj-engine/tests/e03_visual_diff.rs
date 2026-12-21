@@ -5,9 +5,14 @@ use std::sync::{Arc, Mutex};
 
 use base64::Engine as _;
 use serde_json::json;
+use noj_core::run::{RunErrorCode, RunEvent, RunSelection, RunStatus, StepResult};
+use noj_core::testcase::{ActionKind, Step, Test};
+use noj_core::{
     Clock, DirEntryInfo, ElementSource, FileSystem, NoSecrets, RunObserver, TestId, TestLoadError,
     TestSource, DEFAULT_SECRET_ENV,
 };
+use noj_driver::fake::FakeDriver;
+use noj_engine::{start, EnginePorts, RunRequest};
 
 struct NoTests;
 impl TestSource for NoTests {
@@ -17,6 +22,7 @@ impl TestSource for NoTests {
 }
 struct NoEl;
 impl ElementSource for NoEl {
+    fn locators(&self, _: &str) -> Option<Vec<noj_core::testcase::Locator>> {
         None
     }
 }
@@ -70,6 +76,7 @@ fn solid_png(w: u32, h: u32, rgba: [u8; 4]) -> Vec<u8> {
     for _ in 0..(w * h) {
         pixels.extend_from_slice(&rgba);
     }
+    noj_core::visual::encode_rgba_png(w, h, &pixels).unwrap()
 }
 
 fn visual_test(baseline: &str, threshold: f64) -> Test {

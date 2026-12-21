@@ -1,4 +1,5 @@
 //! Host resource probing and safe parallel worker capping (E09).
+use noj_core::{HostResources, LoginRateLimit, ResourceProbe};
 
 /// Estimated RAM per concurrent Chromium browser process (MB).
 pub const RAM_MB_PER_BROWSER: u64 = 400;

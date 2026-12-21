@@ -5,6 +5,8 @@ use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 
 use async_trait::async_trait;
+use noj_core::run::{ConsoleEntry, DriverError, NetworkFailure};
+use noj_core::testcase::Locator;
 use tokio::time::{sleep, Instant};
 
 use crate::port::{
@@ -60,6 +62,7 @@ struct Inner {
     download: Option<DownloadedFile>,
     rate_limit_hits: u32,
     screenshot_b64: Option<String>,
+    dom_snapshot: Vec<noj_core::DomNodeSnapshot>,
     eval_results: std::collections::VecDeque<serde_json::Value>,
 }
 
@@ -131,6 +134,7 @@ impl FakeDriver {
         self.st().screenshot_b64 = Some(b64);
     }
 
+    pub fn set_dom_snapshot(&self, nodes: Vec<noj_core::DomNodeSnapshot>) {
         self.st().dom_snapshot = nodes;
     }
 
@@ -541,6 +545,7 @@ impl BrowserDriver for FakeDriver {
         &self,
         cx: &CallCtx,
         el: &ElementRef,
+    ) -> Result<Vec<noj_core::CandidateLocator>, DriverError> {
         self.begin(cx, "candidates", &el.0).await?;
         let s = self.st();
         let found = s
@@ -557,8 +562,10 @@ impl BrowserDriver for FakeDriver {
                     .iter()
                     .filter(|e| e.matches.contains(loc))
                     .count() as u32;
+                noj_core::CandidateLocator {
                     locator: loc.clone(),
                     match_count: count,
+                    fragile_reasons: noj_core::fragile_reasons(loc),
                 }
             })
             .collect();
@@ -688,6 +695,7 @@ impl BrowserDriver for FakeDriver {
     async fn dom_snapshot(
         &self,
         cx: &CallCtx,
+    ) -> Result<Vec<noj_core::DomNodeSnapshot>, DriverError> {
         self.begin(cx, "dom_snapshot", "").await?;
         Ok(self.st().dom_snapshot.clone())
     }

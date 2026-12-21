@@ -3,6 +3,8 @@ use std::sync::{Arc, Mutex};
 
 use base64::Engine as _;
 use serde_json::Value;
+use noj_core::run::{Evidence, RunError, RunEvent};
+use noj_core::{RunObserver, Secret, SECRET_MASK};
 
 /// Holds all active secret forms (raw, URL-encoded, JSON-escaped, Base64) and scrubs outputs.
 #[derive(Debug, Default)]
@@ -172,6 +174,7 @@ impl Masker {
     }
 }
 
+/// Wraps any `RunObserver` so every `RunEvent` leaving `noj-engine` is masked first (SEC-34).
 pub struct MaskingObserver {
     inner: Arc<dyn RunObserver>,
     masker: Arc<Masker>,
@@ -207,6 +210,7 @@ fn percent_encode(s: &str, upper: bool) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use noj_core::run::{ConsoleEntry, NetworkFailure, RunErrorCode};
 
     #[test]
     fn masks_raw_url_json_and_base64_forms() {

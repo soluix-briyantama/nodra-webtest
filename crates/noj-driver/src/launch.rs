@@ -9,12 +9,17 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use tempfile::TempDir;
+use noj_core::{has_errors, validate_profile, IssueSeverity, Profile};
 
 use crate::detect::{default_user_data_dirs, DetectEnv, DetectedBrowser};
 
 /// How long `launch` waits for `DevToolsActivePort`.
 pub const LAUNCH_TIMEOUT: Duration = Duration::from_secs(20);
+/// Marks a directory as created by noj-test.
+pub const MARKER_FILE: &str = ".noj-test-profile";
+const MARKER_TEXT: &str = "noj-test profile v1\n";
 /// Prefix of temporary profile directories.
+pub const TEMP_PREFIX: &str = "noj-test-profile-";
 
 const POLL: Duration = Duration::from_millis(20);
 const REAP_TIMEOUT: Duration = Duration::from_millis(800);
@@ -52,6 +57,7 @@ impl fmt::Display for LaunchError {
             ),
             Self::NotOwned(p) => write!(
                 f,
+                "{} is not empty and was not created by noj-test. Choose an empty directory",
                 p.display()
             ),
             Self::InvalidProfile(m) => write!(f, "invalid profile: {m}"),
@@ -196,6 +202,7 @@ impl ProfileDir {
         let Self::Temp(t) = self else { return };
         let path = t.keep();
         let _ = std::thread::Builder::new()
+            .name("noj-test-profile-cleanup".to_owned())
             .spawn(move || {
                 let start = Instant::now();
                 while path.exists() && start.elapsed() < Duration::from_secs(10) {
@@ -228,6 +235,7 @@ fn dir_err(e: impl fmt::Display) -> LaunchError {
     LaunchError::Dir(e.to_string())
 }
 
+/// Best-effort one-time sweep of stale `noj-test-profile-*` temp dirs older than 1 hour
 /// (left behind if a previous host process was terminated with `taskkill /F` / `SIGKILL`).
 fn sweep_stale_temp_profiles() {
     static SWEPT: std::sync::Once = std::sync::Once::new();
@@ -308,6 +316,7 @@ pub struct BrowserProcess {
     job: Option<win32job::Job>,
     dir: Option<ProfileDir>,
     endpoint: String,
+    kind: noj_core::BrowserKind,
     pid: u32,
 }
 
@@ -346,8 +355,10 @@ impl BrowserProcess {
         let dir = prepare_dir(profile, env)?;
 
         let mut cmd = Command::new(&browser.path);
+        // SEC-39: never leak NOJ_TEST_SECRET_* env vars to spawned browser child processes.
         for (k, _) in std::env::vars_os() {
             if k.to_str()
+                .is_some_and(|s| s.starts_with("NOJ_TEST_SECRET_"))
             {
                 cmd.env_remove(&k);
             }
@@ -564,6 +575,7 @@ mod tests {
     async fn forbidden_flag_fails_before_spawn() {
         let tmp = tempfile::tempdir().unwrap();
         let b = DetectedBrowser {
+            kind: noj_core::BrowserKind::Chrome,
             name: "x".into(),
             path: tmp.path().join("does-not-exist"),
             version: None,

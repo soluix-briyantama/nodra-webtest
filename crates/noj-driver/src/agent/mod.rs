@@ -1,3 +1,4 @@
+//! Page agent injected into the isolated world `noj-agent` of every document.
 //!
 //! The script defines `globalThis.__tl`. Every function returns a JSON-serializable
 //! value (async ones a promise). Errors are values, never thrown:

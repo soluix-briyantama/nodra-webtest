@@ -7,9 +7,16 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
+use noj_core::run::{DriverError, RunEvent, RunSelection, RunStatus};
+use noj_core::testcase::{ActionKind, Locator, Step, Target, Test};
+use noj_core::{
     Clock, DirEntryInfo, ElementSource, FileSystem, HostResources, ResourceProbe, RunObserver,
     TestId, TestLoadError, TestSource, DEFAULT_SECRET_ENV,
 };
+use noj_driver::fake::{FakeDriver, FakeElement};
+use noj_driver::port::{BrowserDriver, StorageState};
+use noj_engine::scheduler::{run_suite, DriverFactory, SuitePorts, SuiteRequest};
+use noj_engine::RunRequest;
 use tokio_util::sync::CancellationToken;
 
 struct FixedClock;
@@ -206,6 +213,7 @@ async fn resource_probe_caps_workers_setup_propagates_storage_teardown_runs_on_f
         tests: Arc::new(MapTests(map)),
         elements: Arc::new(NoEl),
         fs: Arc::new(NoFs),
+        secrets: Arc::new(noj_core::NoSecrets),
         resource_probe: Arc::new(FixedProbe(HostResources {
             cpu_cores: 8,
             available_ram_mb: 900,
@@ -271,6 +279,7 @@ async fn twenty_consecutive_runs_meet_95_percent_stability_gate() {
             tests: tests.clone(),
             elements: Arc::new(NoEl),
             fs: Arc::new(NoFs),
+            secrets: Arc::new(noj_core::NoSecrets),
             resource_probe: Arc::new(FixedProbe(HostResources {
                 cpu_cores: 4,
                 available_ram_mb: 4096,

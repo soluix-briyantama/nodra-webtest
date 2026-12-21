@@ -1,5 +1,6 @@
 use std::io;
 use std::path::PathBuf;
+use noj_core::ErrorCode;
 
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {
@@ -48,9 +49,13 @@ pub enum StoreError {
     SecretStoreUnavailable { reason: String },
 }
 
+impl From<noj_core::SecretError> for StoreError {
+    fn from(e: noj_core::SecretError) -> Self {
         match e {
+            noj_core::SecretError::TooShort { .. } | noj_core::SecretError::InvalidName(_) => {
                 Self::InvalidArgument(e.to_string())
             }
+            noj_core::SecretError::Unavailable(reason) | noj_core::SecretError::Io(reason) => {
                 Self::SecretStoreUnavailable { reason }
             }
         }

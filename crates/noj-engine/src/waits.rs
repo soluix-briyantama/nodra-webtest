@@ -1,6 +1,9 @@
 //! `waitFor` step: element states, URL, network idle and fixed time.
 use std::time::Duration;
 
+use noj_core::options::WaitKind;
+use noj_core::run::{ResolvedLocator, RunErrorCode};
+use noj_core::testcase::Locator;
 
 use crate::assertions::{compile, first_match, gone, invalid, poll_sleep};
 use crate::ctx::{failed, or_deadline, StepCx, StepError};
@@ -113,6 +116,8 @@ fn timeout(ms: u128, what: &str) -> StepError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use noj_core::ElementSource;
+    use noj_driver::fake::{FakeDriver, FakeElement};
     use tokio::time::Instant;
     use tokio_util::sync::CancellationToken;
 

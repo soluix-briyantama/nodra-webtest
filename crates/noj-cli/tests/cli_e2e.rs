@@ -3,6 +3,9 @@
 use std::process::Command;
 use std::sync::Arc;
 
+use noj_core::testcase::{ActionKind, Step, Test};
+use noj_core::{EnvironmentFile, SuiteFile, WorkspaceId};
+use noj_store::{Deps, OpenWorkspace, StdFileSystem, SystemClock};
 
 fn cli_bin() -> Command {
     Command::new(env!("CARGO_BIN_EXE_noj-cli"))
@@ -30,6 +33,7 @@ fn setup_workspace() -> (tempfile::TempDir, OpenWorkspace) {
     }];
     ws.apply_edit(
         &tv.path,
+        noj_core::EditCommand::AddStep {
             after: None,
             action: ActionKind::Navigate,
         },
@@ -93,6 +97,7 @@ fn cli_exits_2_on_invalid_args_missing_workspace_or_script_step() {
 
     // Script step validates cleanly in Fase 4, but `run` refuses without `--allow-scripts` (SEC-57).
     let test_file = tmp.path().join("tests/bad.yml");
+    let mut bad = Test::new(noj_store::new_test_id().unwrap(), "bad-script".into());
     bad.steps = vec![Step {
         id: "s1".into(),
         action: ActionKind::Script,
@@ -102,6 +107,7 @@ fn cli_exits_2_on_invalid_args_missing_workspace_or_script_step() {
         options: None,
         extra: Default::default(),
     }];
+    std::fs::write(&test_file, noj_store::to_yaml(&bad).unwrap()).unwrap();
 
     let val = cli_bin()
         .args(["validate", tmp.path().to_str().unwrap()])
@@ -141,11 +147,14 @@ fn cli_exits_3_when_no_browser_is_available() {
 
 #[test]
 fn cli_run_pass_fail_and_report_export_when_browser_installed() {
+    let env = noj_driver::detect::DetectEnv::from_process();
+    if noj_driver::detect::detect(&StdFileSystem, &env).is_empty() {
         return; // No Chrome/Edge installed in this CI container
     }
     let (tmp, mut ws) = setup_workspace();
 
     // Create a clean passing test: navigate to about:blank
+    let mut pass_test = Test::new(noj_store::new_test_id().unwrap(), "pass-blank".into());
     pass_test.steps = vec![Step {
         id: "s1".into(),
         action: ActionKind::Navigate,
@@ -157,6 +166,7 @@ fn cli_run_pass_fail_and_report_export_when_browser_installed() {
     }];
     std::fs::write(
         tmp.path().join("tests/pass-blank.yml"),
+        noj_store::to_yaml(&pass_test).unwrap(),
     )
     .unwrap();
 

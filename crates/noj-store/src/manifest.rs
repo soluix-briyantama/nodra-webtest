@@ -1,6 +1,7 @@
 //! Workspace marker file: read with a schema gate, create the folder layout.
 use std::path::PathBuf;
 
+use noj_core::{
     classify_schema, FileSystem, SchemaStatus, Workspace, WorkspaceHeader, WORKSPACE_SCHEMA_VERSION,
 };
 
@@ -10,11 +11,13 @@ use crate::registry::hash_bytes;
 use crate::state_dir::ensure_state_dir;
 use crate::yaml::{from_yaml, to_yaml};
 
+pub const MANIFEST_FILE: &str = "noj-test.workspace.yml";
 pub const LAYOUT_DIRS: [&str; 5] = ["tests", "elements", "suites", "environments", "data"];
 
 #[derive(Debug)]
 pub enum ManifestLoad {
     Current(Box<Workspace>),
+    /// Saved by a newer noj-test: only the header is read, the body is never typed-parsed.
     Newer {
         found: u32,
         header: WorkspaceHeader,

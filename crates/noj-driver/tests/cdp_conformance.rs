@@ -7,6 +7,8 @@ use std::time::{Duration, Instant};
 
 use serde_json::json;
 use support::{css, cx, each_browser, eventually, loc, one, Env};
+use noj_driver::cdp::CdpDriver;
+use noj_driver::port::{
     Actionability, BrowserDriver, CallCtx, ClickKind, DriverError, ElementRef, FrameTarget,
     KeyPress, TabTarget,
 };
@@ -581,6 +583,7 @@ fn network_idle() {
 #[test]
 fn attach_via_http_endpoint() {
     each_browser(PAGES, |env| async move {
+        let d = noj_driver::cdp::CdpDriver::connect(noj_driver::cdp::CdpConfig {
             endpoint: env.browser.http_endpoint.clone(),
             test_id_attribute: "data-testid".into(),
         })

@@ -1,5 +1,7 @@
 //! Failure evidence: best effort, never fails a step.
 #![allow(dead_code)] // wired by the run loop
+use noj_core::run::{DriverError, Evidence};
+use noj_driver::port::{BrowserDriver, CallCtx, ElementRef};
 use tokio_util::sync::CancellationToken;
 
 use crate::ctx::{StepCx, StepError, EVIDENCE_TIMEOUT, HANG_GRACE};
@@ -105,6 +107,9 @@ pub(crate) async fn capture_screenshot(cx: &StepCx<'_>) -> Result<Evidence, Step
 mod tests {
     use super::*;
     use std::time::Duration;
+    use noj_core::run::DriverError;
+    use noj_driver::fake::{FakeDriver, FakeElement};
+    use noj_driver::port::Capabilities;
 
     #[tokio::test(start_paused = true)]
     async fn full_evidence_without_omissions() {

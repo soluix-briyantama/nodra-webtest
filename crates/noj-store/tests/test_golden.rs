@@ -1,5 +1,7 @@
 //! Golden round-trips for test files (ADR-0010). Golden files are frozen: a diff here is a format change.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
+use noj_core::Test;
+use noj_store::yaml::{from_yaml, to_yaml};
 
 const GOLDEN: [&str; 3] = ["test-minimal.yml", "test-full.yml", "test-unknown-keys.yml"];
 

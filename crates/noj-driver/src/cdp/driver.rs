@@ -2,6 +2,7 @@
 //!
 //! Layout: one browser-level WebSocket; the driver creates its own page target, attaches with a
 //! flattened session and injects the page agent (`crate::agent`) into the isolated world
+//! `noj-agent`. A background task consumes protocol events (diagnostics, execution contexts,
 //! dialogs, targets, auto-attached frames) and stops when the driver is dropped or closed.
 
 use super::{input, CdpClient, CdpError, CdpEvent, Emulation};
@@ -15,11 +16,14 @@ use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant as StdInstant};
+use noj_core::run::{ConsoleEntry, NetworkFailure};
+use noj_core::testcase::Locator;
 use tokio::sync::broadcast::error::RecvError;
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
+const WORLD: &str = "noj-agent";
 const CONNECT_BUDGET: Duration = Duration::from_secs(30);
 const EVENT_CALL: Duration = Duration::from_secs(5);
 const WORLD_POLL: Duration = Duration::from_millis(10);
@@ -1584,6 +1588,7 @@ impl BrowserDriver for CdpDriver {
         &self,
         cx: &CallCtx,
         el: &ElementRef,
+    ) -> Result<Vec<noj_core::CandidateLocator>, DriverError> {
         let b = Budget::of(cx);
         let v = self
             .inner
@@ -1596,6 +1601,8 @@ impl BrowserDriver for CdpDriver {
         for item in arr {
             if let Ok(locator) = serde_json::from_value::<Locator>(item["locator"].clone()) {
                 let match_count = item["matchCount"].as_u64().unwrap_or(0) as u32;
+                let fragile_reasons = noj_core::fragile_reasons(&locator);
+                out.push(noj_core::CandidateLocator {
                     locator,
                     match_count,
                     fragile_reasons,
@@ -1915,6 +1922,7 @@ impl BrowserDriver for CdpDriver {
     async fn dom_snapshot(
         &self,
         cx: &CallCtx,
+    ) -> Result<Vec<noj_core::DomNodeSnapshot>, DriverError> {
         const PROBE: &str = r#"(() => {
             const els = Array.from(document.querySelectorAll('button,a,input,select,textarea,[role],[data-testid]')).slice(0, 250);
             const clean = (s) => (s || '').replace(/\s+/g, ' ').trim().slice(0, 120) || null;

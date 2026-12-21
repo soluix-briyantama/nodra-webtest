@@ -447,6 +447,7 @@
     clearHighlights();
     if (!els.length) return;
     hlHost = document.createElement('div');
+    hlHost.setAttribute('data-noj-overlay', 'highlight');
     const sr = hlHost.attachShadow({ mode: 'open' });
     const wrap = document.createElement('div');
     wrap.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:2147483646;';
@@ -491,12 +492,16 @@
       candidates: buildCandidates(el),
     };
     stopPickerOverlay();
+    if (typeof globalThis.__nojBridge === 'function') {
+      globalThis.__nojBridge(JSON.stringify(payload));
     }
   }
   function onPickerKey(e) {
     if (pickerActive && e.key === 'Escape') {
       e.preventDefault();
       stopPickerOverlay();
+      if (typeof globalThis.__nojBridge === 'function') {
+        globalThis.__nojBridge(JSON.stringify({ type: 'pickCancelled' }));
       }
     }
   }
@@ -504,6 +509,7 @@
     if (pickerActive) return;
     pickerActive = true;
     pickerHost = document.createElement('div');
+    pickerHost.setAttribute('data-noj-overlay', 'picker');
     const sr = pickerHost.attachShadow({ mode: 'open' });
     const wrap = document.createElement('div');
     wrap.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:2147483647;';
@@ -531,6 +537,8 @@
   let recActive = false;
   let assertMenuHost = null;
   function sendBridge(msg) {
+    if (typeof globalThis.__nojBridge === 'function') {
+      try { globalThis.__nojBridge(JSON.stringify(msg)); } catch {}
     }
   }
   function isPasswordField(el) {
@@ -546,6 +554,7 @@
   function recTarget(e) {
     const el = e.composedPath ? e.composedPath()[0] : e.target;
     if (!el || el.nodeType !== 1) return null;
+    if (el.closest && (el.closest('[data-noj-overlay]') || el.getAttribute('data-noj-overlay'))) return null;
     return el;
   }
   function closeAssertMenu() {
@@ -618,6 +627,7 @@
     const txt = isPw ? '' : norm(el.innerText != null ? el.innerText : el.textContent || '');
     const val = isPw ? '' : ('value' in el && typeof el.value === 'string' ? el.value : '');
     assertMenuHost = document.createElement('div');
+    assertMenuHost.setAttribute('data-noj-overlay', 'assert-menu');
     const sr = assertMenuHost.attachShadow({ mode: 'open' });
     const menu = document.createElement('div');
     menu.style.cssText = `position:fixed;left:${e.clientX}px;top:${e.clientY}px;z-index:2147483647;background:#111827;color:#fff;border-radius:6px;padding:4px;display:flex;flex-direction:column;gap:2px;font:12px sans-serif;box-shadow:0 4px 16px rgba(0,0,0,0.35);`;

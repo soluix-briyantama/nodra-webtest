@@ -3,6 +3,10 @@
 use std::future::Future;
 use std::time::Duration;
 
+use noj_core::run::{DriverError, RunError, RunErrorCode};
+use noj_core::testcase::Locator;
+use noj_core::{ElementSource, LocatorKind};
+use noj_driver::port::{BrowserDriver, CallCtx, ElementRef};
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
@@ -174,6 +178,7 @@ pub(crate) async fn locate_once(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use noj_driver::fake::{FakeDriver, FakeElement};
 
     struct NoEl;
     impl ElementSource for NoEl {

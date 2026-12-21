@@ -6,6 +6,7 @@ use notify_debouncer_full::{new_debouncer, DebounceEventResult, Debouncer, Recom
 use std::io;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use noj_core::FileSystem;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ChangeKind {
@@ -82,6 +83,7 @@ impl WorkspaceWatcher {
 
 fn ignored(rel: &str) -> bool {
     let first = rel.split('/').next().unwrap_or("");
+    first == ".noj-test" || first == ".git" || rel.ends_with(TEMP_SUFFIX)
 }
 
 fn classify(
@@ -152,6 +154,7 @@ mod tests {
     fn fixture() -> Fixture {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("a.yml"), b"one").unwrap();
+        std::fs::create_dir(dir.path().join(".noj-test")).unwrap();
         let root = WorkspaceRoot::open(dir.path()).unwrap();
         let registry = Arc::new(Mutex::new(FileRegistry::default()));
         let (tx, rx) = mpsc::channel();
@@ -223,6 +226,7 @@ mod tests {
         fn create_dir_all(&self, p: &std::path::Path) -> io::Result<()> {
             StdFileSystem.create_dir_all(p)
         }
+        fn read_dir(&self, p: &std::path::Path) -> io::Result<Vec<noj_core::DirEntryInfo>> {
             StdFileSystem.read_dir(p)
         }
         fn is_file(&self, p: &std::path::Path) -> bool {
@@ -268,6 +272,7 @@ mod tests {
     #[test]
     fn state_dir_and_temp_files_are_ignored() {
         let f = fixture();
+        std::fs::write(f.root.canonical().join(".noj-test/x.db"), b"x").unwrap();
         std::fs::write(f.root.canonical().join("foo.yml.1-0.tl-tmp"), b"x").unwrap();
         assert_eq!(drain(&f, Duration::from_millis(1500)), vec![]);
     }

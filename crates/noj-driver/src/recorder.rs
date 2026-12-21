@@ -1,6 +1,12 @@
+//! Validated `__nojBridge` recorder transport and `RawEvent` types (E05-S01..S05).
 use serde::{Deserialize, Serialize};
+use noj_core::locator::CandidateLocator;
+use noj_core::testcase::Locator;
 
+/// Only CDP binding name accepted from the `noj-agent` isolated world (E05-S01).
+pub const BRIDGE_BINDING_NAME: &str = "__nojBridge";
 
+/// Maximum accepted JSON payload size from `__nojBridge` (64 KiB, SEC-25/E05-S01).
 pub const BRIDGE_MAX_BYTES: usize = 64 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -117,6 +123,7 @@ pub enum RawEvent {
     },
 }
 
+/// Strictly typed messages accepted over `Runtime.bindingCalled` (`__nojBridge`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(
     tag = "kind",

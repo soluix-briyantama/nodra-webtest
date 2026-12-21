@@ -1,9 +1,14 @@
+//! The `.noj-test/` state folder (git-ignored SQLite and run artifacts).
 use crate::{atomic_write, StoreError, WorkspaceRoot};
 use std::path::PathBuf;
+use noj_core::FileSystem;
 
+pub const STATE_DIR: &str = ".noj-test";
 const GITIGNORE: &str = ".gitignore";
 
+/// Creates `.noj-test/` and, only if absent, `.noj-test/.gitignore` (`*\n`).
 pub fn ensure_state_dir(fs: &dyn FileSystem, root: &WorkspaceRoot) -> Result<PathBuf, StoreError> {
+    // `resolve` rejects a `.noj-test` link/junction that escapes the root (SEC-59/60).
     let dir = root.resolve(STATE_DIR)?.abs().to_path_buf();
     fs.create_dir_all(&dir)
         .map_err(|e| StoreError::io(&dir, e))?;

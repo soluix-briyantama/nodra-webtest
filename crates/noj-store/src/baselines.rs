@@ -1,5 +1,7 @@
 //! Visual diff baseline PNG storage (`<workspace>/baselines/<name>.png`, E03-S06).
 use base64::Engine as _;
+use noj_core::visual::{validate_baseline_name, validate_png_bytes};
+use noj_core::FileSystem;
 
 use crate::atomic::atomic_write;
 use crate::error::StoreError;

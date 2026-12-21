@@ -2,7 +2,10 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
+use noj_core::{secret_entry_key, Secret, SecretError, SecretStore, WorkspaceId};
 
+const KEYRING_SERVICE: &str = "noj-test";
+pub const ENV_SECRET_PREFIX: &str = "NOJ_TEST_SECRET_";
 
 /// OS-backed credential store using `keyring` (Windows Credential Manager / macOS Keychain / Linux Secret Service).
 #[derive(Debug, Default)]
@@ -66,12 +69,14 @@ impl SecretStore for KeyringSecretStore {
     }
 }
 
+/// Read-only secret store populated from `NOJ_TEST_SECRET_<UPPER_NAME>` environment variables.
 #[derive(Debug, Default, Clone)]
 pub struct EnvSecretStore {
     values: BTreeMap<String, Secret>,
 }
 
 impl EnvSecretStore {
+    /// Captures all valid `NOJ_TEST_SECRET_*` variables from the current process environment.
     pub fn from_process_env() -> Self {
         let mut values = BTreeMap::new();
         for (k, v) in std::env::vars() {
@@ -254,6 +259,7 @@ impl SecretStore for MemorySecretStore {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use noj_core::DEFAULT_SECRET_ENV;
 
     fn ws() -> WorkspaceId {
         WorkspaceId::parse("01ARZ3NDEKTSV4RRFFQ69G5FAV").unwrap()
@@ -282,6 +288,7 @@ mod tests {
     #[test]
     fn env_store_maps_case_insensitively_and_is_read_only() {
         let store =
+            EnvSecretStore::from_map([("NOJ_TEST_SECRET_ADMIN_PASS", "Abcd!1234")]).unwrap();
         let w = ws();
         assert_eq!(
             store

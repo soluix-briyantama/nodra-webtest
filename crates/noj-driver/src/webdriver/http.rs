@@ -2,6 +2,7 @@
 use std::time::Duration;
 
 use serde_json::Value;
+use noj_core::run::DriverError;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 

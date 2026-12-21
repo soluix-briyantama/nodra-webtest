@@ -5,11 +5,16 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 use serde_json::Value;
+use noj_core::run::{
     PauseReason, RunError, RunErrorCode, RunEvent, RunSelection, RunStatus, StepResult, StepStatus,
 };
+use noj_core::testcase::{ActionKind, Step, Test};
+use noj_core::vars::placeholders;
+use noj_core::{
     format_utc_millis, resolve_json_with_dynamic, resolve_text_with_dynamic, DynamicCtx,
     RunObserver, TestLoadError, VarError, VarScope, DEFAULT_SECRET_ENV,
 };
+use noj_driver::port::CallCtx;
 use tokio::time::{Duration, Instant};
 use tokio_util::sync::CancellationToken;
 
@@ -217,6 +222,7 @@ impl Engine {
         format_utc_millis(self.ports.clock.now_utc_millis())
     }
 
+    fn step_locators(&self, step: &Step) -> Vec<noj_core::testcase::Locator> {
         let Some(t) = step.target.as_ref() else {
             return Vec::new();
         };
@@ -268,6 +274,7 @@ impl Engine {
         let launched = selected.is_ok();
         let video_active = launched
             && self.req.record_video_on_failure
+            && noj_driver::video::detect_ffmpeg().available;
         if video_active {
             let cx = CallCtx {
                 deadline: Duration::from_secs(3),
@@ -293,11 +300,13 @@ impl Engine {
             };
             if let Ok(frames) = self.ports.driver.stop_screencast(&cx).await {
                 if status != RunStatus::Passed && !frames.is_empty() {
+                    let rel = format!(".noj-test/artifacts/{}-video.mp4", self.req.run_id);
                     let dest = self.req.workspace_root.join(&rel);
                     if let Some(parent) = dest.parent() {
                         let _ = self.ports.fs.create_dir_all(parent);
                     }
                     let encode_res = tokio::task::spawn_blocking(move || {
+                        noj_driver::video::encode_frames_to_mp4(&frames, 5, &dest).and_then(|_| {
                             std::fs::metadata(&dest)
                                 .map(|m| m.len())
                                 .map_err(|e| e.to_string())
@@ -527,6 +536,7 @@ impl Engine {
                     let healed_fallback = o.locator.as_ref().is_some_and(|rl| rl.rank > 1);
                     if healed_fallback {
                         let raw_locs = self.step_locators(&active_step);
+                        let ranked = noj_core::rank_locators(&raw_locs, &self.req.locator_order);
                         result.primary_locator = ranked.into_iter().next();
                         result.status = StepStatus::Healed;
                     } else {
@@ -570,6 +580,7 @@ impl Engine {
             if status == StepStatus::Failed && err.code == RunErrorCode::ElementNotFound {
                 let failed_locs = self.step_locators(&active_step);
                 if !failed_locs.is_empty() {
+                    let call_cx = noj_driver::port::CallCtx {
                         deadline: Duration::from_millis(1500),
                         cancel: self.cancel.clone(),
                     };
@@ -579,6 +590,7 @@ impl Engine {
                     )
                     .await
                     {
+                        result.heal_candidates = noj_core::score_candidates(&failed_locs, &snap, 5);
                     }
                 }
             }
@@ -989,6 +1001,10 @@ mod tests {
     use super::*;
     use crate::observer::CollectingObserver;
     use std::path::PathBuf;
+    use noj_core::testcase::{Locator, Target};
+    use noj_core::TestId;
+    use noj_core::{Clock, ElementSource, FileSystem, TestSource};
+    use noj_driver::fake::{FakeDriver, FakeElement};
 
     struct Clk;
     impl Clock for Clk {
@@ -1025,6 +1041,7 @@ mod tests {
         fn create_dir_all(&self, _: &std::path::Path) -> std::io::Result<()> {
             Ok(())
         }
+        fn read_dir(&self, _: &std::path::Path) -> std::io::Result<Vec<noj_core::DirEntryInfo>> {
             Ok(Vec::new())
         }
         fn is_file(&self, _: &std::path::Path) -> bool {
@@ -1070,6 +1087,7 @@ mod tests {
             tests: Arc::new(NoTests),
             elements: Arc::new(NoEl),
             fs: Arc::new(NoFs),
+            secrets: Arc::new(noj_core::NoSecrets),
         };
         let req = RunRequest {
             run_id: "r".into(),
@@ -1080,6 +1098,7 @@ mod tests {
             cli_overrides: BTreeMap::new(),
             workspace_vars: BTreeMap::new(),
             env_vars: BTreeMap::new(),
+            secret_env: noj_core::DEFAULT_SECRET_ENV.into(),
             secret_names: Default::default(),
             env_secret_names: Default::default(),
             data_rows: Vec::new(),

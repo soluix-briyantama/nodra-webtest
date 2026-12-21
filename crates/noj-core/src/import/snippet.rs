@@ -79,8 +79,10 @@ fn py_locator(loc: &Locator) -> String {
     }
 }
 
+/// Exports a noj-test test to a standalone, lossy Playwright TypeScript snippet.
 pub fn export_playwright_ts(test: &Test, elements: &dyn ElementSource) -> SnippetExport {
     let mut lines = vec![
+        "// LOSSY EXPORT from noj-test — review locators, secrets, and skipped steps before running."
             .to_owned(),
         "import { test, expect } from '@playwright/test';".to_owned(),
         String::new(),
@@ -224,6 +226,7 @@ pub fn export_playwright_ts(test: &Test, elements: &dyn ElementSource) -> Snippe
                     step_id: step.id.clone(),
                     action: step.action.name().to_owned(),
                     reason: format!(
+                        "Action '{}' is noj-test-specific and skipped in snippet export",
                         step.action.name()
                     ),
                 });
@@ -253,8 +256,10 @@ pub fn export_playwright_ts(test: &Test, elements: &dyn ElementSource) -> Snippe
     }
 }
 
+/// Exports a noj-test test to a standalone, lossy Selenium Python snippet.
 pub fn export_selenium_py(test: &Test, elements: &dyn ElementSource) -> SnippetExport {
     let mut lines = vec![
+        "# LOSSY EXPORT from noj-test — review locators, secrets, and skipped steps before running."
             .to_owned(),
         "from selenium import webdriver".to_owned(),
         "from selenium.webdriver.common.by import By".to_owned(),
@@ -325,6 +330,7 @@ pub fn export_selenium_py(test: &Test, elements: &dyn ElementSource) -> SnippetE
                     step_id: step.id.clone(),
                     action: step.action.name().to_owned(),
                     reason: format!(
+                        "Action '{}' is noj-test-specific and skipped in snippet export",
                         step.action.name()
                     ),
                 });

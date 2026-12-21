@@ -207,6 +207,7 @@ pub fn parse_katalon_script(name: &str, src: &str) -> ImportReport {
             }),
             "setEncryptedText" => {
                 report.warnings.push(format!(
+                    "Line {}: setEncryptedText replaced with {{{{secret_placeholder}}}} — bind a real secret in noj-test Secrets.",
                     line_idx + 1
                 ));
                 Some(Step {

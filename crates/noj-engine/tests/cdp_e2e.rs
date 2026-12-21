@@ -1,6 +1,8 @@
+//! L3: a 6-step test through `noj_engine::start` with the real `CdpDriver`.
 //! ponytail: shared L3 support via #[path]; extract a test-support crate if a third user appears.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+#[path = "../../noj-driver/tests/support/mod.rs"]
 mod support;
 
 use std::io;
@@ -8,8 +10,12 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use serde_json::json;
+use noj_core::run::{RunEvent, RunSelection, RunStatus, StepStatus};
+use noj_core::testcase::Test;
+use noj_core::{
     Clock, DirEntryInfo, ElementSource, FileSystem, RunObserver, TestLoadError, TestSource,
 };
+use noj_engine::{start, EnginePorts, RunRequest};
 
 struct SysClock;
 impl Clock for SysClock {
@@ -64,6 +70,7 @@ impl TestSource for NoTests {
 }
 struct NoElements;
 impl ElementSource for NoElements {
+    fn locators(&self, _: &str) -> Option<Vec<noj_core::testcase::Locator>> {
         None
     }
 }
@@ -108,6 +115,7 @@ fn engine_runs_a_test_through_cdp() {
             tests: Arc::new(NoTests),
             elements: Arc::new(NoElements),
             fs: Arc::new(StdFs),
+            secrets: Arc::new(noj_core::NoSecrets),
         };
         let req = RunRequest {
             run_id: "run-e2e".into(),
@@ -118,6 +126,7 @@ fn engine_runs_a_test_through_cdp() {
             cli_overrides: Default::default(),
             workspace_vars: Default::default(),
             env_vars: Default::default(),
+            secret_env: noj_core::DEFAULT_SECRET_ENV.into(),
             secret_names: Default::default(),
             env_secret_names: Default::default(),
             data_rows: Vec::new(),

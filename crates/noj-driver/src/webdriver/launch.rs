@@ -5,6 +5,9 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use serde_json::json;
+use noj_core::profile::BrowserKind;
+use noj_core::run::DriverError;
+use noj_core::workspace::Profile;
 
 use super::http::{map_wd_error, WebDriverHttp};
 
@@ -14,6 +17,7 @@ const READY_TIMEOUT: Duration = Duration::from_secs(10);
 pub fn detect_webdriver_binary(kind: BrowserKind) -> Result<PathBuf, DriverError> {
     match kind {
         BrowserKind::Firefox => {
+            if let Some(p) = std::env::var_os("NOJ_TEST_GECKODRIVER") {
                 let pb = PathBuf::from(p);
                 if pb.is_file() {
                     return Ok(pb);
@@ -27,6 +31,7 @@ pub fn detect_webdriver_binary(kind: BrowserKind) -> Result<PathBuf, DriverError
                 return Ok(found);
             }
             Err(DriverError::Protocol(
+                "geckodriver not found on PATH. Download from https://github.com/mozilla/geckodriver/releases and add to PATH (or set NOJ_TEST_GECKODRIVER).".into(),
             ))
         }
         BrowserKind::Safari => {

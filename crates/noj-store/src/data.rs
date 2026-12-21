@@ -1,4 +1,5 @@
 //! Workspace-confined CSV/JSON data file loader (E08-S06).
+use noj_core::{parse_csv, parse_json_rows, DataRow, FileSystem};
 
 use crate::error::StoreError;
 use crate::path::WorkspaceRoot;

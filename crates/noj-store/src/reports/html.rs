@@ -22,6 +22,7 @@ pub fn render(detail: &RunDetail) -> String {
     let mut out = String::with_capacity(4096);
     let _ = write!(
         out,
+        "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>noj-test Report — {}</title>\n<style>\
         body{{font-family:system-ui,-apple-system,sans-serif;margin:24px;color:#1b1f23;background:#fff;line-height:1.5}}\
         header{{border-bottom:1px solid #d0d7de;padding-bottom:12px;margin-bottom:20px}}\
         .meta{{display:flex;flex-wrap:wrap;gap:12px;font-size:13px;color:#57606a}}\
