@@ -1,13 +1,13 @@
 ---
 name: nodra-webtest
-description: Use when working with Nodra - NOJ (No Overthinking Just) Test (noj-test / noj-cli), a noj-test.workspace.yml project, or recording, authoring, validating, and running browser UI tests in YAML, importing Selenium IDE (.side) or Katalon scripts, managing visual diff baselines, locator self-healing, or sandboxed QuickJS script steps.
+description: Use when working with Nodra - NOJ Test (noj-test / noj-cli), a noj-test.workspace.yml project, or recording, authoring, validating, and running browser UI tests in YAML, importing Selenium IDE (.side) or Katalon scripts, managing visual diff baselines, locator self-healing, or sandboxed QuickJS script steps.
 ---
 
 # Nodra - NOJ Test (`noj-test` / `noj-cli`)
 
 ## Overview
 
-**Nodra - NOJ (No Overthinking Just) Test** is a lightweight, offline-first browser UI test runner with a desktop GUI (`noj-test.exe`) and a headless CLI (`noj-cli.exe`).
+**Nodra - NOJ Test** is a lightweight, offline-first browser UI test runner with a desktop GUI (`noj-test.exe`) and a headless CLI (`noj-cli.exe`).
 
 - **Git-friendly YAML workspace**: tests, reusable elements, suites, environments, and browser profiles live as plain YAML files anchored by `noj-test.workspace.yml`.
 - **No bundled browser or JVM**: drives installed Google Chrome or Microsoft Edge directly over CDP, and Mozilla Firefox (`geckodriver`) or Apple Safari (`safaridriver`) over W3C WebDriver.

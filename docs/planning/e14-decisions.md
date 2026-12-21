@@ -4,9 +4,9 @@ Date: 2026-01-19. Closes the E14 open points OP-1 and OP-3 (R17.5).
 
 ## OP-1 — product name
 
-Chosen display name: **Nodra - NOJ (No Overthinking Just) Test**. File names use `Nodra-NOJ-Test` (installer `Nodra-NOJ-Test_<ver>_x64-setup.exe`, portable `Nodra-NOJ-Test_<ver>_x64_portable.zip`).
+Chosen display name: **Nodra - NOJ (No Overthinking Just) Test** *(Amended 2026-12-21 for v0.1.2: shortened to **Nodra - NOJ Test** to prevent desktop shortcut and titlebar truncation).* File names use `Nodra-NOJ-Test` (installer `Nodra-NOJ-Test_<ver>_x64-setup.exe`, portable `Nodra-NOJ-Test_<ver>_x64_portable.zip`).
 
-- Internal package identifiers stay: crate names (`noj-test`, `noj-*`) and the Tauri `identifier` `ai.soluix.noj-test` (changing it would move `app_data_dir` and orphan settings/recents). Shipped binaries are named `noj-test` (`noj-test.exe` on Windows) for the GUI and `noj-cli` (`noj-cli.exe` on Windows) for the headless CLI.
+- Internal package identifiers (renamed from `testlite`/`tl-*` in v0.1.2): crate names (`noj-test`, `noj-*`), workspace manifest (`noj-test.workspace.yml`), env secret prefix (`NOJ_TEST_SECRET_*`), temp profile prefix (`noj-test-profile-*`), and the Tauri `identifier` `ai.soluix.noj-test` (kept stable going forward so `app_data_dir` does not move again). Shipped binaries are named `noj-test` (`noj-test.exe` on Windows) for the GUI and `noj-cli` (`noj-cli.exe` on Windows) for the headless CLI.
 - Display text comes from one constant, `ui/src/lib/product.ts`, plus the same literal in `tauri.conf.json` (`productName`, window title) and `ui/index.html`. `ui/src/lib/product.test.ts` fails when they drift. This is the RSK-20 mitigation ("name is read from one constant"): a trademark-driven rename touches one file plus the two config fields.
 - Fallback: none needed. `cargo tauri build --bundles nsis` accepts the parentheses in `productName` (Phase 0 build passed), so the name is used verbatim everywhere.
 - Trademark/domain clearance (Q-01) remains a before-public-release action for the owner, not a code task.

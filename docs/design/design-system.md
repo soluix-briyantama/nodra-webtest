@@ -8,7 +8,7 @@ Mockup directory below: `MD = .opendesign/testlite-ui/`. Mockup data is fictiona
 
 | File | Role |
 |---|---|
-| `MD/tokens.css` | Source of truth. Three token layers, both themes, `@font-face`. Ships to `/ui` unchanged |
+| `MD/tokens.css` | Source of truth. Three token layers, both themes, `@font-face`. Ships to `ui/src/lib/tokens.css` (only the two `@font-face` `src` URLs become root-absolute `/fonts/...`) |
 | `MD/theme.css` | Shared control rules: one focus recipe, `.btn`, `select`, status badge colors (`.b.*`) |
 | `MD/shell.css` | App grid (`body.app`), top bar, sidebar, main, inspector, footer, step table, locator `ol`, `.banner`, reflow at 1200 px |
 | `MD/components.css` | Component layer: `--cmp-*` properties and component rules. Class API table at the top of the file |
@@ -139,8 +139,8 @@ Tabs and Healing candidate row are not in `components.css`; if a second screen n
 
 ## 7. Svelte hand-off rules
 
-- One `tokens.css`, copied from `MD/tokens.css` to `/ui` unchanged. No second token file, no per-component copies of token values.
-- Theme: attribute `data-theme` (`dark` or `light`) on `<html>`. Default follows the OS; the user's saved choice wins (section 10 of ui-guidelines.md).
+- One `tokens.css`, copied from `MD/tokens.css` to `ui/src/lib/tokens.css` (adjusting only the two `@font-face` `src` URLs to `/fonts/...`). No second token file, no per-component copies of token values.
+- Theme: attribute `data-theme` (`dark` or `light`) on `<html>`. Dark is the shipped default in `/ui`; the user's choice is persisted in `localStorage` (`nodra-theme`) via `ui/src/lib/theme.svelte.ts`, never in the workspace (section 10 of ui-guidelines.md).
 - No Tailwind or UI-kit dependency is assumed; the mockups are plain CSS. Port `shell.css` and `components.css` as they are or as scoped Svelte styles that use the same tokens.
 - Dialog: focus trap, `inert` on the background, `Esc` cancel, and focus return live in one dialog component (mockup reference: `dialog.js`). Pages never re-implement them.
 - Step table keeps the grid ARIA contract (section 2 of ui-guidelines.md): `role=grid`, `aria-rowcount` including the header, `aria-rowindex`, one `tabindex=0` cell, focus ring never clipped.

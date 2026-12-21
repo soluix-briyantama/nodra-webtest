@@ -408,9 +408,9 @@ Sizing: layouts use CSS px and relative units; icons are vector; verify at 100%,
 
 ## 10. Theming, tokens, and fonts
 
-- Themes: two, dark and light, with the same semantic token set.
-- Default follows the OS (`prefers-color-scheme`). The user's choice, made with the toggle in the top bar (far right), is stored in the app's own config, never in the workspace or the `.noj-test/` folder, and wins over the OS.
-- Tokens: three layers (primitive, semantic, component). Product UI uses semantic and component tokens only, never primitives. One tokens file, no copies: `.opendesign/testlite-ui/tokens.css` is the source for the mockups and the same file content ships to `/ui` unchanged.
+- Themes: two, dark and light, with the same semantic token set. Dark is the shipped default (`:root`); light is `:root[data-theme="light"]`.
+- The user's choice, made with the toggle in the top bar (far right on Workspace, in the header on Welcome), is stored by `/ui` in the webview's own `localStorage` under `nodra-theme` (`ui/src/lib/theme.svelte.ts`) — never in the workspace or the `.noj-test/` folder — and wins over the default. The mockups follow the OS first (`prefers-color-scheme`), then the saved choice; the app does not read the OS setting, so a first run is always dark.
+- Tokens: three layers (primitive, semantic, component). Product UI uses semantic and component tokens only, never primitives. One tokens file, no copies: `.opendesign/testlite-ui/tokens.css` is the source for the mockups and ships to `ui/src/lib/tokens.css`, where the only value-level difference is the two `@font-face` `src` URLs (`/fonts/…`, root-absolute for the Vite/Tauri origin instead of the mockups' relative path).
 - Contrast contract (WCAG 2.2 AA, both themes, worst case over `--bg`, `--panel`, `--surface` plus hover and selected-row tints). Measured worst cases:
   - Text tokens (`--muted`, `--meta`, `--success`, `--warn`, `--danger`, `--accent-fg`) >= 4.5:1 (lowest 4.55:1: dark `--meta`; lowest in light 4.70:1: `--meta`).
   - Status badge text on its own 8% tint >= 4.5:1 (lowest 4.55:1: dark Running; lowest in light 4.69:1: Passed).

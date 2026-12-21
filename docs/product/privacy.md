@@ -1,6 +1,6 @@
 # Privacy
 
-Nodra - NOJ (No Overthinking Just) Test runs tests against browsers. What it sends over the network, and what it never sends.
+Nodra - NOJ Test runs tests against browsers. What it sends over the network, and what it never sends.
 
 ## No telemetry
 

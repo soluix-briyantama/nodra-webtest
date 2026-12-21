@@ -1,8 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 360" width="360" height="360" role="img" aria-label="Nodra - NOJ Test">
-  <g transform="translate(100 56) scale(1.25)" fill="none" stroke-width="10" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M16 104 L36 24 L92 24 L112 104" stroke="#0A1128"/>
-    <path d="M36 24 L64 104" stroke="#0A1128"/>
-    <path d="M51.4 68 L64 104 L92 24" stroke="#5E6AD2"/>
+  <g transform="translate(180 136) scale(0.403963) translate(-263 -255.5)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M150 380 L366 380" stroke="#0A1128" stroke-width="17" stroke-opacity="0.3"/>
+    <path d="M126.61 350.74 L169.39 161.26" stroke="#0A1128" stroke-width="27"/>
+    <path d="M206 132 L306 132" stroke="#0A1128" stroke-width="27"/>
+    <path d="M195.7 154.62 L392 380" stroke="#5E6AD2" stroke-width="28"/>
+    <path d="M385.39 350.74 L342.61 161.26" stroke="#5E6AD2" stroke-width="28"/>
+    <g fill="none" stroke-width="14">
+      <circle cx="120" cy="380" r="23" stroke="#0A1128"/>
+      <circle cx="176" cy="132" r="23" stroke="#0A1128"/>
+      <circle cx="336" cy="132" r="23" stroke="#5E6AD2"/>
+    </g>
+    <circle cx="392" cy="380" r="26" fill="#5E6AD2"/>
   </g>
   <text x="180" y="264" text-anchor="middle" fill="#0A1128" font-family="'Inter Variable', Inter, system-ui, -apple-system, sans-serif" font-size="32" font-weight="600" letter-spacing="5.76">NODRA</text>
   <text x="180" y="294" text-anchor="middle" fill="#5E6AD2" font-family="'Inter Variable', Inter, system-ui, -apple-system, sans-serif" font-size="13" font-weight="500" letter-spacing="3.12">NOJ TEST</text>
