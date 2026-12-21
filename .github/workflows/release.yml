@@ -139,9 +139,7 @@ jobs:
           const v = process.env.VERSION;
           const tag = process.env.GITHUB_REF_NAME;
           const repo = process.env.GITHUB_REPOSITORY;
-          const runId = process.env.GITHUB_RUN_ID;
           const dl = `https://github.com/${repo}/releases/download/${tag}`;
-          const runUrl = `https://github.com/${repo}/actions/runs/${runId}#artifacts`;
           const autoNotes = (process.env.AUTO_NOTES || "").trim();
           const lines = [
             "> **Nodra - NOJ (No Overthinking Just) Test** is a lightweight desktop app for editing and running browser UI tests directly against your installed Chrome or Microsoft Edge over CDP. Tests are stored as Git-friendly YAML files with built-in auto-waiting and no JVM, Selenium drivers, or bundled browser.",
@@ -154,8 +152,9 @@ jobs:
             `| **Windows** (x64) | Portable (\`.zip\`) | [Download Portable](${dl}/Nodra-NOJ-Test_${v}_x64_portable.zip) | Supported (unzip and run) |`,
             `| **Windows** (x64) | Headless CLI (\`.zip\`) | [Download CLI](${dl}/tl-cli_${v}_x64.zip) | Supported (\`tl-cli.exe\` for CI & AI agents) |`,
             `| **All** | AI Agent Skill (\`.zip\`) | [Download Skill](${dl}/nodra-webtest-skill_${v}.zip) | Claude Code, Codex, Cursor, OMP, OpenCode |`,
-            `| **macOS** | Disk image (\`.dmg\`) | [Download via Actions](${runUrl}) | Build-only, unsigned (GitHub login required) |`,
-            `| **Linux** | Package (\`.deb\` / \`.AppImage\`) | [Download via Actions](${runUrl}) | Build-only, unsigned (GitHub login required) |`,
+            `| **macOS** (Apple Silicon / aarch64) | Disk image (\`.dmg\`) | [Download DMG](${dl}/Nodra-NOJ-Test_${v}_aarch64.dmg) | Build-only, unsigned / unnotarized |`,
+            `| **Linux** (x64 / amd64) | Debian/Ubuntu (\`.deb\`) | [Download DEB](${dl}/Nodra-NOJ-Test_${v}_amd64.deb) | Build-only, unsigned |`,
+            `| **Linux** (x64 / amd64) | Portable (\`.AppImage\`) | [Download AppImage](${dl}/Nodra-NOJ-Test_${v}_amd64.AppImage) | Build-only, unsigned |`,
             "",
             "### 🤖 First-Time Setup & AI Agent Skill",
             "",
@@ -219,10 +218,15 @@ jobs:
       - name: Build dmg (no notarization, dry run only)
         run: tauri build --bundles dmg
         shell: bash
+      - name: Rename dmg
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          mv target/release/bundle/dmg/*.dmg "Nodra-NOJ-Test_${VERSION}_aarch64.dmg"
+        shell: bash
       - uses: actions/upload-artifact@v4
         with:
           name: macos-bundles
-          path: target/release/bundle/dmg/*.dmg
+          path: Nodra-NOJ-Test_*_aarch64.dmg
 
   linux:
     runs-on: ubuntu-latest
@@ -250,9 +254,47 @@ jobs:
       - name: Build deb + appimage
         run: tauri build --bundles deb,appimage
         shell: bash
+      - name: Rename packages
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          mv target/release/bundle/deb/*.deb "Nodra-NOJ-Test_${VERSION}_amd64.deb"
+          mv target/release/bundle/appimage/*.AppImage "Nodra-NOJ-Test_${VERSION}_amd64.AppImage"
+        shell: bash
       - uses: actions/upload-artifact@v4
         with:
           name: linux-bundles
           path: |
-            target/release/bundle/deb/*.deb
-            target/release/bundle/appimage/*.AppImage*
+            Nodra-NOJ-Test_*_amd64.deb
+            Nodra-NOJ-Test_*_amd64.AppImage
+
+  attach-unix:
+    needs: [windows, macos, linux]
+    if: always() && needs.windows.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download macOS bundle
+        if: needs.macos.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: macos-bundles
+          path: unix-assets
+      - name: Download Linux bundles
+        if: needs.linux.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: linux-bundles
+          path: unix-assets
+      - name: Upload macOS/Linux assets to draft release
+        run: |
+          shopt -s nullglob
+          files=(unix-assets/*)
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "No macOS or Linux assets to attach"
+            exit 0
+          fi
+          gh release upload "$GITHUB_REF_NAME" "${files[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash

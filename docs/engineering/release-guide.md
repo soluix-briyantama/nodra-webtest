@@ -24,7 +24,7 @@ Generate a new updater keypair only if the old one is lost: `cargo tauri signer 
    - `nodra-webtest-skill_<ver>.zip`
    - `latest.json` and the `*.sig` updater files
    - `*.cdx.json` SBOMs (Rust + UI)
-4. The `macos` and `linux` jobs build `dmg` and `deb`/`AppImage` as workflow artifacts only (no release assets, no notarization; see [platforms](platforms.md)).
+4. The `macos` and `linux` jobs build `Nodra-NOJ-Test_<ver>_aarch64.dmg` and `Nodra-NOJ-Test_<ver>_amd64.deb` / `Nodra-NOJ-Test_<ver>_amd64.AppImage` as workflow artifacts, and the `attach-unix` job attaches them to the draft GitHub release (build-only, unsigned / unnotarized; see [platforms](platforms.md)).
 
 Review, then publish the draft release. Update endpoints read `releases/latest/download/latest.json`, so only a *published* release is installable by clients.
 

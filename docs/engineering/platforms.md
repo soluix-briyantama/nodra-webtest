@@ -5,8 +5,8 @@
 | Platform | Status | Notes |
 |---|---|---|
 | Windows 10 22H2, Windows 11 | **Supported (product target)** | NSIS per-user installer + portable zip, built and released by `release.yml`. Requires WebView2 runtime (preinstalled on Win 10 22H2+/Win 11). Tested browser: latest Chrome or Edge (R2.1). |
-| macOS | Build-only | `release.yml` `macos` job builds a `.dmg` on `macos-latest` as a workflow artifact; not published as a release asset, not signed, not notarized (dry run only, testing-strategy §10). |
-| Linux | Build-only | `release.yml` `linux` job installs `libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev patchelf` and builds `deb` + `AppImage` as workflow artifacts; not published, not signed. No crate needed `cfg`-gating: the workspace compiles on all three OSes in CI (the same `cargo build --workspace --release` is already Linux/Windows-proven by `ci.yml` history; the macOS/Linux jobs are new). |
+| macOS | Build-only | `release.yml` `macos` job builds `Nodra-NOJ-Test_<ver>_aarch64.dmg` on `macos-latest` and `attach-unix` attaches it to the draft GitHub release (alongside the workflow artifact); build-only, unsigned, unnotarized (testing-strategy §10). |
+| Linux | Build-only | `release.yml` `linux` job installs `libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev patchelf` and builds `Nodra-NOJ-Test_<ver>_amd64.deb` + `Nodra-NOJ-Test_<ver>_amd64.AppImage`, and `attach-unix` attaches them to the draft GitHub release (alongside the workflow artifacts); build-only, unsigned. No crate needed `cfg`-gating: the workspace compiles on all three OSes in CI (the same `cargo build --workspace --release` is already Linux/Windows-proven by `ci.yml` history; the macOS/Linux jobs are new). |
 
 ## Scaling pass (R12.4 / E14 S05)
 
