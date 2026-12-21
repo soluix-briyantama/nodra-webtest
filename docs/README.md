@@ -22,6 +22,7 @@ Nodra - NOJ (No Overthinking Just) Test (code name `noj-test`) is a light, offli
 | Product | [brd](product/brd.md), [prd](product/prd.md) | Business case and product summary (cite requirements by ID) |
 | Product | [requirements](product/requirements.md) | Decisions D1-D12 and requirements R1-R18 with SHALL criteria (only place criteria text lives) |
 | Product | [requirements-analysis](product/requirements-analysis.md) | FR and NFR tables, boundaries, assumptions, open questions |
+| Architecture | [nodra-desktop-architecture](architecture/nodra-desktop-architecture.md) | Umbrella NODRA desktop architecture proposal (NODRA API + NODRA Automate) |
 | Architecture | [system-architecture](architecture/system-architecture.md) | Containers, modules, run sequence, extension points |
 | Architecture | [clean-architecture](architecture/clean-architecture.md) | Crates as layers, import rules, ports |
 | Architecture | [domain-model](architecture/domain-model.md) | Entities, invariants, file and SQLite shapes |

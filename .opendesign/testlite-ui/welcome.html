@@ -1,11 +1,12 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Testlite: welcome (mockup)</title><meta name="viewport" content="width=device-width,initial-scale=1">
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Nodra - NOJ Test: welcome (mockup)</title><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="theme.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="icons.css"><link rel="stylesheet" href="forced-colors.css">
 <script src="theme.js"></script>
 <style>
 body.welcome{min-height:100vh;display:grid;grid-template-rows:var(--topbar-h) minmax(0,1fr)}
 .stage{display:grid;place-items:center;padding:var(--space-6) var(--space-4);min-width:0}
 .stage main{width:min(880px,100%);overflow:visible;padding:0;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:var(--space-8)}
-.stage h1{font-size:var(--text-2xl);margin:0 0 var(--space-2)}
+.stage .hero-brand{margin-bottom:var(--space-2)}
+.stage h1{font-size:var(--text-2xl);margin:0}
 p{color:var(--muted);margin:0 0 var(--space-5)}.btn{padding:var(--space-2) var(--space-4)}
 .card{border-radius:var(--radius-lg);padding:var(--space-4)}
 .stage h2{margin:0 0 10px;font-size:var(--text-2xs);text-transform:uppercase;letter-spacing:var(--tracking-label);color:var(--meta);font-weight:var(--weight-medium)}
@@ -14,9 +15,9 @@ li>span{min-width:0;overflow-wrap:anywhere}
 .ok{color:var(--success)}.mono{font-family:var(--font-mono);font-size:var(--text-xs);color:var(--muted)}.row{display:flex;gap:var(--space-2);flex-wrap:wrap}.tag{font-size:var(--text-xs);border:1px solid var(--border);border-radius:var(--radius-pill);padding:1px var(--space-2);white-space:nowrap}
 small{display:block;color:var(--meta);margin-top:var(--space-4)}
 </style></head><body class="welcome">
-<header class="top"><span class="brand">Testlite</span><span class="sp"></span><button class="btn" type="button">Help</button></header>
+<header class="top"><span class="brand brand-head"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="20" height="20" aria-hidden="true" class="brand-mark"><g fill="none" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"><path d="M16 104 L36 24 L92 24 L112 104" stroke="currentColor"/><path d="M36 24 L64 104" stroke="currentColor"/><path d="M51.4 68 L64 104 L92 24" stroke="var(--focus)"/></g></svg>Nodra - NOJ Test</span><span class="sp"></span><button class="btn" type="button">Help</button></header>
 <div class="stage"><main>
-<section><h1>Testlite</h1><p>Record, edit, and run browser tests. Offline. No account, no bundled browser.</p>
+<section><div class="brand-head hero-brand"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="28" height="28" aria-hidden="true" class="brand-mark"><g fill="none" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"><path d="M16 104 L36 24 L92 24 L112 104" stroke="currentColor"/><path d="M36 24 L64 104" stroke="currentColor"/><path d="M51.4 68 L64 104 L92 24" stroke="var(--focus)"/></g></svg><h1>Nodra - NOJ Test</h1></div><p>Record, edit, and run browser tests. Offline. No account, no bundled browser.</p>
 <div class="row"><button class="btn pri" type="button">Create workspace</button><button class="btn" type="button">Open workspace</button></div>
 <small>No tour, no telemetry. Tests are plain files in your folder.</small></section>
 <section><div class="card"><h2>Browsers detected</h2><ul>

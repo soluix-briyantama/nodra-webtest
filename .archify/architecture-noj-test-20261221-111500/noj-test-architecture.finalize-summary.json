@@ -1,0 +1,93 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "architecture",
+  "quality": "showcase",
+  "specification": {
+    "path": "C:\\Users\\solui\\nodra-webtest\\.archify\\architecture-noj-test-20261221-111500\\candidate.json",
+    "sha256": "04a4f8d92b6100bbc4db6b3c1443f6e77c602513eec53de91384ad0d7224f30a",
+    "bytes": 3886
+  },
+  "artifact": {
+    "path": "C:\\Users\\solui\\nodra-webtest\\.archify\\architecture-noj-test-20261221-111500\\noj-test-architecture.html",
+    "sha256": "d2bd3c049c2dcf1e63e59244a3fd2c15cf1adfefe7cd2cff6c8296afa9a6a15c",
+    "bytes": 956169
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "pass"
+  },
+  "diagnostics": [],
+  "diagnosticSummary": {
+    "total": 0,
+    "shown": 0,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "C:\\Users\\solui\\nodra-webtest\\.archify\\architecture-noj-test-20261221-111500\\noj-test-architecture.finalize.json",
+    "summaryReceipt": "C:\\Users\\solui\\nodra-webtest\\.archify\\architecture-noj-test-20261221-111500\\noj-test-architecture.finalize-summary.json",
+    "browserCheckReceipt": "C:\\Users\\solui\\nodra-webtest\\.archify\\architecture-noj-test-20261221-111500\\noj-test-architecture.browser-check.json"
+  },
+  "update": {
+    "status": "update_available",
+    "installedVersion": "3.3.5",
+    "availableVersion": "3.4.0",
+    "releaseNotes": "https://github.com/tt-a1i/archify/releases/tag/v3.4.0",
+    "severity": "normal",
+    "summary": "Ships offline Direct Edit, four hand-drawn presets, Direction 1 icons, .pptx/.excalidraw export, Big-3 layout upgrades, and Kotlin/TS fixes.",
+    "checkedAt": "2026-12-21T04:16:51.515Z",
+    "source": "network",
+    "noticeRequired": true,
+    "noticeText": "Archify update: 3.3.5 → 3.4.0. A newer release is available. Release notes: https://github.com/tt-a1i/archify/releases/tag/v3.4.0. Would you like me to update Archify?",
+    "eventKey": "archify@sha256:559015d0ad1e863ad381d6fe42c0b7362a966a5d3ac41b161681603213dfa799"
+  },
+  "visualReview": "not-requested",
+  "durationMs": 24267,
+  "browserCheck": {
+    "requested": true,
+    "ran": true
+  },
+  "visualReviewRecommendation": {
+    "action": "inspect-route-readability",
+    "signals": {
+      "resolvedCrossovers": 1
+    },
+    "reason": "Automated gates passed, but crossings or detours still need perceptual review before claiming visual quality.",
+    "affectedRoutes": {
+      "crossings": [
+        {
+          "left": {
+            "id": "cli-engine",
+            "from": "cli",
+            "to": "engine",
+            "label": "",
+            "collectionIndex": 4,
+            "artifactIndex": 5
+          },
+          "right": {
+            "id": "tauri-store",
+            "from": "tauri",
+            "to": "store",
+            "label": "wiring",
+            "collectionIndex": 5,
+            "artifactIndex": 6
+          },
+          "point": [
+            481.8982589132597,
+            449.5227158711115
+          ]
+        }
+      ],
+      "detours": [],
+      "truncated": false
+    },
+    "hints": [
+      "cli → engine crosses tauri → store: move the node of whichever is a branch, return, or second entrance to the other side of the main path, so that relationship runs through an empty corridor."
+    ],
+    "repair": "Trace these relationships at the desktop viewport. For Architecture, use references/architecture-layout-repair.md: reflow a blocked main path or tangled connected scene, and repair an isolated defect locally only when the surrounding composition is accepted. Preserve all semantic content and user-fixed geometry. Rerun finalize once after the edit."
+  }
+}

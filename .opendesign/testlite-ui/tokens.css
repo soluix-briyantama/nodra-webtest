@@ -1,4 +1,4 @@
-/* Testlite design tokens. Three layers: primitive -> semantic -> component.
+/* Nodra - NOJ Test (noj-test) design tokens. Three layers: primitive -> semantic -> component.
  *
  * Themes: dark is the default (:root); light is [data-theme="light"].
  * Only the semantic and component layers are used by pages; never use a
@@ -101,16 +101,17 @@
    * read custom properties, so shell.css repeats the literal. */
   --win-min-w:     960px;
   --win-min-h:     600px;
-  --topbar-h:      44px;
+  --topbar-h:      48px;
   --statusbar-h:   28px;
-  --sidebar-w:     232px;
+  --sidebar-w:     248px;
   --inspector-w:   320px;
   --row-h:         36px;   /* step table row; target size >= 24px (SC 2.5.8) */
-  --control-h:     28px;
+  --control-h:     32px;
 
   /* Overlay. */
   --z-sticky:   10;
   --z-overlay:  100;
+  --z-menu:     150;
   --z-toast:    200;
   --scrim:      rgba(0, 0, 0, 0.55);
   --dialog-w:   480px;
@@ -134,9 +135,9 @@
   --muted: var(--gray-300);   /* secondary text */
   --meta:  var(--gray-400);   /* tertiary text: labels, timestamps */
 
-  --border:         rgba(255, 255, 255, 0.08);  /* dividers, card edges */
-  --border-soft:    rgba(255, 255, 255, 0.05);
-  --border-control: var(--gray-500);            /* buttons, inputs: >= 3:1 */
+  --border:         rgba(255, 255, 255, 0.16);  /* dividers, card edges */
+  --border-soft:    rgba(255, 255, 255, 0.10);
+  --border-control: var(--gray-450);            /* buttons, inputs: >= 4:1 */
 
   --hover:  rgba(255, 255, 255, 0.03);
   --hover2: rgba(255, 255, 255, 0.06);
@@ -153,6 +154,10 @@
   --warn:    var(--amber-400);
   --danger:  var(--red-400);
 
+  /* Compatibility aliases */
+  --text: var(--fg);
+  --info: var(--accent-fg);
+
   /* Status = one fg and one tint per run state. Meaning is always also
    * carried by icon and text (WCAG 1.4.1); color alone is never enough. */
   --status-passed-fg:  var(--success);
@@ -163,19 +168,19 @@
   --status-running-fg: var(--accent-fg);
   --status-paused-fg:  var(--warn);
 
-  --status-passed-bg:  color-mix(in srgb, var(--status-passed-fg) 8%, transparent);
-  --status-failed-bg:  color-mix(in srgb, var(--status-failed-fg) 8%, transparent);
-  --status-healed-bg:  color-mix(in srgb, var(--status-healed-fg) 8%, transparent);
-  --status-skipped-bg: color-mix(in srgb, var(--status-skipped-fg) 8%, transparent);
-  --status-errored-bg: color-mix(in srgb, var(--status-errored-fg) 8%, transparent);
-  --status-running-bg: color-mix(in srgb, var(--status-running-fg) 8%, transparent);
-  --status-paused-bg:  color-mix(in srgb, var(--status-paused-fg) 8%, transparent);
+  --status-passed-bg:  color-mix(in srgb, var(--status-passed-fg) 10%, transparent);
+  --status-failed-bg:  color-mix(in srgb, var(--status-failed-fg) 10%, transparent);
+  --status-healed-bg:  color-mix(in srgb, var(--status-healed-fg) 10%, transparent);
+  --status-skipped-bg: color-mix(in srgb, var(--status-skipped-fg) 10%, transparent);
+  --status-errored-bg: color-mix(in srgb, var(--status-errored-fg) 10%, transparent);
+  --status-running-bg: color-mix(in srgb, var(--status-running-fg) 10%, transparent);
+  --status-paused-bg:  color-mix(in srgb, var(--status-paused-fg) 10%, transparent);
 
   /* ═══ Layer 3: component ═════════════════════════════════════════ */
-  --btn-bg:        var(--hover);
-  --btn-bg-hover:  var(--hover2);
-  --btn-fg:        var(--fg-2);
-  --btn-border:    var(--border-control);
+  --btn-bg:            var(--surface);
+  --btn-bg-hover:      var(--hover2);
+  --btn-fg:            var(--fg-2);
+  --btn-border:        var(--border-control);
   --btn-pri-bg:        var(--accent);
   --btn-pri-bg-hover:  var(--accent-hover);
   --btn-pri-bg-active: var(--accent-active);
@@ -209,4 +214,9 @@
   --success: var(--green-700);
   --warn:    var(--amber-700);
   --danger:  var(--red-700);
+
+  --scrim: rgba(15, 16, 17, 0.42);
+  --elev-overlay: 0 8px 24px rgba(0, 0, 0, 0.14), 0 0 0 1px var(--border);
+
+  --btn-bg: var(--gray-0);
 }

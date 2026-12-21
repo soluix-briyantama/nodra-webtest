@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "168c47bc-a187-4a8b-85cb-325a7bd69e13",
+  "status": "current",
+  "command": "deliver",
+  "type": "architecture",
+  "input": "C:\\Users\\solui\\nodra-webtest\\.archify\\architecture-noj-test-20261221-111500\\candidate.json",
+  "output": "C:\\Users\\solui\\nodra-webtest\\.archify\\architecture-noj-test-20261221-111500\\noj-test-architecture.html",
+  "specification": {
+    "sha256": "f35e9c62a70bad1b5e7ce87d5ad5f06f67aeba28148d37d2cab7fdc36af1ce09",
+    "bytes": 4701
+  },
+  "artifact": {
+    "sha256": "f29eedf741c4e87696549a27d55f69b65e82c3d2249eb8f070f0816961a8f579",
+    "bytes": 970337
+  }
+}

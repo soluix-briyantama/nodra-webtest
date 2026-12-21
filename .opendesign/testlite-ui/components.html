@@ -1,11 +1,11 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>Testlite design system: components</title>
+<html lang="en"><head><meta charset="utf-8"><title>Nodra - NOJ Test design system: components</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="theme.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="components.css"><link rel="stylesheet" href="icons.css"><link rel="stylesheet" href="forced-colors.css">
 <script src="theme.js"></script>
 </head><body class="catalog">
 <a class="btn skip-link" href="#main">Skip to content</a>
-<header class="top"><span class="brand">Testlite design system</span><span class="sp"></span><button class="btn" type="button">Help</button></header>
+<header class="top"><span class="brand brand-head"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="20" height="20" aria-hidden="true" class="brand-mark"><g fill="none" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"><path d="M16 104 L36 24 L92 24 L112 104" stroke="currentColor"/><path d="M36 24 L64 104" stroke="currentColor"/><path d="M51.4 68 L64 104 L92 24" stroke="var(--focus)"/></g></svg>Nodra - NOJ Test design system</span><span class="sp"></span><button class="btn" type="button">Help</button></header>
 <main id="main" tabindex="-1">
 <h1>Components</h1>
 <p class="sub">Living catalog. Every state is rendered statically; tab through the page to see the shared focus ring. Tokens only, dark and light.</p>
@@ -157,7 +157,7 @@
 <div class="demos">
 <figure class="demo full"><div class="banner is-warn" role="region" aria-label="External change"><i class="ic ic-alert" aria-hidden="true"></i><span>File changed on disk. Reload or keep your edits</span><span class="actions"><button class="btn sm" type="button">Reload</button><button class="btn sm" type="button">Keep my edits</button></span></div><figcaption>.is-warn: external change (R1.5)</figcaption></figure>
 <figure class="demo full"><div class="banner is-rec" role="region" aria-label="Recording"><i class="ic ic-dot" aria-hidden="true"></i><span>Recording. Click through your site. Stop here when done.</span><span class="actions"><button class="btn sm stop" type="button">Stop</button></span></div><figcaption>.is-rec: recording (R3.5)</figcaption></figure>
-<figure class="demo full"><div class="banner is-info" role="status"><i class="ic ic-info" aria-hidden="true"></i><span>Opened read-only: this file was saved by a newer Testlite (schema 3)</span></div><figcaption>.is-info: read-only file (R1.4), not actionable</figcaption></figure>
+<figure class="demo full"><div class="banner is-info" role="status"><i class="ic ic-info" aria-hidden="true"></i><span>Opened read-only: this file was saved by a newer Nodra - NOJ Test (schema 3)</span></div><figcaption>.is-info: read-only file (R1.4), not actionable</figcaption></figure>
 <figure class="demo full"><div class="banner is-restricted" role="region" aria-label="Restricted mode"><i class="ic ic-shield" aria-hidden="true"></i><span>Restricted mode: this workspace contains scripts. They stay off until you trust it.</span><span class="actions"><button class="btn sm" type="button">Trust workspace</button></span></div><figcaption>.is-restricted: restricted mode (R14.4). Copy is a placeholder: not defined in ui-guidelines section 6.</figcaption></figure>
 </div>
 </section>
@@ -218,10 +218,10 @@
 <!-- 12 SPLITTER + RAIL -->
 <section id="splitter" aria-labelledby="h-splitter">
 <h2 id="h-splitter">Splitter and icon rail</h2>
-<p class="lede">Window splitter pattern: focusable, arrows resize, <kbd>Home</kbd>/<kbd>End</kbd> min and max, <kbd>Enter</kbd> collapses to the icon rail. Sizes are remembered in <code>.testlite/</code>, never in test files. Hit area is wider than the 1px line.</p>
+<p class="lede">Window splitter pattern: focusable, arrows resize, <kbd>Home</kbd>/<kbd>End</kbd> min and max, <kbd>Enter</kbd> collapses to the icon rail. Sizes are remembered in <code>.noj-test/</code>, never in test files. Hit area is wider than the 1px line.</p>
 <div class="demos">
-<figure class="demo"><div class="split-demo"><div class="split-pane w" id="sp-a">Sidebar</div><div class="splitter" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize sidebar" aria-controls="sp-a" aria-valuenow="232" aria-valuemin="160" aria-valuemax="400"></div><div class="split-pane grow">Editor</div></div><figcaption>Vertical, default</figcaption></figure>
-<figure class="demo"><div class="split-demo"><div class="split-pane w" id="sp-b">Sidebar</div><div class="splitter is-hover is-focus" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize sidebar (focused)" aria-controls="sp-b" aria-valuenow="232" aria-valuemin="160" aria-valuemax="400"></div><div class="split-pane grow">Editor</div></div><figcaption>Vertical, hover and focus-visible</figcaption></figure>
+<figure class="demo"><div class="split-demo"><div class="split-pane w" id="sp-a">Sidebar</div><div class="splitter" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize sidebar" aria-controls="sp-a" aria-valuenow="248" aria-valuemin="160" aria-valuemax="400"></div><div class="split-pane grow">Editor</div></div><figcaption>Vertical, default</figcaption></figure>
+<figure class="demo"><div class="split-demo"><div class="split-pane w" id="sp-b">Sidebar</div><div class="splitter is-hover is-focus" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize sidebar (focused)" aria-controls="sp-b" aria-valuenow="248" aria-valuemin="160" aria-valuemax="400"></div><div class="split-pane grow">Editor</div></div><figcaption>Vertical, hover and focus-visible</figcaption></figure>
 <figure class="demo"><div class="split-demo col"><div class="split-pane grow">Editor</div><div class="splitter" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="Resize inspector" aria-controls="sp-c" aria-valuenow="120" aria-valuemin="80" aria-valuemax="240"></div><div class="split-pane h" id="sp-c">Inspector</div></div><figcaption>Horizontal (inspector under main, 960-1199px)</figcaption></figure>
 <figure class="demo"><div class="split-demo"><nav class="rail" aria-label="Sidebar, collapsed">
 <button class="btn icon" type="button" aria-label="Tests" data-tip="Tests" aria-current="page"><i class="ic ic-menu" aria-hidden="true"></i></button>

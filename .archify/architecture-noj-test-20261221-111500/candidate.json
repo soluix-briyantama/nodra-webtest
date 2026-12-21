@@ -1,0 +1,77 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Nodra - NOJ Test (noj-test): system architecture",
+    "output": ".archify/architecture-noj-test-20261221-111500/noj-test-architecture.html",
+    "quality_profile": "showcase"
+  },
+  "layout": { "mode": "auto" },
+  "components": [
+    { "id": "user", "type": "external", "label": "QA engineer", "sublabel": "GUI user" },
+    { "id": "ci", "type": "external", "label": "CI / AI agents", "sublabel": "headless runs & skill" },
+    { "id": "ui", "type": "frontend", "label": "ui", "sublabel": "Svelte 5, tokens.css, BrandMark" },
+    { "id": "tauri", "type": "backend", "label": "src-tauri (noj-test)", "sublabel": "GUI root, IPC, Rust updater" },
+    { "id": "cli", "type": "backend", "label": "noj-cli", "sublabel": "CLI root, zero Tauri" },
+    { "id": "engine", "type": "backend", "label": "noj-engine", "sublabel": "auto-wait, widgets, QuickJS" },
+    { "id": "core", "type": "backend", "label": "noj-core", "sublabel": "domain, edit cmds, healing" },
+    { "id": "driver", "type": "backend", "label": "noj-driver", "sublabel": "CDP, WebDriver, Mobile (ADR-0017)" },
+    { "id": "store", "type": "backend", "label": "noj-store", "sublabel": "YAML, SQLite, secrets" },
+    { "id": "browser", "type": "external", "label": "Chrome / Edge / Firefox / Safari", "sublabel": "user install, temp profile" },
+    { "id": "mobile_web", "type": "external", "label": "Android Chrome (USB / Emulator)", "sublabel": "Tier 1 (ADR-0017): adb forward -> CDP" },
+    { "id": "appium", "type": "external", "label": "Local Appium Server", "sublabel": "Tier 2 (ADR-0017): loopback :4723" },
+    { "id": "mobile_native", "type": "external", "label": "Android / iOS Native Apps", "sublabel": "UiAutomator2, XCUITest, scrcpy / MJPEG" },
+    { "id": "files", "type": "database", "label": "Workspace files", "sublabel": "noj-test.workspace.yml, YAML" },
+    { "id": "sqlite", "type": "database", "label": "SQLite", "sublabel": ".noj-test/noj-test.db, drafts" },
+    { "id": "keyring", "type": "security", "label": "OS credential store", "sublabel": "secrets + NOJ_TEST_SECRET_*" }
+  ],
+  "connections": [
+    { "id": "user-ui", "from": "user", "to": "ui" },
+    { "id": "ui-tauri", "from": "ui", "to": "tauri", "label": "IPC invoke / Channel" },
+    { "id": "ci-cli", "from": "ci", "to": "cli", "label": "CLI / exit codes" },
+    { "id": "tauri-engine", "from": "tauri", "to": "engine" },
+    { "id": "cli-engine", "from": "cli", "to": "engine" },
+    { "id": "tauri-store", "from": "tauri", "to": "store", "label": "wiring", "variant": "dashed" },
+    { "id": "cli-store", "from": "cli", "to": "store", "label": "wiring", "variant": "dashed" },
+    { "id": "engine-core", "from": "engine", "to": "core", "label": "domain & ports" },
+    { "id": "engine-driver", "from": "engine", "to": "driver", "label": "BrowserDriver" },
+    { "id": "driver-core", "from": "driver", "to": "core", "label": "ports", "variant": "dashed" },
+    { "id": "store-core", "from": "store", "to": "core", "label": "ports", "variant": "dashed" },
+    { "id": "driver-browser", "from": "driver", "to": "browser", "label": "CDP / WebDriver, loopback", "variant": "emphasis" },
+    { "id": "driver-mobile-web", "from": "driver", "to": "mobile_web", "label": "adb forward -> CDP (proposed)", "variant": "dashed" },
+    { "id": "driver-appium", "from": "driver", "to": "appium", "label": "W3C WebDriver :4723 (proposed)", "variant": "dashed" },
+    { "id": "appium-mobile-native", "from": "appium", "to": "mobile_native", "label": "native / hybrid", "variant": "dashed" },
+    { "id": "store-files", "from": "store", "to": "files", "label": "atomic write" },
+    { "id": "store-sqlite", "from": "store", "to": "sqlite", "label": "single writer" },
+    { "id": "store-keyring", "from": "store", "to": "keyring", "label": "SecretStore", "variant": "security" }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "UI & Design System",
+      "items": [
+        "Three-layer tokens.css (obsidian + indigo)",
+        "BrandMark trapezoid SVG & WCAG 2.2 AA contrast",
+        "Strict minmax(0, 1fr) grid containment"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "One engine, two binaries",
+      "items": [
+        "noj-test (GUI) & noj-cli share noj-engine",
+        "noj-cli bundled in installer + standalone zip",
+        "Zero bundled browser; QuickJS sandboxed"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Boundaries & Roadmap",
+      "items": [
+        "Rust-only updater; UI has zero network perms",
+        "CDP (Chrome/Edge) + WebDriver (Firefox/Safari)",
+        "ADR-0017: ADB+CDP & loopback Appium mobile"
+      ]
+    }
+  ]
+}
