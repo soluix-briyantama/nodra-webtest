@@ -839,7 +839,7 @@ async fn fixed_wait_sleeps_virtual_time() {
     assert_eq!(r.status, StepStatus::Passed);
     assert!(t0.elapsed() >= Duration::from_secs(5));
     assert!(r.duration_ms >= 5000);
-    assert_eq!(d.calls(), ["close"]);
+    assert_eq!(d.calls()[1..], ["close"]); // after set_download_dir
 }
 
 #[tokio::test(start_paused = true)]
@@ -987,7 +987,7 @@ async fn run_from_here_skips_earlier_steps() {
     assert_eq!(s.status, RunStatus::Passed);
     assert_eq!(ids(&ev), ["s2", "s3"]);
     assert!(matches!(&ev[0], RunEvent::Started { total_steps: 2, .. }));
-    assert_eq!(d.calls().len(), 3); // two steps and close
+    assert_eq!(d.calls().len(), 4); // download dir, two steps, close
 }
 
 #[tokio::test(start_paused = true)]

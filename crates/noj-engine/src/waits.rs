@@ -33,7 +33,10 @@ pub(crate) async fn wait_for(
         }
         WaitKind::NetworkIdle => {
             let c = cx.call_ctx();
-            cx.guard(&c, cx.driver.wait_network_idle(&c, quiet)).await?;
+            or_deadline(
+                cx.guard(&c, cx.driver.wait_network_idle(&c, quiet)).await,
+                || timeout(total_ms, "the network to be idle"),
+            )?;
             Ok(None)
         }
         WaitKind::Url => {
@@ -241,5 +244,14 @@ mod tests {
             .await
             .is_ok());
         assert!(d.calls().iter().any(|c| c.starts_with("wait_network_idle")));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn network_idle_deadline_is_a_step_timeout() {
+        let d = FakeDriver::new().fail("wait_network_idle", noj_core::run::DriverError::Timeout, 1);
+        let Err(StepError::Failed(e)) = wait(&d, WaitKind::NetworkIdle, "", "", "", 0).await else {
+            panic!()
+        };
+        assert_eq!(e.code, RunErrorCode::Timeout);
     }
 }

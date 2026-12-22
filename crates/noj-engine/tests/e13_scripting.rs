@@ -235,6 +235,29 @@ async fn script_api_vars_log_assert_page_evaluate_and_sandbox_isolation() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn script_assert_and_log_accept_any_value() {
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    let code = "assert('title', 'truthy'); assert(1, 2); log(123); assert(0, 42);";
+    let t = make_test(vec![script_step("s1", code, BTreeMap::new())]);
+    let (_h, join) = start(
+        make_ports(Arc::new(FakeDriver::new()), BTreeMap::new()),
+        make_req(t, true),
+        Arc::new(ChanObs(tx)),
+    );
+    let summary = join.await.unwrap();
+    assert_eq!(summary.status, RunStatus::Failed);
+    let mut error = None;
+    while let Ok(ev) = rx.try_recv() {
+        if let RunEvent::StepFinished { result } = ev {
+            error = result.error;
+        }
+    }
+    let error = error.unwrap();
+    assert_eq!(error.code, RunErrorCode::AssertionFailed);
+    assert_eq!(error.message, "42");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn declared_secret_is_readable_and_masked_in_logs() {
     let driver = Arc::new(FakeDriver::new());
     let (tx, mut rx) = mpsc::unbounded_channel();

@@ -217,6 +217,12 @@ async fn evaluate(
             eval(pass, t, None)
         }
         A::NoConsoleErrors => {
+            if !cx.driver.capabilities().console_capture {
+                return Err(failed(
+                    RunErrorCode::UnsupportedAction,
+                    "noConsoleErrors needs console capture, which this browser does not support",
+                ));
+            }
             let c = cx.call_ctx();
             let d = cx
                 .guard(&c, cx.driver.diagnostics_since(&c, cx.attempt_console_mark))
@@ -514,5 +520,19 @@ mod tests {
                 .err(),
             Some(StepError::Cancelled)
         );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn no_console_errors_needs_console_capture() {
+        let d = driver().with_capabilities(noj_driver::port::Capabilities {
+            console_capture: false,
+            network_capture: false,
+            recording: false,
+        });
+        let Err(StepError::Failed(e)) = run(&d, AssertCheck::NoConsoleErrors, "", None, 100).await
+        else {
+            panic!()
+        };
+        assert_eq!(e.code, RunErrorCode::UnsupportedAction);
     }
 }

@@ -10,6 +10,7 @@ use serde_json::Value;
 #[derive(Debug, Default)]
 pub struct Masker {
     patterns: Mutex<Vec<String>>,
+    raw: Mutex<Vec<String>>,
 }
 
 impl Masker {
@@ -23,15 +24,23 @@ impl Masker {
         if raw.is_empty() {
             return;
         }
-        let mut forms = Vec::with_capacity(6);
+        {
+            let mut all = self.raw.lock().unwrap_or_else(|p| p.into_inner());
+            if !all.iter().any(|v| v == raw) {
+                all.push(raw.to_owned());
+            }
+        }
+        let mut forms = Vec::with_capacity(8);
         forms.push(raw.to_owned());
 
-        let url_upper = percent_encode(raw, true);
+        let url_upper = percent_encode(raw, URL_SAFE, false, true);
         if url_upper != raw {
             forms.push(url_upper);
-            let url_lower = percent_encode(raw, false);
-            forms.push(url_lower);
+            forms.push(percent_encode(raw, URL_SAFE, false, false));
         }
+        // JavaScript `encodeURIComponent` and HTML form (`x-www-form-urlencoded`) spellings.
+        forms.push(percent_encode(raw, URI_COMPONENT_SAFE, false, true));
+        forms.push(percent_encode(raw, FORM_SAFE, true, true));
 
         if let Ok(json_quoted) = serde_json::to_string(raw) {
             let inner = &json_quoted[1..json_quoted.len() - 1];
@@ -56,6 +65,11 @@ impl Masker {
             }
         }
         guard.sort_by(|a, b| b.len().cmp(&a.len()).then_with(|| a.cmp(b)));
+    }
+
+    /// Raw registered secrets, for hiding them on the page before a screenshot.
+    pub fn secret_values(&self) -> Vec<String> {
+        self.raw.lock().unwrap_or_else(|p| p.into_inner()).clone()
     }
 
     pub fn mask_str(&self, s: &str) -> String {
@@ -141,6 +155,14 @@ impl Masker {
                         self.mask_json(v);
                     }
                 }
+                for c in &mut result.heal_candidates {
+                    for (_, v) in c.locator.extra.iter_mut() {
+                        self.mask_json(v);
+                    }
+                    for r in &mut c.reasons {
+                        *r = self.mask_str(r);
+                    }
+                }
             }
             RunEvent::TryStepFinished { result } => {
                 if let Some(err) = result.error.as_mut() {
@@ -206,11 +228,17 @@ impl RunObserver for MaskingObserver {
     }
 }
 
-fn percent_encode(s: &str, upper: bool) -> String {
+const URL_SAFE: &[u8] = b"-_.~";
+const URI_COMPONENT_SAFE: &[u8] = b"-_.~!*'()";
+const FORM_SAFE: &[u8] = b"*-._";
+
+fn percent_encode(s: &str, safe: &[u8], space_plus: bool, upper: bool) -> String {
     let mut out = String::with_capacity(s.len());
     for b in s.as_bytes() {
-        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+        if b.is_ascii_alphanumeric() || safe.contains(b) {
             out.push(*b as char);
+        } else if space_plus && *b == b' ' {
+            out.push('+');
         } else if upper {
             out.push_str(&format!("%{b:02X}"));
         } else {
@@ -232,7 +260,7 @@ mod tests {
         masker.register(&sec);
 
         let raw = sec.expose();
-        let url_enc = percent_encode(raw, true);
+        let url_enc = percent_encode(raw, URL_SAFE, false, true);
         let b64 = base64::engine::general_purpose::STANDARD.encode(raw.as_bytes());
         let json_esc = serde_json::to_string(raw).unwrap();
         let json_inner = &json_esc[1..json_esc.len() - 1];
@@ -296,5 +324,53 @@ mod tests {
         assert_eq!(err.message, "got ******");
         assert_eq!(err.expected.as_deref(), Some(SECRET_MASK));
         assert_eq!(err.actual.as_deref(), Some(SECRET_MASK));
+    }
+
+    #[test]
+    fn masks_browser_url_encodings_and_heal_candidates() {
+        let masker = Masker::new();
+        masker.register(&Secret::new("P@ss w0rd!".into()).unwrap());
+
+        // encodeURIComponent, then form GET.
+        assert_eq!(masker.mask_str("?a=P%40ss%20w0rd!"), "?a=******");
+        assert_eq!(masker.mask_str("?a=P%40ss+w0rd%21"), "?a=******");
+        assert_eq!(masker.secret_values(), ["P@ss w0rd!"]);
+
+        let mut extra = serde_json::Map::new();
+        extra.insert("name".into(), "P@ss w0rd!".into());
+        let mut event = RunEvent::StepFinished {
+            result: noj_core::run::StepResult {
+                seq: 1,
+                parent_seq: None,
+                test_path: "t".into(),
+                step_id: "s1".into(),
+                action: noj_core::testcase::ActionKind::Click,
+                status: noj_core::run::StepStatus::Failed,
+                soft: false,
+                locator: None,
+                error: None,
+                evidence: None,
+                started_at: String::new(),
+                duration_ms: 0,
+                attempt: 1,
+                primary_locator: None,
+                element_key: None,
+                heal_candidates: vec![noj_core::HealCandidate {
+                    locator: noj_core::testcase::Locator {
+                        kind: "role".into(),
+                        extra,
+                    },
+                    confidence: 50,
+                    reasons: vec!["text P@ss w0rd!".into()],
+                }],
+            },
+        };
+        masker.mask_event(&mut event);
+        let RunEvent::StepFinished { result } = event else {
+            unreachable!()
+        };
+        let c = &result.heal_candidates[0];
+        assert_eq!(c.locator.extra["name"], SECRET_MASK);
+        assert_eq!(c.reasons, ["text ******"]);
     }
 }

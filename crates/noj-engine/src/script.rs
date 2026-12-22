@@ -268,6 +268,12 @@ pub(crate) async fn execute_script(input: ScriptInput<'_>) -> Result<ScriptOutpu
                     const v = vars.__get(String(name));\
                     return v === null ? undefined : v;\
                 };\
+                (function(a, l) {\
+                    globalThis.assert = function(c, m) {\
+                        return m === undefined ? a(!!c) : a(!!c, String(m));\
+                    };\
+                    globalThis.log = function(m) { l(String(m)); };\
+                })(assert, log);\
                 page.evaluate = function(expr, arg) {\
                     const src = typeof expr === 'function' ? expr.toString() : String(expr);\
                     const raw = page.__evalJson(src, arg === undefined ? '' : JSON.stringify(arg));\

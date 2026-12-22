@@ -13,7 +13,7 @@ use noj_driver::port::{Actionability, ClickKind, ElementRef, FrameTarget, KeyPre
 
 use crate::assertions::{assert_check, invalid, poll_sleep};
 use crate::ctx::{failed, map_driver_error, or_deadline, StepCx, StepError};
-use crate::evidence::capture_screenshot;
+use crate::evidence::{capture_screenshot, step_screenshot};
 use crate::resolve::{raw, resolve_actionable};
 use crate::waits::wait_for;
 
@@ -23,6 +23,8 @@ pub(crate) struct RunState {
     pub fs: Arc<dyn FileSystem>,
     pub workspace_root: PathBuf,
     /// Element the current step resolved; read by the run loop for failure evidence.
+    /// Source of the secret values to hide on screenshots.
+    pub masker: std::sync::Arc<crate::mask::Masker>,
     pub element: Option<ElementRef>,
     /// Visual diff payload from a failed `screenshotMatches` assertion.
     pub visual_diff: Option<(VisualDiffSummary, String)>,
@@ -388,9 +390,16 @@ pub(crate) async fn execute(
         A::Assert => {
             if step.option_str("check") == Some("download") {
                 let c = cx.call_ctx();
-                let dl = cx
-                    .guard(&c, cx.driver.wait_download(&c, cx.remaining()))
-                    .await?;
+                let dl = or_deadline(
+                    cx.guard(&c, cx.driver.wait_download(&c, cx.remaining()))
+                        .await,
+                    || {
+                        failed(
+                            RunErrorCode::AssertionFailed,
+                            "No download completed before the step timed out",
+                        )
+                    },
+                )?;
                 let contains = step
                     .option_str("filenameContains")
                     .or_else(|| (!value.is_empty()).then_some(value));
@@ -426,8 +435,7 @@ pub(crate) async fn execute(
                 noj_core::visual::validate_baseline_name(baseline_name)
                     .map_err(|e| invalid(e.to_string()))?;
                 let threshold = step.option_f64("threshold").unwrap_or(0.5);
-                let c = cx.call_ctx();
-                let actual_b64 = cx.guard(&c, cx.driver.screenshot_png_base64(&c)).await?;
+                let actual_b64 = step_screenshot(cx, &rt.masker.secret_values()).await?;
                 let actual_bytes = base64::engine::general_purpose::STANDARD
                     .decode(actual_b64.trim())
                     .map_err(|e| {
@@ -551,7 +559,7 @@ pub(crate) async fn execute(
         }
         A::Screenshot => Ok(StepOutcome {
             locator: None,
-            evidence: Some(capture_screenshot(cx).await?),
+            evidence: Some(capture_screenshot(cx, &rt.masker.secret_values()).await?),
         }),
         A::RunTest => Err(failed(
             RunErrorCode::Internal,
@@ -570,5 +578,85 @@ pub(crate) async fn execute(
             RunErrorCode::UnsupportedAction,
             format!("Action {} is not supported yet", step.action.name()),
         )),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use noj_driver::fake::FakeDriver;
+    use tokio::time::Instant;
+    use tokio_util::sync::CancellationToken;
+
+    struct NoEl;
+    impl noj_core::ElementSource for NoEl {
+        fn locators(&self, _: &str) -> Option<Vec<Locator>> {
+            None
+        }
+    }
+    struct NoFs;
+    impl FileSystem for NoFs {
+        fn read(&self, _: &Path) -> std::io::Result<Vec<u8>> {
+            Err(std::io::ErrorKind::NotFound.into())
+        }
+        fn create_new_synced(&self, _: &Path, _: &[u8]) -> std::io::Result<()> {
+            Ok(())
+        }
+        fn rename(&self, _: &Path, _: &Path) -> std::io::Result<()> {
+            Ok(())
+        }
+        fn remove_file(&self, _: &Path) -> std::io::Result<()> {
+            Ok(())
+        }
+        fn create_dir_all(&self, _: &Path) -> std::io::Result<()> {
+            Ok(())
+        }
+        fn read_dir(&self, _: &Path) -> std::io::Result<Vec<noj_core::DirEntryInfo>> {
+            Ok(Vec::new())
+        }
+        fn is_file(&self, _: &Path) -> bool {
+            false
+        }
+        fn is_dir(&self, _: &Path) -> bool {
+            false
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn download_deadline_is_a_failed_assertion() {
+        let d = FakeDriver::new();
+        let t = CancellationToken::new();
+        let cx = StepCx {
+            driver: &d,
+            cancel: &t,
+            deadline: Instant::now(),
+            elements: &NoEl,
+            locator_order: &[],
+            attempt_console_mark: 0,
+            seen: Default::default(),
+        };
+        let mut rt = RunState {
+            vars: BTreeMap::new(),
+            fs: Arc::new(NoFs),
+            workspace_root: PathBuf::new(),
+            masker: Default::default(),
+            element: None,
+            visual_diff: None,
+        };
+        let step = Step {
+            id: "s1".into(),
+            action: ActionKind::Assert,
+            target: None,
+            value: None,
+            options: serde_json::json!({ "check": "download" })
+                .as_object()
+                .cloned(),
+            enabled: true,
+            extra: Default::default(),
+        };
+        let Err(StepError::Failed(e)) = execute(&cx, &step, &mut rt).await else {
+            panic!()
+        };
+        assert_eq!(e.code, RunErrorCode::AssertionFailed);
     }
 }

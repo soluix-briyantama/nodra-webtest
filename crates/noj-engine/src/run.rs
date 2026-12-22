@@ -191,6 +191,7 @@ impl Engine {
             vars: BTreeMap::new(),
             fs: ports.fs.clone(),
             workspace_root: req.workspace_root.clone(),
+            masker: masker.clone(),
             element: None,
             visual_diff: None,
         };
@@ -283,6 +284,9 @@ impl Engine {
             };
             let _ = self.ports.driver.start_screencast(&cx).await;
         }
+        if launched {
+            self.prepare_downloads().await;
+        }
         let (status, mut error) = match selected {
             Err(id) => (
                 RunStatus::Errored,
@@ -306,7 +310,7 @@ impl Engine {
                     VideoMode::Always => true,
                 };
                 if should_save_video && !frames.is_empty() {
-                    let rel = format!(".noj-test/artifacts/{}-video.mp4", self.req.run_id);
+                    let rel = self.video_rel_path();
                     let dest = self.req.workspace_root.join(&rel);
                     if let Some(parent) = dest.parent() {
                         let _ = self.ports.fs.create_dir_all(parent);
@@ -349,6 +353,42 @@ impl Engine {
             status,
             error,
             video_rel_path,
+        }
+    }
+
+    /// Points the browser at a per-run download directory, so `assert download` sees files.
+    async fn prepare_downloads(&self) {
+        let rel = format!(
+            ".noj-test/downloads/{}-{}",
+            self.req.run_id,
+            self.req.test.id.as_str()
+        );
+        let joined = self.req.workspace_root.join(rel);
+        let dir = std::path::absolute(&joined).unwrap_or(joined);
+        let _ = self.ports.fs.create_dir_all(&dir);
+        let cx = CallCtx {
+            deadline: Duration::from_secs(3),
+            cancel: self.cancel.clone(),
+        };
+        // A failure only matters to a download assertion, which then fails by itself.
+        let _ =
+            tokio::time::timeout(cx.deadline, self.ports.driver.set_download_dir(&cx, &dir)).await;
+    }
+
+    /// `{run_id}-{test_id}-{attempt}-video.mp4`; suite retries run in a fresh engine with the
+    /// same ids, so the attempt number moves past files already there.
+    fn video_rel_path(&self) -> String {
+        let mut attempt = self.attempt.max(1);
+        loop {
+            let rel = format!(
+                ".noj-test/artifacts/{}-{}-{attempt}-video.mp4",
+                self.req.run_id,
+                self.req.test.id.as_str()
+            );
+            if !self.ports.fs.is_file(&self.req.workspace_root.join(&rel)) {
+                return rel;
+            }
+            attempt += 1;
         }
     }
 
@@ -574,8 +614,12 @@ impl Engine {
                         .as_ref()
                         .is_some_and(|ev| ev.screenshot_png_base64.is_some());
                     if want_shot && !has_shot {
-                        if let Some(png) =
-                            capture_step_screenshot(&*self.ports.driver, &self.cancel).await
+                        if let Some(png) = capture_step_screenshot(
+                            &*self.ports.driver,
+                            &self.cancel,
+                            &self.masker.secret_values(),
+                        )
+                        .await
                         {
                             let ev = evidence.get_or_insert_with(Evidence::default);
                             ev.screenshot_png_base64 = Some(png);
@@ -602,6 +646,7 @@ impl Engine {
                     &self.cancel,
                     mark,
                     self.state.element.as_ref(),
+                    &self.masker.secret_values(),
                 )
                 .await;
                 if let Some((vd, actual_b64)) = self.state.visual_diff.take() {
@@ -714,6 +759,7 @@ impl Engine {
                         &self.cancel,
                         mark,
                         self.state.element.as_ref(),
+                        &self.masker.secret_values(),
                     )
                     .await,
                 );
@@ -1082,8 +1128,9 @@ mod tests {
         fn read_dir(&self, _: &std::path::Path) -> std::io::Result<Vec<noj_core::DirEntryInfo>> {
             Ok(Vec::new())
         }
-        fn is_file(&self, _: &std::path::Path) -> bool {
-            false
+        /// One earlier attempt's video, for `video_name_skips_earlier_attempts`.
+        fn is_file(&self, p: &std::path::Path) -> bool {
+            p.ends_with(".noj-test/artifacts/r-01ARZ3NDEKTSV4RRFFQ69G5FAV-1-video.mp4")
         }
         fn is_dir(&self, _: &std::path::Path) -> bool {
             false
@@ -1114,7 +1161,10 @@ mod tests {
         }
     }
 
-    async fn run_with(steps: Vec<Step>, driver: Arc<FakeDriver>) -> (RunSummary, Vec<RunEvent>) {
+    fn setup(
+        steps: Vec<Step>,
+        driver: Arc<FakeDriver>,
+    ) -> (EnginePorts, RunRequest, Arc<CollectingObserver>) {
         let id = TestId::parse("01ARZ3NDEKTSV4RRFFQ69G5FAV").unwrap();
         let mut test = Test::new(id, "t".into());
         test.steps = steps;
@@ -1150,8 +1200,24 @@ mod tests {
             default_timeout_ms: 2000,
             workspace_root: PathBuf::new(),
         };
+        (ports, req, obs)
+    }
+
+    async fn run_with(steps: Vec<Step>, driver: Arc<FakeDriver>) -> (RunSummary, Vec<RunEvent>) {
+        let (ports, req, obs) = setup(steps, driver);
         let (_h, join) = start(ports, req, obs.clone());
         (join.await.unwrap(), obs.events())
+    }
+
+    #[tokio::test]
+    async fn video_name_skips_earlier_attempts() {
+        let (ports, req, obs) = setup(Vec::new(), Arc::new(FakeDriver::new()));
+        let (_h, ctl) = channel();
+        let engine = Engine::new(ports, req, obs, ctl);
+        assert_eq!(
+            engine.video_rel_path(),
+            ".noj-test/artifacts/r-01ARZ3NDEKTSV4RRFFQ69G5FAV-2-video.mp4"
+        );
     }
 
     fn button() -> FakeElement {
@@ -1207,6 +1273,17 @@ mod tests {
             Some(RunErrorCode::ElementNotFound)
         );
         assert!(!d.calls().iter().any(|c| c.starts_with("navigate")));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn download_dir_is_set_before_the_first_step() {
+        let d = Arc::new(FakeDriver::new());
+        let steps = vec![step("s1", ActionKind::Navigate, Some("about:blank"), None)];
+        run_with(steps, d.clone()).await;
+        let calls = d.calls();
+        let at = |p: &str| calls.iter().position(|c| c.starts_with(p));
+        assert!(at("set_download_dir ").unwrap() < at("navigate").unwrap());
+        assert!(calls[at("set_download_dir ").unwrap()].contains("r-01ARZ3NDEKTSV4RRFFQ69G5FAV"));
     }
 
     #[tokio::test(start_paused = true)]
