@@ -21,7 +21,7 @@ Generate a new updater keypair only if the old one is lost: `cargo tauri signer 
    - `Nodra-NOJ-Test_<ver>_x64-setup.exe` (bundles `noj-cli.exe` and registers install dir on user `PATH`)
    - `Nodra-NOJ-Test_<ver>_x64_portable.zip`
    - `noj-cli_<ver>_x64.zip` (standalone headless CLI)
-   - `nodra-webtest-skill_<ver>.zip`
+   - `noj-test-skill_<ver>.zip`
    - `latest.json` and the `*.sig` updater files
    - `*.cdx.json` SBOMs (Rust + UI)
 4. The `macos` and `linux` jobs build `Nodra-NOJ-Test_<ver>_aarch64.dmg` and `Nodra-NOJ-Test_<ver>_amd64.deb` / `Nodra-NOJ-Test_<ver>_amd64.AppImage` as workflow artifacts, and the `attach-unix` job attaches them to the draft GitHub release (build-only, unsigned / unnotarized; see [platforms](platforms.md)).

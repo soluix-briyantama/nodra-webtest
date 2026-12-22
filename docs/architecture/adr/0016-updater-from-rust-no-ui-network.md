@@ -18,7 +18,7 @@ R17.3 makes update checks opt-in; SEC-89 requires confirmation, signature verifi
 ## Consequences
 
 - The webview can never reach the network on its own; the whole network surface of the app is one Rust file plus the Tauri runtime.
-- The update endpoint is `https://github.com/soluix-briyantama/nodra-webtest/releases/latest/download/latest.json`. The repository is private, so unauthenticated clients get 404 until releases are made public or the `latest.json` is hosted elsewhere. The UI surfaces that as the `UPDATE_FAILED` message; this is accepted for Fase 1A.
+- The update endpoint is `https://github.com/soluix-briyantama/noj-test/releases/latest/download/latest.json`. The repository is private, so unauthenticated clients get 404 until releases are made public or the `latest.json` is hosted elsewhere. The UI surfaces that as the `UPDATE_FAILED` message; this is accepted for Fase 1A.
 - Installing restarts the app (`app.restart()`), so unsaved editor state would be lost; the install only runs behind the explicit confirm dialog.
 - `tauri-plugin-updater` pulls TLS/HTTP crates into the shell only; `cargo deny` and the network-surface check cover them.
 

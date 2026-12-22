@@ -1,5 +1,5 @@
 ---
-name: nodra-webtest
+name: noj-test
 description: Use when working with Nodra - NOJ Test (noj-test / noj-cli), a noj-test.workspace.yml project, or recording, authoring, validating, and running browser UI tests in YAML, importing Selenium IDE (.side) or Katalon scripts, managing visual diff baselines, locator self-healing, or sandboxed QuickJS script steps.
 ---
 

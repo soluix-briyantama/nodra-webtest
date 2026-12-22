@@ -63,13 +63,13 @@ jobs:
       - name: Portable zip
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
-          powershell -Command "Compress-Archive -Path target/release/noj-test.exe,skills/nodra-webtest -DestinationPath Nodra-NOJ-Test_${VERSION}_x64_portable.zip"
+          powershell -Command "Compress-Archive -Path target/release/noj-test.exe,skills/noj-test -DestinationPath Nodra-NOJ-Test_${VERSION}_x64_portable.zip"
         shell: bash
       - name: Package CLI and Agent Skill zips
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
           powershell -Command "Compress-Archive -Path target/release/noj-cli.exe -DestinationPath noj-cli_${VERSION}_x64.zip"
-          powershell -Command "Compress-Archive -Path skills/nodra-webtest -DestinationPath nodra-webtest-skill_${VERSION}.zip"
+          powershell -Command "Compress-Archive -Path skills/noj-test -DestinationPath noj-test-skill_${VERSION}.zip"
         shell: bash
       - name: Rename installer
         run: |
@@ -157,7 +157,7 @@ jobs:
             `| **Windows** (x64) | Installer (\`.exe\`) | [Download Installer](${dl}/Nodra-NOJ-Test_${v}_x64-setup.exe) | Supported (per-user, includes \`noj-cli\` on PATH) |`,
             `| **Windows** (x64) | Portable (\`.zip\`) | [Download Portable](${dl}/Nodra-NOJ-Test_${v}_x64_portable.zip) | Supported (unzip and run) |`,
             `| **Windows** (x64) | Headless CLI (\`.zip\`) | [Download CLI](${dl}/noj-cli_${v}_x64.zip) | Supported (standalone \`noj-cli.exe\` for CI & AI agents) |`,
-            `| **All** | AI Agent Skill (\`.zip\`) | [Download Skill](${dl}/nodra-webtest-skill_${v}.zip) | Claude Code, Codex, Cursor, OMP, OpenCode |`,
+            `| **All** | AI Agent Skill (\`.zip\`) | [Download Skill](${dl}/noj-test-skill_${v}.zip) | Claude Code, Codex, Cursor, OMP, OpenCode |`,
             `| **macOS** (Apple Silicon / aarch64) | Disk image (\`.dmg\`) | [Download DMG](${dl}/Nodra-NOJ-Test_${v}_aarch64.dmg) | Build-only, unsigned / unnotarized |`,
             `| **Linux** (x64 / amd64) | Debian/Ubuntu (\`.deb\`) | [Download DEB](${dl}/Nodra-NOJ-Test_${v}_amd64.deb) | Build-only, unsigned |`,
             `| **Linux** (x64 / amd64) | Portable (\`.AppImage\`) | [Download AppImage](${dl}/Nodra-NOJ-Test_${v}_amd64.AppImage) | Build-only, unsigned |`,
@@ -166,8 +166,8 @@ jobs:
             "",
             "Install the skill so your AI coding agent can author, validate, and run Nodra YAML test workspaces:",
             "",
-            "- **CLI installer**: `npx skills add soluix-briyantama/nodra-webtest`",
-            "- **Manual unzip**: extract `nodra-webtest-skill_" + v + ".zip` into `~/.claude/skills/`, `~/.codex/skills/`, `~/.omp/agent/skills/`, or your repo's `.agents/skills/` (a copy is also bundled inside the Windows portable zip).",
+            "- **CLI installer**: `npx skills add soluix-briyantama/noj-test`",
+            "- **Manual unzip**: extract `noj-test-skill_" + v + ".zip` into `~/.claude/skills/`, `~/.codex/skills/`, `~/.omp/agent/skills/`, or your repo's `.agents/skills/` (a copy is also bundled inside the Windows portable zip).",
             ""
           ];
           if (autoNotes) {
@@ -191,7 +191,7 @@ jobs:
             "Nodra-NOJ-Test_${VERSION}_x64-setup.exe" \
             "Nodra-NOJ-Test_${VERSION}_x64_portable.zip" \
             "noj-cli_${VERSION}_x64.zip" \
-            "nodra-webtest-skill_${VERSION}.zip" \
+            "noj-test-skill_${VERSION}.zip" \
             latest.json \
             target/release/bundle/nsis/*.sig \
             $(find . -name '*.cdx.json') \
