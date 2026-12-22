@@ -7,3 +7,5 @@ src-tauri/gen/
 src-tauri/binaries/
 *.cdx.json
 ui-sbom.json
+# BCAF UAT scenarios stay local: this repo is public
+fixtures/workspaces/bcaf-uat/data/uat.csv
