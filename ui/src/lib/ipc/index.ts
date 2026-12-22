@@ -1,6 +1,7 @@
 // The only module that talks to Tauri (coding-standards section 10).
 import { Channel, invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 import type { ActionKind } from './generated/ActionKind';
 import type { EditCommand } from './generated/EditCommand';
 import type { EditResultDto } from './generated/EditResultDto';
@@ -198,6 +199,14 @@ export const reloadTest = (path: string, discardEdits: boolean) => call<TestDocD
 export const keepTestEdits = (path: string) => call<void>('test_keep_edits', { path });
 export const onWorkspaceChanged = (cb: (c: WorkspaceChangedDto) => void): Promise<() => void> =>
   listen<WorkspaceChangedDto>('workspace-changed', (e) => cb(e.payload));
+
+/** `block` returns true to keep the window open. Both paths need `core:window:allow-destroy`. */
+export const onWindowCloseRequested = (block: () => boolean): Promise<() => void> =>
+  getCurrentWindow().onCloseRequested((e) => {
+    if (block()) e.preventDefault();
+  });
+
+export const destroyWindow = (): Promise<void> => getCurrentWindow().destroy();
 
 export const runStart = (
   path: string,

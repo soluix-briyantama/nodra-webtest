@@ -85,3 +85,10 @@ test('read-only shows hint instead of fields', () => {
   expect(document.body.textContent).toContain('Open a test to edit its settings.');
   expect(document.querySelector('input')).toBeNull();
 });
+
+test('blur without a change applies no edit', async () => {
+  show({ tags: ['a'], timeoutMs: 5, params: [{ name: 'u', default: null }] });
+  for (const el of document.querySelectorAll('input, textarea')) el.dispatchEvent(new FocusEvent('blur'));
+  await tick();
+  expect(ipc.applyEdit).not.toHaveBeenCalled();
+});

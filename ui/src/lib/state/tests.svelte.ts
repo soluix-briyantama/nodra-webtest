@@ -45,6 +45,13 @@ class TestsState {
   #validating = new Set<string>();
   #again = new Set<string>();
 
+  /** Workspace-relative files of docs with unsaved edits. */
+  get unsaved(): string[] {
+    return Object.values(this.docs)
+      .filter((d) => d.dirty)
+      .map((d) => this.fileOf(d.path));
+  }
+
   fileOf(path: string): string {
     return `tests/${path}.yml`;
   }

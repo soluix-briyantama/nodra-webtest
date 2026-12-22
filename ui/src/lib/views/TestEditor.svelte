@@ -39,6 +39,8 @@
   const change = $derived(tests.externalChanges[file]);
   const stack = $derived(path ? tests.stack(path) : undefined);
   const ro = $derived(doc?.readOnly != null);
+  /** Run results belong to one test; other tests show none. */
+  const ran = $derived(path !== null && runState.path === path);
   const active = $derived(runState.phase === 'running' || runState.phase === 'paused');
   const locked = $derived(ro || tests.busy || active);
   const idx = $derived(doc ? doc.steps.findIndex((s) => s.id === tests.selectedId) : -1);
@@ -168,7 +170,7 @@
     />
   {/if}
   {#if tests.error}<p class="error" role="alert">{describeError(tests.error, tests.errorOp)}</p>{/if}
-  {#if runState.error}<p class="error" role="alert">{describeError(runState.error, 'Run')}</p>{/if}
+  {#if ran && runState.error}<p class="error" role="alert">{describeError(runState.error, 'Run')}</p>{/if}
   {#if runState.phase === 'paused' && runState.pauseReason === 'manualStep'}
     <Banner
       tone="info"
@@ -231,22 +233,24 @@
       <button type="button" class="btn spacer" disabled={locked || !stack?.canUndo} aria-label={stack?.canUndo ? `Undo: ${stack.nextUndoLabel}` : 'Undo'} onclick={() => void tests.undo(path)}>Undo</button>
       <button type="button" class="btn" disabled={locked || !stack?.canRedo} aria-label={stack?.canRedo ? `Redo: ${stack.nextRedoLabel}` : 'Redo'} onclick={() => void tests.redo(path)}>Redo</button>
     </div>
-    <StepTable
-      steps={doc.steps}
-      issues={tests.issues[path] ?? []}
-      selectedId={tests.selectedId}
-      readOnly={ro}
-      busy={tests.busy || active}
-      results={runState.results}
-      running={runState.current?.stepId ?? null}
-      onselect={(id) => (tests.selectedId = id)}
-      oncommit={(id, f, t) => tests.edit(path, id, f, t)}
-      oncommand={(c) => run(c)}
-      onundo={() => void tests.undo(path)}
-      onredo={() => void tests.redo(path)}
-      onsave={save}
-    />
-    {#if runState.summary}
+    {#key path}
+      <StepTable
+        steps={doc.steps}
+        issues={tests.issues[path] ?? []}
+        selectedId={tests.selectedId}
+        readOnly={ro}
+        busy={tests.busy || active}
+        results={ran ? runState.results : {}}
+        running={ran ? (runState.current?.stepId ?? null) : null}
+        onselect={(id) => (tests.selectedId = id)}
+        oncommit={(id, f, t) => tests.edit(path, id, f, t)}
+        oncommand={(c) => run(c)}
+        onundo={() => void tests.undo(path)}
+        onredo={() => void tests.redo(path)}
+        onsave={save}
+      />
+    {/key}
+    {#if ran && runState.summary}
       <RunPanel
         summary={runState.summary}
         summaryText={runState.summaryText()}

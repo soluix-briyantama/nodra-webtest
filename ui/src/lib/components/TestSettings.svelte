@@ -33,16 +33,18 @@
 
   async function commit(field: string, patch: Partial<TestMeta>) {
     if (!doc) return;
-    const meta: TestMeta = {
+    const current: TestMeta = {
       name: doc.name,
       description: doc.description,
       tags: doc.tags,
       timeoutMs: doc.timeoutMs,
       retries: doc.retries,
       params: doc.params,
-      ...patch,
     };
+    const meta: TestMeta = { ...current, ...patch };
     fieldError = null;
+    // A blur without a change must not dirty the test or drop redo history.
+    if (JSON.stringify(meta) === JSON.stringify(current)) return;
     if (!(await tests.commit(doc.path, { kind: 'setMeta', meta }))) {
       fieldError = { field, message: tests.error?.message ?? 'Edit failed' };
       tests.error = null;

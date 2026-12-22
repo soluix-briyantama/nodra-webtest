@@ -19,6 +19,8 @@ class RunState {
   announcement = $state.raw('');
   error = $state.raw<IpcError | null>(null);
   #stepIds: string[] = [];
+  /** Stop pressed before `runStart` returned a run id. */
+  #stopRequested = false;
 
   /** `stepIds`: ordered root step ids, used to number the failing step. */
   async start(
@@ -35,6 +37,7 @@ class RunState {
     try {
       const { runId } = await ipc.runStart(path, selection, (e) => this.apply(e), opts);
       this.runId ??= runId;
+      if (this.#stopRequested && (this.phase === 'running' || this.phase === 'paused')) await this.stop();
     } catch (e) {
       this.error = ipc.normalize(e);
       this.phase = 'idle';
@@ -42,7 +45,10 @@ class RunState {
   }
 
   async control(c: RunControl): Promise<void> {
-    if (!this.runId) return;
+    if (!this.runId) {
+      if (c === 'stop' && this.phase === 'running') this.#stopRequested = true;
+      return;
+    }
     try {
       await ipc.runControl(this.runId, c);
     } catch (e) {
@@ -67,6 +73,7 @@ class RunState {
     this.announcement = '';
     this.error = null;
     this.#stepIds = [];
+    this.#stopRequested = false;
   }
 
   #clearResults(): void {

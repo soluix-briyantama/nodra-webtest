@@ -5,6 +5,7 @@
   "windows": ["main"],
   "permissions": [
     "core:default",
+    "core:window:allow-destroy",
     "allow-workspace-pick-folder",
     "allow-workspace-create",
     "allow-workspace-open",

@@ -8,6 +8,7 @@ vi.mock('../ipc', async () => {
   const all = { ...m, runStart: () => Promise.resolve({ runId: 'r1' }), runControl: () => Promise.resolve() };
   return Object.fromEntries(Object.entries(all).map(([k, v]) => [k, typeof v === 'function' && k !== 'normalize' ? vi.fn(v) : v]));
 });
+import type { StepDto } from '../ipc';
 import * as ipc from '../ipc';
 import { run } from '../state/run.svelte';
 import { tests } from '../state/tests.svelte';
@@ -113,7 +114,7 @@ test('Ctrl+S inside a cell editor does not save', async () => {
   expect(ipc.saveTest).not.toHaveBeenCalled();
 });
 
-const two = [
+const two: StepDto[] = [
   { id: 's1', action: 'click', target: 'x', value: '', options: '', enabled: true },
   { id: 's2', action: 'click', target: 'y', value: '', options: '', enabled: true },
 ];
@@ -252,4 +253,30 @@ test('BROWSER_UNAVAILABLE alert text', async () => {
   expect(document.querySelector('[role=alert]')?.textContent).toBe(
     `Run failed: no Chrome or Edge was found (BROWSER_UNAVAILABLE). Install Chrome or Edge, then reopen ${PRODUCT_NAME}, or pick another browser in the profile.`,
   );
+});
+
+test('an open cell editor does not follow to another test with the same step ids', async () => {
+  show({ steps: two });
+  tests.docs = { ...tests.docs, b: mockDoc({ path: 'b', steps: two }) };
+  const td = document.querySelector<HTMLElement>('td[data-row="0"][data-col="3"]')!;
+  td.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+  flushSync();
+  expect(document.querySelector('.cell-edit')).not.toBeNull();
+  tests.activePath = 'b';
+  flushSync();
+  expect(document.querySelector('.cell-edit')).toBeNull();
+});
+
+test('run results show only on the test that ran', async () => {
+  show({ steps: two });
+  tests.docs = { ...tests.docs, b: mockDoc({ path: 'b', steps: two }) };
+  btn('Run')?.click();
+  await tick();
+  run.apply({ kind: 'finished', status: 'passed', error: null, attempts: 1, durationMs: 1 });
+  flushSync();
+  const result = () => document.querySelector('section[aria-label="Run result"]');
+  expect(result()).not.toBeNull();
+  tests.activePath = 'b';
+  flushSync();
+  expect(result()).toBeNull();
 });

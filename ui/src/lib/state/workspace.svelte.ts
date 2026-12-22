@@ -1,4 +1,5 @@
 import * as ipc from '../ipc';
+import { run } from './run.svelte';
 import { tests } from './tests.svelte';
 import type { IpcError, RecentEntryDto, WorkspaceChangedDto, WorkspaceInfoDto } from '../ipc';
 
@@ -70,6 +71,7 @@ class WorkspaceState {
       this.info = null;
       this.externalChanges = {};
       tests.reset();
+      run.reset();
     });
     await this.refreshRecent();
   }

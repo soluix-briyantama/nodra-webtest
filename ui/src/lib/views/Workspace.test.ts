@@ -7,6 +7,8 @@ vi.mock('../ipc', () => ({
   normalize: (e: unknown) => (typeof e === 'object' && e !== null && 'code' in e ? e : { code: 'INTERNAL', message: String(e), details: null }),
   reloadFile: vi.fn().mockResolvedValue(null),
   closeWorkspace: vi.fn(),
+  onWindowCloseRequested: vi.fn().mockResolvedValue(() => {}),
+  destroyWindow: vi.fn().mockResolvedValue(undefined),
   listRecent: vi.fn().mockResolvedValue([]),
   detectBrowsers: vi.fn().mockResolvedValue({ browsers: [], noneFound: true }),
   listProfiles: vi.fn().mockResolvedValue({ profiles: [], defaultProfile: null, readOnly: false }),
@@ -24,6 +26,8 @@ vi.mock('../ipc', () => ({
   exportReport: vi.fn().mockResolvedValue('report.html'),
 }));
 import * as ipc from '../ipc';
+import { tests } from '../state/tests.svelte';
+import { mockDoc } from '../state/ui-test-helpers';
 import { view } from '../state/view.svelte';
 import { workspace } from '../state/workspace.svelte';
 import Workspace from './Workspace.svelte';
@@ -36,6 +40,7 @@ afterEach(() => {
   void unmount(app);
   workspace.info = null;
   workspace.externalChanges = {};
+  tests.reset();
   vi.clearAllMocks();
 });
 const show = (info: WorkspaceInfoDto) => {
@@ -114,4 +119,25 @@ test('History button switches the main area; test list click returns to editor',
   view.showEditor();
   flushSync();
   expect(document.querySelector('section[aria-label="History"]')).toBeNull();
+});
+
+test('closing with unsaved edits asks first, for the button and the window', async () => {
+  show(base);
+  tests.docs = { a: mockDoc({ dirty: true }) };
+  flushSync();
+  btn('Close workspace')?.click();
+  flushSync();
+  expect(document.querySelector('[role=dialog]')?.textContent).toContain('tests/a.yml');
+  btn('Cancel')?.click();
+  flushSync();
+  expect(ipc.closeWorkspace).not.toHaveBeenCalled();
+
+  const block = vi.mocked(ipc.onWindowCloseRequested).mock.calls[0]![0];
+  expect(block()).toBe(true);
+  flushSync();
+  btn('Discard and close')?.click();
+  expect(ipc.destroyWindow).toHaveBeenCalled();
+
+  tests.docs = { a: mockDoc() };
+  expect(block()).toBe(false);
 });

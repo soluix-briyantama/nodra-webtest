@@ -17,6 +17,8 @@
   import TestSettings from '../components/TestSettings.svelte';
   import HistoryList from '../components/HistoryList.svelte';
   import RunView from '../components/RunView.svelte';
+  import { tests } from '../state/tests.svelte';
+  import * as ipc from '../ipc';
   import { history } from '../state/history.svelte';
   import { view } from '../state/view.svelte';
   import { MANIFEST, workspace } from '../state/workspace.svelte';
@@ -32,8 +34,35 @@
     const b = (e.target as Element).closest<HTMLButtonElement>('.test-list button');
     if (b && !b.disabled) view.showEditor();
   }
+  /** What to close once the user accepts losing unsaved edits. */
+  let closing = $state<'workspace' | 'window' | null>(null);
+  // `busy`: an edit still in flight (blur on the way to the button) has not marked its doc dirty yet.
+  const unsafe = () => tests.busy || tests.unsaved.length > 0;
+
+  function closeWorkspace() {
+    if (unsafe()) closing = 'workspace';
+    else void workspace.close();
+  }
+  function confirmClose() {
+    const target = closing;
+    closing = null;
+    if (target === 'window') void ipc.destroyWindow().catch((e: unknown) => workspace.fail(e, 'Close window'));
+    else void workspace.close();
+  }
+
   onMount(() => {
     void environments.refresh();
+    const unlisten = ipc
+      .onWindowCloseRequested(() => {
+        if (!unsafe()) return false;
+        closing = 'window';
+        return true;
+      })
+      .catch((e: unknown) => {
+        workspace.fail(e, 'Watch window close');
+        return () => {};
+      });
+    return () => void unlisten.then((f) => f());
   });
   onDestroy(() => {
     environments.reset();
@@ -86,7 +115,7 @@
         <button type="button" class="btn" onclick={() => (editingSecrets = true)} disabled={workspace.busy}>Secrets</button>
         <button type="button" class="btn" onclick={() => (importing = true)} disabled={workspace.busy}>Import / Export</button>
         <button type="button" class="btn" onclick={() => (editingProfiles = true)} disabled={workspace.busy}>Browser profiles</button>
-        <button type="button" class="btn" onclick={() => workspace.close()} disabled={workspace.busy}>Close workspace</button>
+        <button type="button" class="btn" onclick={closeWorkspace} disabled={workspace.busy}>Close workspace</button>
       </div>
       <button
         type="button"
@@ -157,6 +186,15 @@
   {#if editingSecrets}<SecretManager oncancel={() => (editingSecrets = false)} />{/if}
   {#if recording}<RecorderPanel oncancel={() => (recording = false)} />{/if}
   {#if importing}<ImportDialog onclose={() => (importing = false)} />{/if}
+  {#if closing}
+    <ConfirmDialog
+      message={tests.unsaved.length ? `Discard your unsaved edits to ${tests.unsaved.join(', ')}?` : 'Discard the edit still in progress?'}
+      confirmLabel="Discard and close"
+      destructive
+      onconfirm={confirmClose}
+      oncancel={() => (closing = null)}
+    />
+  {/if}
   {#if confirming}
     <ConfirmDialog message={`Discard your unsaved edits to ${MANIFEST}?`} confirmLabel="Discard edits" onconfirm={discard} oncancel={() => (confirming = false)} />
   {/if}

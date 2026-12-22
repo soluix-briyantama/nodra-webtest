@@ -51,7 +51,7 @@
   let scrollTop = $state(0);
   let viewport = $state(600);
   let inside = false;
-  let editing = $state<{ row: number; col: number; draft: string; error: string | null } | null>(null);
+  let editing = $state<{ id: string; col: number; draft: string; error: string | null } | null>(null);
   let menu = $state<{ x: number; y: number; row: number } | null>(null);
   let dragId: string | null = null;
   let dropRow = $state<number | null>(null);
@@ -90,6 +90,11 @@
     });
   });
 
+  // A step deleted under an open editor closes it.
+  $effect(() => {
+    if (editing && !steps.some((s) => s.id === editing?.id)) editing = null;
+  });
+
   function focusCell() {
     wrap?.querySelector<HTMLElement>(`td[data-row="${curRow}"][data-col="${col}"]`)?.focus();
   }
@@ -119,13 +124,13 @@
     const s = steps[row];
     const f = FIELDS[c];
     if (locked || !s || !f) return;
-    editing = { row, col: c, draft: f === 'action' ? s.action : s[f], error: null };
+    editing = { id: s.id, col: c, draft: f === 'action' ? s.action : s[f], error: null };
   }
 
   async function commitEdit() {
     if (locked) return;
     const ed = editing;
-    const s = ed && steps[ed.row];
+    const s = ed && steps.find((x) => x.id === ed.id);
     const f = ed && FIELDS[ed.col];
     if (!ed || !s || !f) return;
     const original = f === 'action' ? s.action : s[f];
@@ -346,7 +351,7 @@
             {@const f = FIELDS[c] as StepField}
             {@const text = f === 'action' ? ACTION_LABELS[step.action] : step[f]}
             <td role="gridcell" class:a-cell={f === 'action'} data-row={i} data-col={c} tabindex={i === curRow && col === c ? 0 : -1} title={text} ondblclick={() => startEdit(i, c)}>
-              {#if editing && editing.row === i && editing.col === c}
+              {#if editing && editing.id === step.id && editing.col === c}
                 {#if f === 'action'}
                   <select class="cell-edit" aria-label="{HEADERS[c]} of step {i + 1}" aria-invalid={editing.error ? 'true' : undefined} aria-describedby={editing.error ? 'step-edit-error' : undefined} bind:value={editing.draft} use:init>
                     {#each step.action === 'widget' || step.action === 'script' ? [step.action, ...EDITOR_ACTIONS] : EDITOR_ACTIONS as a (a)}

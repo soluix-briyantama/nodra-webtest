@@ -104,3 +104,14 @@ test('control and stop call ipc with the run id', async () => {
   expect(ipc.runControl).toHaveBeenCalledWith('r1', 'pause');
   expect(ipc.runControl).toHaveBeenCalledWith('r1', 'stop');
 });
+
+test('stop pressed during launch is sent once the run id arrives', async () => {
+  let resolve!: (v: { runId: string }) => void;
+  vi.mocked(ipc.runStart).mockImplementation(() => new Promise((r) => (resolve = r)));
+  const starting = run.start('t', { kind: 'all' }, []);
+  await run.stop();
+  expect(ipc.runControl).not.toHaveBeenCalled();
+  resolve({ runId: 'r1' });
+  await starting;
+  expect(ipc.runControl).toHaveBeenCalledWith('r1', 'stop');
+});
