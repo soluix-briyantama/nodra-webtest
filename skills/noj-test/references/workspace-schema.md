@@ -183,7 +183,7 @@ Step fields: `id` (required string), `action` (required `ActionKind`), `target` 
 | `urlMatches` | Current page URL matches regex in `value` |
 | `titleEquals` | Document title equals `value` |
 | `titleContains` | Document title contains `value` |
-| `noConsoleErrors` | No console errors recorded |
+| `noConsoleErrors` | No console errors recorded (fails on browsers without console capture, such as Firefox and Safari) |
 | `screenshotMatches` | Visual diff against baseline in `baselines/` |
 
 ## Waits (`WaitKind`, `options.kind`, 4 total)

@@ -16,7 +16,7 @@ description: Use when working with Nodra - NOJ Test (noj-test / noj-cli), a noj-
 ## First-Time User Quick Start
 
 1. **Download from GitHub Releases**:
-   - **Desktop GUI + CLI (Windows x64)**: install `Nodra-NOJ-Test_<ver>_x64-setup.exe` (per-user, no admin prompt; includes `noj-cli.exe` and adds it to user `PATH`) or unzip `Nodra-NOJ-Test_<ver>_x64_portable.zip` (self-contained folder, includes a copy of this skill).
+   - **Desktop GUI + CLI (Windows x64)**: install `Nodra-NOJ-Test_<ver>_x64-setup.exe` (per-user, no admin prompt; includes `noj-cli.exe` and adds it to user `PATH`; offers to install `ffmpeg`, needed only for video recording) or unzip `Nodra-NOJ-Test_<ver>_x64_portable.zip` (self-contained folder, includes a copy of this skill).
    - **Standalone Headless CLI (Windows x64)**: unzip `noj-cli_<ver>_x64.zip` and add `noj-cli.exe` to `PATH` (for CI or CLI-only setups).
 2. **Create or open a workspace**: launch `noj-test.exe` and open a folder (creates `noj-test.workspace.yml`), or author `noj-test.workspace.yml` and `tests/smoke.yml` using `references/workspace-schema.md`.
 3. **Author or record a test**: record steps directly against Chrome/Edge in the GUI, import `.side`/Katalon suites, or edit `tests/**/*.yml` in any editor.

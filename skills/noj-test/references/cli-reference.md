@@ -32,16 +32,18 @@ Runs a single test, a named suite, or all tests matching a tag expression.
 | `--suite` | `NAME` | — | Suite name from `suites/<name>.yml` |
 | `--tag` | `EXPR` | — | Tag expression (`AND`/`&&`/space/comma, `OR`/`\|\|`, `!tag`/`NOT tag`) |
 | `--env` | `NAME` | Workspace/suite default | Environment name from `environments/<name>.yml` |
-| `--profile` | `NAME` | Workspace `defaultProfile` | Inline profile name from `noj-test.workspace.yml` (`headless` defaults to `true` in CLI unless explicitly `false` in the profile) |
+| `--profile` | `NAME` | Suite `profile`, else workspace `defaultProfile` | Inline profile name from `noj-test.workspace.yml` (`headless` defaults to `true` in CLI unless explicitly `false` in the profile) |
 | `--data` | `PATH` | — | Workspace-relative CSV or JSON data file for data-driven rows |
 | `--workers` | `N` | Suite `workers` / auto | Max parallel workers (`u32`) for `--suite` / `--tag` runs |
 | `--var` | `KEY=VALUE` | — | CLI variable override (repeatable; highest precedence) |
-| `--record-video` | *(flag)* | `false` | Record video on failure via local `ffmpeg` |
+| `--record-video` | *(flag)* | `false` | Record video on failure via local `ffmpeg`. Secrets are hidden in the video; if one cannot be hidden, no video is saved |
 | `--allow-scripts` | *(flag)* | `false` | Allow executing sandboxed QuickJS `script` steps (SEC-57); without it, tests containing `script` steps fail fast with exit `2` |
 | `--report-html` | `PATH` | — | Export HTML report to `PATH` (**`--test` runs only**) |
 | `--report-junit` | `PATH` | — | Export JUnit XML report to `PATH` (**`--test` runs only**) |
 | `--report-json` | `PATH` | — | Export JSON report to `PATH` (**`--test` runs only**) |
 | `--verbose` | *(flag)* | `false` | Print step start, per-step status/duration, and finish events to `stderr` |
+
+With `--tag`, a test file that cannot be loaded stops the run with exit `2`; it is not skipped. Run `validate` first.
 
 ## Exit Codes
 
