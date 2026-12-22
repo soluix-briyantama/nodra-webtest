@@ -12,7 +12,7 @@ Nodra - NOJ Test runs tests against browsers. What it sends over the network, an
 1. **The application's own traffic:** the test pages the user runs. The tool drives a real browser to whatever URL the test targets; that traffic is the user's test intent, not ours.
 2. **Update checks (opt-in or user-triggered)** (SEC-89, [ADR-0016](../architecture/adr/0016-updater-from-rust-no-ui-network.md)):
    - "Check for updates automatically" is **off by default**. Nothing reaches out until the user turns it on or presses "Check for updates".
-   - When it runs, the check is one HTTPS GET to `https://github.com/soluix-briyantama/noj-test/releases/latest/download/latest.json`. It carries no user identifiers — GitHub sees an IP address and a User-Agent, like any web request.
+   - When it runs, the check is one HTTPS GET to `https://github.com/Briyantama/noj-test-releases/releases/latest/download/latest.json`. It carries no user identifiers — GitHub sees an IP address and a User-Agent, like any web request.
    - Downloading an update fetches the signed installer from the release asset URL. The minisign signature is verified before anything is installed, and an update only installs after the user confirms the dialog.
 3. **Browser traffic to the site under test**, including anything that page's own scripts do. The tool does not proxy or record request bodies beyond what failure evidence needs.
 
