@@ -135,6 +135,8 @@ async fn masks_secret_across_events_errors_and_evidence() {
                     url: format!("https://api.test/auth?token={url_enc}"),
                     status: Some(401),
                     reason: format!("bad {b64}"),
+                    request_headers: None,
+                    response_headers: None,
                 },
             ),
     );

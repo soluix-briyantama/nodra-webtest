@@ -79,6 +79,16 @@ test('diagnoses stalled in-flight network failure and falls back to timeout when
   expect(timeoutAnalysis.probableCause).toBe('Timed out waiting for page or element: Timed out waiting for #submit');
 });
 
+test('lists locator candidates for the failing step', () => {
+  const failed = makeStep(1, {
+    status: 'failed',
+    healCandidates: [{ locator: { css: '#pay-now' }, confidence: 82, reasons: ['same text', 'same role'] }],
+  });
+  expect(analyzeFailure([failed], failed, '').markdown).toContain(
+    '### Locator Candidates\n\n- **82%** `{"css":"#pay-now"}` — same text, same role',
+  );
+});
+
 test('collects up to 5 preceding steps as breadcrumb', () => {
   const steps = [1, 2, 3, 4, 5, 6, 7].map((n) => makeStep(n, { action: n === 7 ? 'assert' : 'click' }));
   const failed = makeStep(8, {

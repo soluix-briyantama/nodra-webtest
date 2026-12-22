@@ -1096,6 +1096,8 @@ async fn failure_evidence_is_attached() {
                 url: "http://x.test/api".into(),
                 status: Some(404),
                 reason: "Not Found".into(),
+                request_headers: None,
+                response_headers: None,
             },
         );
     let (_, r, _) = one(

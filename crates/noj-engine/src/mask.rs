@@ -2,7 +2,7 @@
 use std::sync::{Arc, Mutex};
 
 use base64::Engine as _;
-use noj_core::run::{Evidence, RunError, RunEvent};
+use noj_core::run::{Evidence, NetworkFailure, RunError, RunEvent};
 use noj_core::{RunObserver, Secret, SECRET_MASK};
 use serde_json::Value;
 
@@ -109,12 +109,21 @@ impl Masker {
             c.text = self.mask_str(&c.text);
         }
         for n in &mut ev.network_failures {
-            n.url = self.mask_str(&n.url);
-            n.reason = self.mask_str(&n.reason);
+            self.mask_network_failure(n);
         }
         for r in &mut ev.recent_requests {
             r.url = self.mask_str(&r.url);
             self.mask_opt(&mut r.error);
+        }
+    }
+
+    fn mask_network_failure(&self, n: &mut NetworkFailure) {
+        n.url = self.mask_str(&n.url);
+        n.reason = self.mask_str(&n.reason);
+        for headers in [&mut n.request_headers, &mut n.response_headers] {
+            for value in headers.iter_mut().flat_map(|h| h.values_mut()) {
+                *value = self.mask_str(value);
+            }
         }
     }
 
@@ -156,8 +165,7 @@ impl Masker {
                     c.text = self.mask_str(&c.text);
                 }
                 for n in network_failures {
-                    n.url = self.mask_str(&n.url);
-                    n.reason = self.mask_str(&n.reason);
+                    self.mask_network_failure(n);
                 }
             }
             RunEvent::Finished { error, .. } => {
@@ -242,6 +250,8 @@ mod tests {
                 url: format!("https://api.test/{url_enc}"),
                 status: Some(401),
                 reason: format!("bad {raw}"),
+                request_headers: Some([("x-token".to_owned(), raw.to_owned())].into()),
+                response_headers: None,
             }],
             recent_requests: vec![noj_core::run::NetworkRequestEntry {
                 method: "POST".into(),
@@ -263,6 +273,10 @@ mod tests {
         assert_eq!(ev.console_errors[0].text, "auth=******");
         assert_eq!(ev.network_failures[0].url, "https://api.test/******");
         assert_eq!(ev.network_failures[0].reason, "bad ******");
+        assert_eq!(
+            ev.network_failures[0].request_headers.as_ref().unwrap()["x-token"],
+            "******"
+        );
         assert_eq!(
             ev.recent_requests[0].url,
             "https://api.test/login?tok=******"

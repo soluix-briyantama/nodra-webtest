@@ -110,6 +110,14 @@ export function analyzeFailure(
   if (pageTitle) lines.push(`- **Page title**: ${pageTitle}`);
   if (lastUrl) lines.push(`- **Last URL**: ${lastUrl}`);
 
+  if (shown.healCandidates?.length) {
+    lines.push('', '### Locator Candidates', '');
+    for (const c of shown.healCandidates) {
+      const reasons = c.reasons.length > 0 ? ` — ${c.reasons.join(', ')}` : '';
+      lines.push(`- **${c.confidence}%** \`${JSON.stringify(c.locator)}\`${reasons}`);
+    }
+  }
+
   if (precedingSteps.length > 0) {
     lines.push('', '### Last Steps Before Failure', '');
     for (const s of precedingSteps) {

@@ -266,6 +266,19 @@ fn write_failure_analysis(out: &mut String, t: &RunTestDetail) {
     }
     out.push('\n');
 
+    if !step.heal_candidates.is_empty() {
+        out.push_str("### Locator Candidates\n\n");
+        for c in &step.heal_candidates {
+            let loc_json = serde_json::to_string(&c.locator).unwrap_or_default();
+            let _ = write!(out, "- **{}%** `{loc_json}`", c.confidence);
+            if !c.reasons.is_empty() {
+                let _ = write!(out, " — {}", c.reasons.join(", "));
+            }
+            out.push('\n');
+        }
+        out.push('\n');
+    }
+
     let start_idx = fail_idx.saturating_sub(5);
     let preceding = &t.steps[start_idx..fail_idx];
     if !preceding.is_empty() {
@@ -528,6 +541,8 @@ mod tests {
                 url: "https://staging.local/api/me".into(),
                 status: Some(401),
                 reason: "Unauthorized".into(),
+                request_headers: None,
+                response_headers: None,
             }],
             ..Evidence::default()
         });

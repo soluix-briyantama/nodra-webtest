@@ -67,6 +67,8 @@ fn record_run(
             url: "https://app.local/api/login".into(),
             status: Some(401),
             reason: "Unauthorized".into(),
+            request_headers: None,
+            response_headers: None,
         }],
         omitted: vec![],
         visual_diff: None,

@@ -15,7 +15,7 @@ use async_trait::async_trait;
 use noj_core::run::{ConsoleEntry, NetworkFailure, NetworkRequestEntry};
 use noj_core::testcase::Locator;
 use serde_json::{json, Value};
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant as StdInstant};
 use tokio::sync::broadcast::error::RecvError;
@@ -150,6 +150,8 @@ enum Diag {
 }
 
 struct InflightReq {
+    request_headers: Option<Value>,
+    response_headers: Option<Value>,
     url: String,
     method: String,
     resource_type: Option<String>,
@@ -312,6 +314,30 @@ fn console_entry(method: &str, p: &Value) -> Option<ConsoleEntry> {
     }
 }
 
+const REDACTED_HEADERS: [&str; 4] = [
+    "authorization",
+    "proxy-authorization",
+    "cookie",
+    "set-cookie",
+];
+
+/// CDP header object to a map with credential values removed; `None` when absent or empty.
+fn safe_headers(headers: Option<&Value>) -> Option<BTreeMap<String, String>> {
+    let out: BTreeMap<String, String> = headers?
+        .as_object()?
+        .iter()
+        .map(|(name, value)| {
+            let value = if REDACTED_HEADERS.iter().any(|h| name.eq_ignore_ascii_case(h)) {
+                "[REDACTED]".to_owned()
+            } else {
+                cap_text(value.as_str().unwrap_or(""), DIAG_TEXT_MAX)
+            };
+            (name.clone(), value)
+        })
+        .collect();
+    (!out.is_empty()).then_some(out)
+}
+
 /// Updates request tracking; returns a network failure and/or completed request entry.
 fn on_network(
     method: &str,
@@ -347,6 +373,8 @@ fn on_network(
                         },
                         started_at: StdInstant::now(),
                         responded: false,
+                        request_headers: p.pointer("/request/headers").cloned(),
+                        response_headers: None,
                     },
                 );
             }
@@ -419,10 +447,20 @@ fn on_network(
                         url: effective_url.clone(),
                         status: Some(status),
                         reason: reason.clone(),
+                        request_headers: safe_headers(
+                            p.pointer("/response/requestHeaders").or_else(|| {
+                                n.meta.get(&rid).and_then(|m| m.request_headers.as_ref())
+                            }),
+                        ),
+                        response_headers: safe_headers(p.pointer("/response/headers")),
                     }),
                     Some(reason),
                 )
             } else {
+                // Kept in case the body fails later (`loadingFailed`).
+                if let Some(m) = n.meta.get_mut(&rid) {
+                    m.response_headers = p.pointer("/response/headers").cloned();
+                }
                 (None, None)
             };
             let entry = if is_inline_scheme {
@@ -463,6 +501,12 @@ fn on_network(
                 url: url.clone(),
                 status: None,
                 reason: reason.clone(),
+                request_headers: safe_headers(
+                    meta.as_ref().and_then(|m| m.request_headers.as_ref()),
+                ),
+                response_headers: safe_headers(
+                    meta.as_ref().and_then(|m| m.response_headers.as_ref()),
+                ),
             };
             let entry = if url.starts_with("data:") || url.starts_with("blob:") {
                 None
@@ -2318,7 +2362,9 @@ mod tests {
             Some(NetworkFailure {
                 url: "http://x/a".into(),
                 status: Some(404),
-                reason: "HTTP 404".into()
+                reason: "HTTP 404".into(),
+                request_headers: None,
+                response_headers: None,
             })
         );
         let req = req.unwrap();
@@ -2359,6 +2405,30 @@ mod tests {
             .0
             .is_none());
         assert!(n.inflight.is_empty());
+    }
+
+    #[test]
+    fn failed_requests_keep_redacted_headers() {
+        let mut n = net();
+        let sent = json!({"requestId": "1", "request": {"url": "http://x/a",
+            "headers": {"authorization": "Bearer t", "Cookie": "s=1", "Accept": "*/*"}}});
+        let resp = json!({"requestId": "1", "response": {"url": "http://x/a", "status": 200,
+            "headers": {"Set-Cookie": "s=2", "Server": "n"}}});
+        let failed = json!({"requestId": "1", "errorText": "net::ERR_FAILED"});
+        on_network("Network.requestWillBeSent", &sent, &mut n);
+        assert!(on_network("Network.responseReceived", &resp, &mut n)
+            .0
+            .is_none());
+        let f = on_network("Network.loadingFailed", &failed, &mut n)
+            .0
+            .unwrap();
+        let req = f.request_headers.unwrap();
+        assert_eq!(req["authorization"], "[REDACTED]");
+        assert_eq!(req["Cookie"], "[REDACTED]");
+        assert_eq!(req["Accept"], "*/*");
+        let res = f.response_headers.unwrap();
+        assert_eq!(res["Set-Cookie"], "[REDACTED]");
+        assert_eq!(res["Server"], "n");
     }
 
     #[test]
