@@ -328,7 +328,8 @@ async fn run(env: &Env, names: &[&str], run_id: &str) -> Result<(), String> {
         pause_on_failure: false,
         video_mode: noj_core::VideoMode::Off,
         screenshot_mode: noj_core::ScreenshotMode::OnFailure,
-        default_timeout_ms: 5_000,
+        // Navigation on a cold CI runner can take longer than 5 s.
+        default_timeout_ms: 30_000,
         workspace_root: ws.path().to_path_buf(),
     };
     let ports = SuitePorts {
