@@ -1055,6 +1055,7 @@ impl Inner {
         let (session, frame) = self.current_frame()?;
         let arguments: Vec<Value> = args.into_iter().map(|v| json!({"value": v})).collect();
         let mut stale_retry = true;
+        let mut inject_retry = true;
         let r = loop {
             let ctx = self.world(b, &session, &frame).await?;
             let r = self
@@ -1071,6 +1072,25 @@ impl Inner {
                     }),
                 )
                 .await;
+            // The world is cached from its "created" event, which can arrive before the agent
+            // was injected into it (a tab that has just opened): inject, then call once more.
+            if inject_retry
+                && r.as_ref().is_ok_and(|r| {
+                    r.get("exceptionDetails").is_some()
+                        && exception_text(r).contains(&format!("reading '{func}'"))
+                })
+            {
+                inject_retry = false;
+                self.raw(
+                    b,
+                    Some(&session),
+                    "Runtime.evaluate",
+                    json!({"expression": self.source, "contextId": ctx}),
+                )
+                .await
+                .map_err(map_cdp)?;
+                continue;
+            }
             match r {
                 // A navigation replaced the document but the destroyed-context event has not been
                 // processed yet: drop the cached world and wait for the new one (once).
