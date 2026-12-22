@@ -294,3 +294,20 @@ fn icon_only_multi_date_picker_records_a_single_set_date() {
         );
     });
 }
+
+#[test]
+fn video_guard_hides_a_secret_typed_later_and_in_new_documents() {
+    each_browser(PAGES, |env| async move {
+        let d = env.driver().await;
+        d.navigate(&cx(30_000), &env.a("/rec")).await.unwrap();
+        let c = cx(8000);
+        d.set_video_guard(&c, &["s3cr3t".to_owned()]).await.unwrap();
+        for _ in 0..2 {
+            let user = one(&d, &css("#user")).await;
+            d.type_text(&c, &user, "s3cr3t").await.unwrap();
+            let style = d.attribute(&c, &user, "style").await.unwrap().unwrap();
+            assert!(style.contains("opacity(0)"), "{style}");
+            d.navigate(&cx(30_000), &env.a("/rec")).await.unwrap();
+        }
+    });
+}

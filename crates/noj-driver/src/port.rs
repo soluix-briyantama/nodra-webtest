@@ -289,6 +289,11 @@ pub trait BrowserDriver: Send + Sync {
         Ok(())
     }
 
+    /// Keeps `values` (secrets) invisible on every page until the screencast stops.
+    async fn set_video_guard(&self, _cx: &CallCtx, _values: &[String]) -> Result<(), DriverError> {
+        Ok(())
+    }
+
     /// Hides every element and input showing any of `values` (secrets) before a screenshot;
     /// an empty slice restores them.
     async fn set_value_mask(&self, _cx: &CallCtx, _values: &[String]) -> Result<(), DriverError> {

@@ -602,6 +602,10 @@ impl BrowserDriver for FakeDriver {
         self.begin(cx, "stop_picker", "").await
     }
 
+    async fn set_video_guard(&self, cx: &CallCtx, values: &[String]) -> Result<(), DriverError> {
+        self.begin(cx, "set_video_guard", &values.join(",")).await
+    }
+
     async fn set_value_mask(&self, cx: &CallCtx, values: &[String]) -> Result<(), DriverError> {
         self.begin(cx, "set_value_mask", &values.join(",")).await
     }

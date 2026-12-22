@@ -70,6 +70,10 @@ impl From<Stop> for StepError {
 }
 
 struct Engine {
+    /// Number of secrets hidden from the running video; `None` when no video is recorded.
+    video_guard: Option<usize>,
+    /// A secret could not be hidden, so the video must not be saved.
+    video_leaks: bool,
     ports: EnginePorts,
     req: RunRequest,
     masker: Arc<Masker>,
@@ -204,6 +208,8 @@ impl Engine {
         let seed = req.seed.unwrap_or(now_ms as u64);
         Self {
             cancel: ctl.cancel_token(),
+            video_guard: None,
+            video_leaks: false,
             ports,
             req,
             masker,
@@ -288,6 +294,7 @@ impl Engine {
                 cancel: CancellationToken::new(),
             };
             let _ = self.ports.driver.start_screencast(&cx).await;
+            self.video_guard = Some(0);
         }
         let download_dir = self.download_dir();
         if launched {
@@ -315,7 +322,7 @@ impl Engine {
                     VideoMode::OnFailure => status != RunStatus::Passed,
                     VideoMode::Always => true,
                 };
-                if should_save_video && !frames.is_empty() {
+                if should_save_video && !self.video_leaks && !frames.is_empty() {
                     let rel = self.video_rel_path();
                     let dest = self.req.workspace_root.join(&rel);
                     if let Some(parent) = dest.parent() {
@@ -795,6 +802,24 @@ impl Engine {
         self.emit(RunEvent::TryStepFinished { result });
     }
 
+    /// Hides newly resolved secrets from the running video; if that fails the video is dropped.
+    async fn guard_video(&mut self) {
+        let Some(guarded) = self.video_guard else {
+            return;
+        };
+        let values = self.masker.secret_values();
+        if values.len() == guarded {
+            return;
+        }
+        let cx = CallCtx {
+            deadline: Duration::from_secs(3),
+            cancel: self.cancel.clone(),
+        };
+        let applied = self.ports.driver.set_video_guard(&cx, &values).await;
+        self.video_guard = applied.is_ok().then_some(values.len());
+        self.video_leaks |= applied.is_err();
+    }
+
     fn load_referenced_secrets(
         &mut self,
         step: &Step,
@@ -883,6 +908,7 @@ impl Engine {
             return self.run_script_step(step, params).await;
         }
         self.load_referenced_secrets(step, params)?;
+        self.guard_video().await;
         self.dyn_ctx.now_utc_millis = self.ports.clock.now_utc_millis();
         let scope = VarScope {
             overrides: &self.req.cli_overrides,

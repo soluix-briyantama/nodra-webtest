@@ -255,13 +255,9 @@
   };
   const fire = (el, type) => el.dispatchEvent(new Event(type, { bubbles: true }));
 
-  let masked = [];
-  // Hides every element showing one of `values` for a screenshot; an empty list restores.
-  const maskValues = (values) => {
-    for (const [el, saved] of masked) for (const [prop, v, prio] of saved) el.style.setProperty(prop, v, prio);
-    masked = [];
-    const secrets = (values || []).filter(Boolean);
-    if (!secrets.length) return { ok: true };
+  // Elements showing one of `secrets`: fields by value, otherwise the smallest element whose text
+  // holds an occurrence.
+  const holders = (secrets) => {
     const shows = (s) => secrets.some((v) => s.includes(v));
     const hits = new Set();
     for (const el of allElements()) {
@@ -282,7 +278,17 @@
       for (const child of root.children) inner += visit(child);
       if (root.host && count(root.textContent || '') > inner) hits.add(root.host);
     }
-    for (const el of hits) {
+    return hits;
+  };
+
+  let masked = [];
+  // Hides every element showing one of `values` for a screenshot; an empty list restores.
+  const maskValues = (values) => {
+    for (const [el, saved] of masked) for (const [prop, v, prio] of saved) el.style.setProperty(prop, v, prio);
+    masked = [];
+    const secrets = (values || []).filter(Boolean);
+    if (!secrets.length) return { ok: true };
+    for (const el of holders(secrets)) {
       if (!el.style) continue;
       masked.push([el, ['transition', 'opacity'].map((p) => [p, el.style.getPropertyValue(p), el.style.getPropertyPriority(p)])]);
       el.style.setProperty('transition', 'none', 'important');
@@ -313,10 +319,30 @@
     return { ok: true };
   };
 
+  // Video: keeps secrets invisible for as long as the page lives. `filter` hides without changing
+  // what visibility checks, clicks or assertions see.
+  // ponytail: rescans the whole page on each change; only runs for video runs that use secrets.
+  let guarded = [];
+  const guard = () => {
+    for (const el of holders(guarded)) if (el.style) el.style.setProperty('filter', 'opacity(0)', 'important');
+  };
+  const guardValues = (values) => {
+    if (!guarded.length) {
+      new MutationObserver(guard).observe(document, { subtree: true, childList: true, characterData: true });
+      addEventListener('input', guard, true);
+      // Shadow-root changes and values set from script raise neither of the above.
+      setInterval(guard, 100);
+    }
+    guarded = [...new Set([...guarded, ...values.filter(Boolean)])];
+    guard();
+    return { ok: true };
+  };
+
   globalThis.__tl = {
     config,
     scrollStep,
     maskValues,
+    guardValues,
     query,
     waitActionable,
     describe: (id) => withEl(id, (el) => {

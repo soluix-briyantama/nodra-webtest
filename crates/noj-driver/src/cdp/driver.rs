@@ -218,6 +218,8 @@ struct Inner {
     /// Session the screencast currently runs on.
     screencast: Mutex<Option<String>>,
     video_frames: Mutex<crate::video::VideoFrameBuffer>,
+    /// Secrets hidden on every page while the screencast runs.
+    video_guard: Mutex<Vec<String>>,
     downloads: Mutex<DownloadState>,
     rate_limit_hits: std::sync::atomic::AtomicU32,
     task: Mutex<Option<JoinHandle<()>>>,
@@ -865,6 +867,7 @@ impl Inner {
         .await?;
         // Before the resume below, so a recorded document is armed from its start.
         self.arm_new_documents(b, session).await?;
+        self.guard_session(b, session).await?;
         self.raw(
             b,
             s,
@@ -878,8 +881,53 @@ impl Inner {
                 .await?;
         }
         self.ensure_world(b, session, frame).await?;
+        self.guard_session(b, session).await?;
         if lock(&self.recording).is_some() {
             self.arm_session(b, session).await?;
+        }
+        Ok(())
+    }
+
+    /// Hides the video-guard secrets in the current and all later documents of `session`.
+    // ponytail: the new-document scripts live until the browser closes, one per secret change.
+    async fn guard_session(&self, b: &Budget, session: &str) -> Result<(), CdpError> {
+        let values = lock(&self.video_guard).clone();
+        if values.is_empty() {
+            return Ok(());
+        }
+        let source = format!("globalThis.__tl.guardValues({})", json!(values));
+        self.raw(
+            b,
+            Some(session),
+            "Page.addScriptToEvaluateOnNewDocument",
+            json!({"source": source, "worldName": WORLD}),
+        )
+        .await?;
+        let contexts: Vec<i64> = lock(&self.worlds)
+            .iter()
+            .filter(|(k, _)| k.0 == session)
+            .map(|(_, v)| *v)
+            .collect();
+        for ctx in contexts {
+            let r = self
+                .raw(
+                    b,
+                    Some(session),
+                    "Runtime.evaluate",
+                    json!({"expression": source, "contextId": ctx}),
+                )
+                .await;
+            match r {
+                Ok(r) if r.get("exceptionDetails").is_some() => {
+                    return Err(CdpError::Protocol(exception_text(&r)));
+                }
+                // The document was replaced meanwhile; its successor runs the script above.
+                Err(CdpError::Remote { message, .. })
+                    if message.contains("Cannot find context") => {}
+                r => {
+                    r?;
+                }
+            }
         }
         Ok(())
     }
@@ -1513,6 +1561,7 @@ impl CdpDriver {
             parents: Mutex::new(HashMap::new()),
             attach: tokio::sync::Mutex::new(()),
             screencast: Mutex::new(None),
+            video_guard: Mutex::new(Vec::new()),
             video_frames: Mutex::new(crate::video::VideoFrameBuffer::with_capacity(
                 crate::video::MAX_VIDEO_FRAMES,
             )),
@@ -2383,6 +2432,18 @@ impl BrowserDriver for CdpDriver {
         }
     }
 
+    async fn set_video_guard(&self, cx: &CallCtx, values: &[String]) -> Result<(), DriverError> {
+        let (i, b) = (&self.inner, Budget::of(cx));
+        *lock(&i.video_guard) = values.to_vec();
+        let mut sessions: Vec<String> = lock(&i.worlds).keys().map(|k| k.0.clone()).collect();
+        sessions.sort_unstable();
+        sessions.dedup();
+        for session in sessions {
+            i.guard_session(&b, &session).await.map_err(map_cdp)?;
+        }
+        Ok(())
+    }
+
     async fn start_screencast(&self, cx: &CallCtx) -> Result<(), DriverError> {
         let b = Budget::of(cx);
         lock(&self.inner.video_frames).clear();
@@ -2396,6 +2457,7 @@ impl BrowserDriver for CdpDriver {
 
     async fn stop_screencast(&self, cx: &CallCtx) -> Result<Vec<Vec<u8>>, DriverError> {
         let b = Budget::of(cx);
+        lock(&self.inner.video_guard).clear();
         let Some(sess) = lock(&self.inner.screencast).take() else {
             return Ok(Vec::new());
         };
