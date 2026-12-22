@@ -21,6 +21,6 @@ steps:
       element: tujupan.login_submit
   - id: s5
     action: assert
-    value: /cashier
+    value: '/cashier(/?([?#]|$)|/[^l])'
     options:
-      check: urlContains
+      check: urlMatches

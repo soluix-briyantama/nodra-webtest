@@ -110,28 +110,9 @@ impl OpenWorkspace {
             }
         }
 
-        self.remove_downloads(&old_ids);
-
         Ok(PruneReport {
             runs_deleted,
             files_deleted,
         })
-    }
-
-    /// Best effort: removes the `{run_id}-{test_id}` download folders of deleted runs.
-    pub(crate) fn remove_downloads(&self, run_ids: &[String]) {
-        let fs = &*self.deps().fs;
-        let Ok(dir) = self.workspace_root().resolve(".noj-test/downloads") else {
-            return;
-        };
-        for entry in fs.read_dir(dir.abs()).unwrap_or_default() {
-            let owned = |id: &String| {
-                let rest = entry.name.strip_prefix(id.as_str());
-                rest.is_some_and(|r| r.starts_with('-'))
-            };
-            if entry.is_dir && run_ids.iter().any(owned) {
-                let _ = fs.remove_dir_all(&dir.abs().join(&entry.name));
-            }
-        }
     }
 }

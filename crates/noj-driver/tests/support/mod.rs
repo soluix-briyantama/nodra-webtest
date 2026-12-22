@@ -502,6 +502,15 @@ where
     F: Fn(Env) -> Fut,
     Fut: Future<Output = ()>,
 {
+    each_browser_within(Duration::from_secs(120), pages, f);
+}
+
+/// [`each_browser`] with a per-browser time limit, for long soak tests.
+pub fn each_browser_within<F, Fut>(limit: Duration, pages: &[(&str, &str)], f: F)
+where
+    F: Fn(Env) -> Fut,
+    Fut: Future<Output = ()>,
+{
     let found = browsers();
     if found.is_empty() {
         if std::env::var("NOJ_TEST_SKIP_L3").as_deref() == Ok("1") {
@@ -527,10 +536,9 @@ where
             browser: browser.clone(),
             site: Arc::new(Site::start(pages)),
         };
-        let res =
-            rt.block_on(async { tokio::time::timeout(Duration::from_secs(120), f(env)).await });
+        let res = rt.block_on(async { tokio::time::timeout(limit, f(env)).await });
         drop(browser);
-        assert!(res.is_ok(), "{}: test timed out after 120 s", exe.name);
+        assert!(res.is_ok(), "{}: test timed out after {limit:?}", exe.name);
     }
 }
 

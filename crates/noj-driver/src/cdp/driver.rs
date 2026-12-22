@@ -1797,7 +1797,12 @@ impl BrowserDriver for CdpDriver {
         text: &str,
     ) -> Result<(), DriverError> {
         let (i, b) = (&self.inner, Budget::of(cx));
-        i.agent_ok(&b, "focus", vec![json!(el.0)]).await?;
+        let v = i
+            .agent_ok(&b, "focusForType", vec![json!(el.0), json!(text)])
+            .await?;
+        if v.get("filled").and_then(Value::as_bool) == Some(true) {
+            return Ok(());
+        }
         let tab = i.tab_session()?;
         i.send(&b, Some(&tab), "Input.insertText", json!({"text": text}))
             .await?;
@@ -1883,6 +1888,13 @@ impl BrowserDriver for CdpDriver {
     async fn scroll_into_view(&self, cx: &CallCtx, el: &ElementRef) -> Result<(), DriverError> {
         self.inner
             .agent_ok(&Budget::of(cx), "center", vec![json!(el.0)])
+            .await
+            .map(|_| ())
+    }
+
+    async fn scroll_step(&self, cx: &CallCtx) -> Result<(), DriverError> {
+        self.inner
+            .agent_ok(&Budget::of(cx), "scrollStep", Vec::new())
             .await
             .map(|_| ())
     }

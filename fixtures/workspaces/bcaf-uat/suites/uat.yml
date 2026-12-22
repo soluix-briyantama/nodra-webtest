@@ -1,0 +1,9 @@
+# Run: noj-test run --suite uat --data data/uat.csv
+# Login runs once (setup); tests/uat-row.yml runs once per CSV row.
+schemaVersion: 1
+name: uat
+setup: login
+tests:
+  - uat-row
+environment: local
+workers: 1

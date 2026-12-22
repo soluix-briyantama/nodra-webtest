@@ -9,4 +9,4 @@ steps:
     action: assert
     value: /menu
     options:
-      check: urlContains
+      check: urlMatches

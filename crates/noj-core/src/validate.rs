@@ -105,11 +105,13 @@ fn issue(step: &Step, code: IssueCode, message: String) -> ValidationIssue {
 
 fn option_issues(step: &Step, issues: &mut Vec<ValidationIssue>) {
     match step.action {
+        // `download` is run by the step executor, not by `AssertCheck`.
         ActionKind::Assert
-            if step
-                .option_str("check")
-                .and_then(AssertCheck::from_name)
-                .is_none() =>
+            if step.option_str("check") != Some("download")
+                && step
+                    .option_str("check")
+                    .and_then(AssertCheck::from_name)
+                    .is_none() =>
         {
             let names: Vec<_> = AssertCheck::ALL.iter().map(|c| c.name()).collect();
             issues.push(issue(

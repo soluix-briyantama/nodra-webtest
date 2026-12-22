@@ -1,0 +1,25 @@
+# One result per row of data/uat.csv. A row whose visible_text starts with
+# NOT-AUTOMATED fails on purpose: it must not count as verified.
+schemaVersion: 1
+id: 01ARZ3NDEKTSV4RRFFQ69G5FC2
+name: UAT Row
+steps:
+  - id: s1
+    action: navigate
+    value: "{{base_url}}"
+  - id: s2
+    action: click
+    target:
+      locators:
+        - kind: text
+          value: "{{menu}}"
+          exact: true
+  - id: s3
+    action: assert
+    target:
+      locators:
+        - kind: css
+          value: body
+    value: "{{visible_text}}"
+    options:
+      check: textContains

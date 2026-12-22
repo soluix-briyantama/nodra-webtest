@@ -1,0 +1,10 @@
+schemaVersion: 1
+id: 01ARZ3NDEKTSV4RRFFQ69G5FC0
+name: BCAF UAT Acceptance
+settings:
+  timeoutMs: 10000
+variables:
+  base_url: http://127.0.0.1:4200
+secrets:
+  - uat_username
+  - uat_password

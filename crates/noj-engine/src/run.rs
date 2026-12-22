@@ -1,6 +1,7 @@
 //! Run loop: attempts, selection, step pipeline, `runTest` recursion, events.
 use std::collections::BTreeMap;
 use std::future::Future;
+use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::Arc;
 
@@ -148,7 +149,8 @@ fn step_placeholders(step: &Step) -> Vec<String> {
     names.into_iter().map(str::to_owned).collect()
 }
 
-/// Placeholders in `value`, `target.element`, locator string leaves and `options.args`.
+/// Placeholders in `value`, `target.element`, locator string leaves, `options.args` and, for
+/// widget steps, every option (`rowText`, `date`, ...).
 fn resolve_step(
     step: &Step,
     scope: &VarScope<'_>,
@@ -171,8 +173,11 @@ fn resolve_step(
             }
         }
     }
-    if let Some(args) = s.options.as_mut().and_then(|o| o.get_mut("args")) {
-        *args = resolve_json_with_dynamic(args, scope, dyn_ctx).map_err(unresolved)?;
+    let widget = s.action == ActionKind::Widget;
+    for (key, v) in s.options.iter_mut().flatten() {
+        if widget || key == "args" {
+            *v = resolve_json_with_dynamic(v, scope, dyn_ctx).map_err(unresolved)?;
+        }
     }
     Ok(s)
 }
@@ -284,8 +289,9 @@ impl Engine {
             };
             let _ = self.ports.driver.start_screencast(&cx).await;
         }
+        let download_dir = self.download_dir();
         if launched {
-            self.prepare_downloads().await;
+            self.prepare_downloads(&download_dir).await;
         }
         let (status, mut error) = match selected {
             Err(id) => (
@@ -340,6 +346,8 @@ impl Engine {
         }
         if launched {
             self.close_driver().await;
+            // Best effort, after the browser released the files (SEC-66).
+            let _ = self.ports.fs.remove_dir_all(&download_dir);
         }
         self.emit(RunEvent::Finished {
             status,
@@ -356,23 +364,31 @@ impl Engine {
         }
     }
 
-    /// Points the browser at a per-run download directory, so `assert download` sees files.
-    async fn prepare_downloads(&self) {
-        let rel = format!(
-            ".noj-test/downloads/{}-{}",
+    /// Per-run download folder in the OS temp folder, outside the workspace (R18.6, SEC-66).
+    fn download_dir(&self) -> PathBuf {
+        std::env::temp_dir().join(format!(
+            "noj-test-downloads-{}-{}",
             self.req.run_id,
             self.req.test.id.as_str()
-        );
-        let joined = self.req.workspace_root.join(rel);
-        let dir = std::path::absolute(&joined).unwrap_or(joined);
-        let _ = self.ports.fs.create_dir_all(&dir);
+        ))
+    }
+
+    /// Points the browser at the download folder, so `assert download` sees files.
+    async fn prepare_downloads(&self, dir: &Path) {
+        let _ = self.ports.fs.create_dir_all(dir);
+        // Windows temp is already per user; a Unix `/tmp` is shared.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700));
+        }
         let cx = CallCtx {
             deadline: Duration::from_secs(3),
             cancel: self.cancel.clone(),
         };
         // A failure only matters to a download assertion, which then fails by itself.
         let _ =
-            tokio::time::timeout(cx.deadline, self.ports.driver.set_download_dir(&cx, &dir)).await;
+            tokio::time::timeout(cx.deadline, self.ports.driver.set_download_dir(&cx, dir)).await;
     }
 
     /// `{run_id}-{test_id}-{attempt}-video.mp4`; suite retries run in a fresh engine with the
@@ -1276,14 +1292,21 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn download_dir_is_set_before_the_first_step() {
+    async fn download_dir_is_in_temp_set_before_the_first_step_and_removed() {
         let d = Arc::new(FakeDriver::new());
         let steps = vec![step("s1", ActionKind::Navigate, Some("about:blank"), None)];
         run_with(steps, d.clone()).await;
         let calls = d.calls();
         let at = |p: &str| calls.iter().position(|c| c.starts_with(p));
         assert!(at("set_download_dir ").unwrap() < at("navigate").unwrap());
-        assert!(calls[at("set_download_dir ").unwrap()].contains("r-01ARZ3NDEKTSV4RRFFQ69G5FAV"));
+        let dir = std::path::Path::new(
+            &calls[at("set_download_dir ").unwrap()]["set_download_dir ".len()..],
+        );
+        assert!(dir.starts_with(std::env::temp_dir()));
+        assert!(dir
+            .to_string_lossy()
+            .contains("r-01ARZ3NDEKTSV4RRFFQ69G5FAV"));
+        assert!(!dir.exists());
     }
 
     #[tokio::test(start_paused = true)]

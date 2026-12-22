@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Fixture react-multi-date-picker</title></head>
+<body>
+<div id="root"></div>
+<script>window.process = { env: {} };</script>
+<script src="/vendor/react.production.min.js"></script>
+<script src="/vendor/react-dom.production.min.js"></script>
+<script src="/vendor/react-date-object.js"></script>
+<script src="/vendor/react-element-popper.min.js"></script>
+<script src="/vendor/react-multi-date-picker.min.js"></script>
+<script src="/vendor/react-multi-date-picker-icon.min.js"></script>
+<script>
+// Same shapes as the CRM Portal: icon trigger (no input), full date, month only, year only.
+const h = React.createElement;
+const { DatePicker } = ReactMultiDatePicker;
+function Field({ id, props }) {
+  const [value, setValue] = React.useState(null);
+  return h('div', { id },
+    h(DatePicker, Object.assign({ value, onChange: setValue, render: h(window.Icon) }, props)),
+    h('output', null, value ? value.format('YYYY-MM-DD') : ''));
+}
+ReactDOM.createRoot(document.getElementById('root')).render(h('main', null,
+  h(Field, { id: 'day', props: {} }),
+  h(Field, { id: 'month', props: { onlyMonthPicker: true } }),
+  h(Field, { id: 'year', props: { onlyYearPicker: true } })));
+</script>
+</body>
+</html>

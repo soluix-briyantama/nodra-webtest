@@ -20,12 +20,14 @@
         <div class="ag-header-cell" col-id="code">Code</div>
         <div class="ag-header-cell" col-id="dealer">Dealer</div>
         <div class="ag-header-cell" col-id="action">Action</div>
+        <div class="ag-header-cell" col-id="active">Active</div>
       </div>
       <div class="ag-body-viewport" id="vp">
         <div class="ag-center-cols-container" id="rows"></div>
       </div>
     </div>
     <p id="clicked" role="status"></p>
+    <input id="echo" aria-label="Echo" />
   </main>
   <script>
     const ROW_H = 32;
@@ -50,6 +52,7 @@
           <div class="ag-cell" role="gridcell" col-id="code">${code}</div>
           <div class="ag-cell" role="gridcell" col-id="dealer">${dealer}</div>
           <div class="ag-cell" role="gridcell" col-id="action"><button type="button">Open ${code}</button></div>
+          <div class="ag-cell" role="gridcell" col-id="active"><input type="checkbox" disabled ${i % 2 ? '' : 'checked'}></div>
         `;
         row.querySelector('button').addEventListener('click', () => {
           document.getElementById('clicked').textContent = 'Opened ' + code;
@@ -57,8 +60,19 @@
         container.appendChild(row);
       }
     }
-    vp.addEventListener('scroll', render);
-    render();
+    // AG Grid draws rows on the next animation frame after a scroll, not inside the scroll handler.
+    vp.addEventListener('scroll', () => requestAnimationFrame(render));
+    // ?delay=ms simulates a server-side row model: loading overlay first, rows later.
+    const delay = Number(new URLSearchParams(location.search).get('delay'));
+    if (delay) {
+      const loading = document.createElement('div');
+      loading.className = 'ag-overlay-loading-center';
+      loading.textContent = 'Loading...';
+      vp.before(loading);
+      setTimeout(() => { loading.remove(); render(); }, delay);
+    } else {
+      render();
+    }
   </script>
 </body>
 </html>

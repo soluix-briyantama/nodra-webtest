@@ -1,0 +1,9 @@
+schemaVersion: 1
+name: local
+baseUrl: http://127.0.0.1:4200
+secrets:
+  - uat_username
+  - uat_password
+loginRateLimit:
+  maxLogins: 10
+  windowSeconds: 60

@@ -185,11 +185,17 @@ impl RecorderService {
                 self.ensure_context(&frame_path, tab_index, &mut out);
                 self.last_type = None;
                 let target = self.pick_target(candidates);
+                // A widget step without an op cannot replay: record the plain click instead.
+                let widget =
+                    widget.filter(|w| w.meta["op"].as_str().is_some_and(|s| !s.is_empty()));
                 let step = if let Some(w) = widget {
                     let mut opts = serde_json::Map::new();
                     opts.insert("adapter".into(), serde_json::Value::String(w.adapter_id));
                     if let serde_json::Value::Object(m) = w.meta {
-                        for (k, v) in m {
+                        for (k, mut v) in m {
+                            if let serde_json::Value::String(s) = &mut v {
+                                *s = self.masker.mask_str(s);
+                            }
                             opts.insert(k, v);
                         }
                     }
@@ -699,6 +705,31 @@ mod tests {
         assert_eq!(s[0].option_str("text"), Some("why"));
         assert_eq!(s[1].action, ActionKind::Click);
         assert_eq!(s[2].value.as_deref(), Some("a.txt|b.txt"));
+    }
+
+    #[test]
+    fn widget_hint_becomes_widget_options_only_with_an_op() {
+        let mut svc = RecorderService::new(String::new(), vec![], Arc::new(Masker::new()));
+        for meta in [
+            serde_json::json!({"op": "setDate", "date": "2026-12-15"}),
+            serde_json::json!({}),
+        ] {
+            svc.handle_raw(RawEvent::Click {
+                candidates: cand_css("#d"),
+                frame_path: vec![],
+                tab_index: 0,
+                widget: Some(noj_driver::recorder::WidgetHint {
+                    adapter_id: "mat-datepicker".into(),
+                    meta,
+                }),
+            });
+        }
+        let s = svc.steps();
+        assert_eq!(s[0].action, ActionKind::Widget);
+        assert_eq!(s[0].option_str("adapter"), Some("mat-datepicker"));
+        assert_eq!(s[0].option_str("op"), Some("setDate"));
+        assert_eq!(s[0].option_str("date"), Some("2026-12-15"));
+        assert_eq!(s[1].action, ActionKind::Click);
     }
 
     #[test]

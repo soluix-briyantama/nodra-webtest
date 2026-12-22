@@ -1,5 +1,6 @@
 //! One handler per action kind (Step semantics). Placeholders are already resolved.
 use std::collections::BTreeMap;
+use std::convert::Infallible;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -12,7 +13,7 @@ use noj_core::FileSystem;
 use noj_driver::port::{Actionability, ClickKind, ElementRef, FrameTarget, KeyPress, TabTarget};
 
 use crate::assertions::{assert_check, invalid, poll_sleep};
-use crate::ctx::{failed, map_driver_error, or_deadline, StepCx, StepError};
+use crate::ctx::{failed, locate_once, map_driver_error, or_deadline, Located, StepCx, StepError};
 use crate::evidence::{capture_screenshot, step_screenshot};
 use crate::resolve::{raw, resolve_actionable};
 use crate::waits::wait_for;
@@ -115,6 +116,24 @@ async fn act(
             Err(e) => return Err(map_driver_error(e)),
         }
     }
+}
+
+/// Scrolls lazy or virtual lists while no locator matches anything. It never completes: the
+/// resolving future beside it owns the outcome, including the not-found error.
+async fn reveal(cx: &StepCx<'_>, locators: &[Locator]) -> Infallible {
+    while poll_sleep(cx).await.is_ok() && !cx.remaining().is_zero() {
+        match locate_once(cx, locators).await {
+            Ok(Located::None { counts }) if counts.iter().all(|&n| n == 0) => {
+                let c = cx.call_ctx();
+                if cx.guard(&c, cx.driver.scroll_step(&c)).await.is_err() {
+                    break;
+                }
+            }
+            Ok(_) => {}
+            Err(_) => break,
+        }
+    }
+    std::future::pending().await
 }
 
 fn out(locator: Option<ResolvedLocator>) -> StepOutcome {
@@ -330,10 +349,18 @@ pub(crate) async fn execute(
             cx.guard(&c, d.press_key(&c, &kp)).await?;
             Ok(out(loc))
         }
-        A::ScrollTo => act(cx, rt, step, REACH, &Act::Scroll).await.map(out),
+        A::ScrollTo => {
+            let locators = locators_of(cx, step)?;
+            tokio::select! {
+                biased;
+                r = act(cx, rt, step, REACH, &Act::Scroll) => r.map(out),
+                never = reveal(cx, &locators) => match never {},
+            }
+        }
         A::UploadFile => {
             let paths = upload_paths(rt, value)?;
-            act(cx, rt, step, ACT, &Act::Upload(paths)).await.map(out)
+            // Dropzones keep their file input hidden.
+            act(cx, rt, step, REACH, &Act::Upload(paths)).await.map(out)
         }
         A::SwitchFrame => {
             let has_target = step.target.as_ref().is_some_and(|t| t.is_set());

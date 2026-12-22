@@ -484,7 +484,6 @@ impl OpenWorkspace {
             Ok(out)
         })?;
         let paths = paths.map_err(invalid)?;
-        self.remove_downloads(&[run_id.to_owned()]);
         // Every file is tried; the first failure is returned after the loop (the row is already gone).
         let mut first_err = None;
         for rel in paths {

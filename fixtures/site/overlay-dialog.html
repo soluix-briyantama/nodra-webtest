@@ -7,6 +7,8 @@
     @keyframes slideIn { from { transform: translateX(60px); } to { transform: translateX(0); } }
     .animating { animation: slideIn 180ms ease-out 1; }
     .infinite-spinner { animation: spin 1s linear infinite; }
+    @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    .fade { animation: fadeIn 400ms linear 1; }
     @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
   </style>
 </head>
@@ -17,6 +19,8 @@
     <p id="selected-branch" role="status"></p>
 
     <button type="button" id="open-dialog">Open confirm dialog</button>
+    <button type="button" id="open-menu" aria-haspopup="menu">Actions</button>
+    <p id="menu-result"></p>
     <button type="button" id="animated-btn" class="animating">Animated action</button>
     <span class="infinite-spinner" aria-label="Loading"></span>
   </main>
@@ -25,9 +29,29 @@
 
   <script>
     const portal = document.getElementById('portal-root');
+    // Counts clicks that landed while the overlay panel was still animating in.
+    document.body.dataset.earlyClicks = '0';
+    const noteEarly = (panel) => {
+      if (panel.getAnimations().some((a) => a.playState === 'running')) {
+        document.body.dataset.earlyClicks = String(Number(document.body.dataset.earlyClicks) + 1);
+      }
+    };
+    document.getElementById('open-menu').addEventListener('click', () => {
+      portal.innerHTML = `
+        <div role="menu" class="fade">
+          <button type="button" role="menuitem">Export</button>
+        </div>
+      `;
+      const menu = portal.querySelector('[role="menu"]');
+      portal.querySelector('[role="menuitem"]').addEventListener('click', () => {
+        noteEarly(menu);
+        document.getElementById('menu-result').textContent = 'Exported';
+        portal.innerHTML = '';
+      });
+    });
     document.getElementById('branch-trigger').addEventListener('click', () => {
       portal.innerHTML = `
-        <div role="listbox" aria-label="Branches">
+        <div role="listbox" aria-label="Branches" class="fade">
           <div role="option" tabindex="0">Jakarta Pusat</div>
           <div role="option" tabindex="0">Bandung</div>
           <div role="option" tabindex="0">Surabaya</div>
@@ -35,6 +59,7 @@
       `;
       portal.querySelectorAll('[role="option"]').forEach((opt) => {
         opt.addEventListener('click', () => {
+          noteEarly(opt.parentElement);
           document.getElementById('selected-branch').textContent = opt.textContent;
           portal.innerHTML = '';
         });
@@ -43,12 +68,13 @@
 
     document.getElementById('open-dialog').addEventListener('click', () => {
       portal.innerHTML = `
-        <div role="dialog" aria-modal="true" aria-label="Confirm submission">
+        <div role="dialog" aria-modal="true" aria-label="Confirm submission" class="fade">
           <p>Proceed with submission?</p>
           <button type="button" id="confirm-yes">Confirm</button>
         </div>
       `;
       portal.querySelector('#confirm-yes').addEventListener('click', () => {
+        noteEarly(portal.querySelector('[role="dialog"]'));
         portal.innerHTML = '<div role="status">Submission confirmed</div>';
       });
     });

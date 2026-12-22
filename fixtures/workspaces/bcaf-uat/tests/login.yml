@@ -1,0 +1,48 @@
+# Locators are unverified guesses: confirm them against the running app.
+schemaVersion: 1
+id: 01ARZ3NDEKTSV4RRFFQ69G5FC1
+name: UAT Login
+steps:
+  - id: s1
+    action: navigate
+    value: "{{base_url}}"
+  - id: s2
+    action: type
+    target:
+      locators:
+        - kind: label
+          value: Username
+          exact: false
+        - kind: placeholder
+          value: Username
+          exact: false
+    value: "{{uat_username}}"
+  - id: s3
+    action: type
+    target:
+      locators:
+        - kind: label
+          value: Password
+          exact: false
+        - kind: css
+          value: input[type="password"]
+    value: "{{uat_password}}"
+  - id: s4
+    action: click
+    target:
+      locators:
+        - kind: role
+          role: button
+          name: Login
+          exact: false
+        - kind: css
+          value: button[type="submit"]
+  - id: s5
+    action: waitFor
+    target:
+      locators:
+        - kind: css
+          value: input[type="password"]
+    options:
+      kind: element
+      state: detached

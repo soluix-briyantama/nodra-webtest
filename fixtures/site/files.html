@@ -10,6 +10,12 @@
   <input id="file-upload" type="file" />
   <div id="upload-status">No file selected</div>
 
+  <div id="dropzone" role="presentation" style="border: 2px dashed #999; padding: 16px">
+    <input type="file" style="display: none" />
+    <p>Drag files here, or click to select</p>
+  </div>
+  <div id="dropzone-status">Nothing dropped</div>
+
   <button id="download-btn" type="button">Download CSV Report</button>
   <script>
     const input = document.getElementById('file-upload');
@@ -17,6 +23,15 @@
     input.addEventListener('change', () => {
       const f = input.files && input.files[0];
       status.textContent = f ? `Uploaded: ${f.name} (${f.size} bytes)` : 'No file selected';
+    });
+
+    // Same DOM shape as react-dropzone: a clickable root around a hidden file input.
+    const zone = document.getElementById('dropzone');
+    const zoneInput = zone.querySelector('input');
+    zone.addEventListener('click', (e) => { if (e.target !== zoneInput) zoneInput.click(); });
+    zoneInput.addEventListener('change', async () => {
+      const f = zoneInput.files[0];
+      document.getElementById('dropzone-status').textContent = `Dropped: ${f.name}: ${await f.text()}`;
     });
 
     document.getElementById('download-btn').addEventListener('click', () => {

@@ -258,6 +258,11 @@ pub trait BrowserDriver: Send + Sync {
         Ok(())
     }
 
+    /// Scrolls every scroll container one step so lazy or virtual lists render more content.
+    async fn scroll_step(&self, _cx: &CallCtx) -> Result<(), DriverError> {
+        Ok(())
+    }
+
     /// Detects a known widget adapter for `el` (E16-S01).
     async fn detect_widget(
         &self,

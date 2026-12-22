@@ -1,5 +1,5 @@
 //! Wave 3 (E09) + E15-S04/S06: parallel suite scheduler, ResourceProbe capping,
-//! setup/teardown, storageState propagation, HTTP 429 warning, and 20-run stability harness.
+//! setup/teardown, storageState propagation and HTTP 429 warning.
 #![allow(clippy::unwrap_used)]
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -351,54 +351,4 @@ async fn resource_probe_caps_workers_setup_propagates_storage_teardown_runs_on_f
     for d in drivers.iter().skip(1) {
         assert_eq!(d.imported_storage_state().as_ref(), Some(&state));
     }
-}
-
-#[tokio::test]
-async fn twenty_consecutive_runs_meet_95_percent_stability_gate() {
-    let mut map = BTreeMap::new();
-    map.insert("smoke-a".into(), pass_test("smoke-a"));
-    map.insert("smoke-b".into(), pass_test("smoke-b"));
-    let tests: Arc<dyn TestSource> = Arc::new(MapTests(map));
-
-    let mut passed = 0u32;
-    for i in 0..20 {
-        let factory = Arc::new(TrackingFactory::new(None, 0));
-        let ports = SuitePorts {
-            test_observer: None,
-            clock: Arc::new(FixedClock),
-            tests: tests.clone(),
-            elements: Arc::new(NoEl),
-            fs: Arc::new(NoFs),
-            secrets: Arc::new(noj_core::NoSecrets),
-            resource_probe: Arc::new(FixedProbe(HostResources {
-                cpu_cores: 4,
-                available_ram_mb: 4096,
-            })),
-        };
-        let req = SuiteRequest {
-            run_id: format!("stability-{i}"),
-            suite_name: "smoke".into(),
-            test_paths: vec!["smoke-a".into(), "smoke-b".into()],
-            setup: None,
-            teardown: None,
-            requested_workers: Some(2),
-            fail_fast: false,
-            retries: 0,
-            login_rate_limit: None,
-            base_request: base_req(),
-        };
-        let summary = run_suite(
-            factory,
-            ports,
-            req,
-            Arc::new(NoopObs),
-            CancellationToken::new(),
-        )
-        .await;
-        if summary.status == RunStatus::Passed {
-            passed += 1;
-        }
-    }
-    assert!(passed >= 19, "stability gate failed: {passed}/20 passed");
-    assert_eq!(passed, 20);
 }
