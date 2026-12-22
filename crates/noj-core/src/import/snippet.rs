@@ -4,7 +4,7 @@ use serde_json::Value;
 use crate::ports::ElementSource;
 use crate::testcase::{ActionKind, Locator, Step, Test};
 
-use super::{SkippedStep, SnippetExport};
+use super::{locator_value, SkippedStep, SnippetExport};
 
 fn first_locator(step: &Step, elements: &dyn ElementSource) -> Option<Locator> {
     let t = step.target.as_ref()?;
@@ -50,9 +50,12 @@ fn pw_locator(loc: &Locator) -> String {
         "text" => format!("page.getByText({})", js_str(&s(loc, "text"))),
         "xpath" => format!(
             "page.locator({})",
-            js_str(&format!("xpath={}", s(loc, "expression")))
+            js_str(&format!("xpath={}", locator_value(loc).unwrap_or_default()))
         ),
-        _ => format!("page.locator({})", js_str(&s(loc, "selector"))),
+        _ => format!(
+            "page.locator({})",
+            js_str(locator_value(loc).unwrap_or_default())
+        ),
     }
 }
 
@@ -64,15 +67,16 @@ fn py_locator(loc: &Locator) -> String {
         ),
         "xpath" => format!(
             "driver.find_element(By.XPATH, {})",
-            js_str(&s(loc, "expression"))
+            js_str(locator_value(loc).unwrap_or_default())
         ),
         _ => {
-            let sel = loc
-                .extra
-                .get("selector")
-                .or_else(|| loc.extra.get("text"))
-                .or_else(|| loc.extra.get("name"))
-                .and_then(Value::as_str)
+            let sel = locator_value(loc)
+                .or_else(|| {
+                    loc.extra
+                        .get("text")
+                        .or_else(|| loc.extra.get("name"))
+                        .and_then(Value::as_str)
+                })
                 .unwrap_or("*");
             format!("driver.find_element(By.CSS_SELECTOR, {})", js_str(sel))
         }

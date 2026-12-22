@@ -93,7 +93,7 @@ fn target_from_katalon_arg(arg: &str) -> Option<Target> {
         let key = obj.replace('/', ".");
         let mut extra = Map::new();
         extra.insert(
-            "selector".into(),
+            "value".into(),
             Value::String(format!("[data-katalon-object=\"{}\"]", key)),
         );
         return Some(Target {
@@ -106,7 +106,7 @@ fn target_from_katalon_arg(arg: &str) -> Option<Target> {
         });
     }
     let mut extra = Map::new();
-    extra.insert("selector".into(), Value::String(unquote(trimmed)));
+    extra.insert("value".into(), Value::String(unquote(trimmed)));
     Some(Target {
         element: None,
         locators: Some(vec![Locator {

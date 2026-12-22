@@ -80,9 +80,6 @@ pub fn save_suite(
         return Err(StoreError::InvalidArgument(issues.join("; ")));
     }
     let rel = suite_rel(&suite.name)?;
-    let dir_abs = root.resolve(SUITES_DIR)?.abs().to_path_buf();
-    fs.create_dir_all(&dir_abs)
-        .map_err(|e| StoreError::io(&dir_abs, e))?;
     let mut to_save = suite.clone();
     to_save.schema_version = SUITE_SCHEMA_VERSION;
     let yaml = to_yaml(&to_save)?;
@@ -106,6 +103,7 @@ pub fn delete_suite(
 }
 
 /// Resolves a suite to an ordered list of workspace test paths.
+/// A tag suite fails on any test it cannot load, since that test's tags are unknown.
 pub fn resolve_suite_tests(
     root: &WorkspaceRoot,
     fs: &dyn FileSystem,
@@ -120,13 +118,38 @@ pub fn resolve_suite_tests(
     let summaries = test_files::list_tests(fs, root)?;
     let mut matched = Vec::new();
     for s in summaries {
-        if let Ok((test_files::TestLoad::Current(t), _, _)) =
-            test_files::read_test(fs, root, &s.path)
-        {
-            if match_tag_expression(expr, &t.tags) {
-                matched.push(s.path);
+        match test_files::read_test(fs, root, &s.path)?.0 {
+            test_files::TestLoad::Current(t) => {
+                if match_tag_expression(expr, &t.tags) {
+                    matched.push(s.path);
+                }
+            }
+            test_files::TestLoad::Newer { found, .. } => {
+                return Err(StoreError::UnsupportedSchemaVersion {
+                    path: s.path,
+                    found,
+                    supported: noj_core::TEST_SCHEMA_VERSION,
+                })
             }
         }
     }
     Ok(matched)
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use crate::StdFileSystem;
+
+    #[test]
+    fn tag_suite_reports_unloadable_test() {
+        let d = tempfile::tempdir().unwrap();
+        std::fs::create_dir(d.path().join("tests")).unwrap();
+        std::fs::write(d.path().join("tests/broken.yml"), "action: [oops").unwrap();
+        let root = WorkspaceRoot::open(d.path()).unwrap();
+        let suite: SuiteFile =
+            from_yaml("s.yml", "schemaVersion: 1\nname: s\ntagExpression: smoke\n").unwrap();
+        assert!(resolve_suite_tests(&root, &StdFileSystem, &suite).is_err());
+    }
 }

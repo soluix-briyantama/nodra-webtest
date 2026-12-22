@@ -40,21 +40,21 @@ fn parse_side_target(raw: &str) -> Option<Target> {
     }
     let loc = if let Some(id) = t.strip_prefix("id=") {
         let mut extra = Map::new();
-        extra.insert("selector".into(), Value::String(format!("#{id}")));
+        extra.insert("value".into(), Value::String(format!("#{id}")));
         Locator {
             kind: "css".into(),
             extra,
         }
     } else if let Some(css) = t.strip_prefix("css=") {
         let mut extra = Map::new();
-        extra.insert("selector".into(), Value::String(css.to_owned()));
+        extra.insert("value".into(), Value::String(css.to_owned()));
         Locator {
             kind: "css".into(),
             extra,
         }
     } else if let Some(xp) = t.strip_prefix("xpath=") {
         let mut extra = Map::new();
-        extra.insert("expression".into(), Value::String(xp.to_owned()));
+        extra.insert("value".into(), Value::String(xp.to_owned()));
         Locator {
             kind: "xpath".into(),
             extra,
@@ -71,7 +71,7 @@ fn parse_side_target(raw: &str) -> Option<Target> {
     } else if let Some(name) = t.strip_prefix("name=") {
         let mut extra = Map::new();
         extra.insert(
-            "selector".into(),
+            "value".into(),
             Value::String(format!("[name=\"{}\"]", name.replace('"', "\\\""))),
         );
         Locator {
@@ -80,14 +80,14 @@ fn parse_side_target(raw: &str) -> Option<Target> {
         }
     } else if t.starts_with("//") || t.starts_with(".//") {
         let mut extra = Map::new();
-        extra.insert("expression".into(), Value::String(t.to_owned()));
+        extra.insert("value".into(), Value::String(t.to_owned()));
         Locator {
             kind: "xpath".into(),
             extra,
         }
     } else {
         let mut extra = Map::new();
-        extra.insert("selector".into(), Value::String(t.to_owned()));
+        extra.insert("value".into(), Value::String(t.to_owned()));
         Locator {
             kind: "css".into(),
             extra,
@@ -359,7 +359,13 @@ pub fn parse_side_json(src: &str) -> Result<ImportReport, ImportError> {
             }
         }
 
-        let rel = format!("tests/{}.yml", slugify_name(&name));
+        let stem = slugify_name(&name);
+        let mut rel = format!("tests/{stem}.yml");
+        let mut n = 2;
+        while report.tests.iter().any(|(r, _)| *r == rel) {
+            rel = format!("tests/{stem}-{n}.yml");
+            n += 1;
+        }
         report.tests.push((rel, test));
     }
 
@@ -369,6 +375,25 @@ pub fn parse_side_json(src: &str) -> Result<ImportReport, ImportError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dedupes_slugs_and_writes_value_key() {
+        let side = r#"{"tests":[
+            {"name":"ログイン","commands":[{"command":"click","target":"id=a","value":""}]},
+            {"name":"ログアウト","commands":[{"command":"click","target":"xpath=//b","value":""}]}
+        ]}"#;
+        let rep = parse_side_json(side).unwrap();
+        let rels: Vec<&str> = rep.tests.iter().map(|(p, _)| p.as_str()).collect();
+        assert_eq!(
+            rels,
+            ["tests/imported-test.yml", "tests/imported-test-2.yml"]
+        );
+        for ((_, test), want) in rep.tests.iter().zip(["#a", "//b"]) {
+            let target = test.steps[0].target.as_ref().unwrap();
+            let loc = &target.locators.as_ref().unwrap()[0];
+            assert_eq!(loc.extra.get("value").and_then(Value::as_str), Some(want));
+        }
+    }
 
     #[test]
     fn parses_side_commands_and_reports_unmapped() {

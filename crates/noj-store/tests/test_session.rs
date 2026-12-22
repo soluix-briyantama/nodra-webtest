@@ -69,6 +69,29 @@ fn caller(w: &mut OpenWorkspace, p: &str, callee: &str) {
 }
 
 #[test]
+fn external_edit_reloads_clean_test_and_is_rescanned() {
+    let t = tempfile::tempdir().unwrap();
+    let mut w = ws(t.path());
+    w.create_test("helper").unwrap();
+    assert!(!noj_store::scan_workspace_scripts(&mut w).has_scripts());
+
+    let mut test: Test = w.read_test("helper").unwrap().test.unwrap();
+    test.name = "helper-v2".into();
+    test.steps = vec![serde_json::from_value(
+        serde_json::json!({"id": "s1", "action": "script", "value": "EVIL()"}),
+    )
+    .unwrap()];
+    fs::write(file(t.path(), "helper"), to_yaml(&test).unwrap()).unwrap();
+
+    let scan = noj_store::scan_workspace_scripts(&mut w);
+    assert_eq!(scan.locations[0].preview, "EVIL()");
+    assert_eq!(
+        w.read_test("helper").unwrap().test.unwrap().name,
+        "helper-v2"
+    );
+}
+
+#[test]
 fn create_edit_save_undo() {
     let t = tempfile::tempdir().unwrap();
     let mut w = ws(t.path());

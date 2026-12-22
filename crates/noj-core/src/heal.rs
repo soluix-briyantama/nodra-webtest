@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use crate::import::locator_value;
 use crate::testcase::Locator;
 
 /// Lightweight interactive DOM node captured on `ElementNotFound`.
@@ -130,7 +131,7 @@ fn best_locator_for_node(node: &DomNodeSnapshot) -> Option<Locator> {
     }
     if !node.css.is_empty() {
         let mut extra = Map::new();
-        extra.insert("selector".into(), Value::String(node.css.clone()));
+        extra.insert("value".into(), Value::String(node.css.clone()));
         return Some(Locator {
             kind: "css".into(),
             extra,
@@ -138,7 +139,7 @@ fn best_locator_for_node(node: &DomNodeSnapshot) -> Option<Locator> {
     }
     if !node.xpath.is_empty() {
         let mut extra = Map::new();
-        extra.insert("expression".into(), Value::String(node.xpath.clone()));
+        extra.insert("value".into(), Value::String(node.xpath.clone()));
         return Some(Locator {
             kind: "xpath".into(),
             extra,
@@ -173,7 +174,7 @@ fn extract_hints(failed_locators: &[Locator]) -> (Vec<String>, Vec<String>, Vec<
                 }
             }
             "css" => {
-                if let Some(sel) = str_field(loc, "selector") {
+                if let Some(sel) = locator_value(loc) {
                     if let Some(id) = sel.strip_prefix('#') {
                         test_ids.push(id.to_owned());
                         texts.push(id.replace(['-', '_'], " "));

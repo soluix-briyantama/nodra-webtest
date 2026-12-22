@@ -46,35 +46,33 @@ pub fn scan_workspace_scripts(ws: &mut OpenWorkspace) -> ScriptScan {
     if let Ok(mut tests) = ws.list_tests() {
         tests.sort_by(|a, b| a.path.cmp(&b.path));
         for summary in tests {
-            if let Ok(view) = ws.read_test(&summary.path) {
-                if let Some(test) = view.test {
-                    for step in &test.steps {
-                        if step.action == ActionKind::Script {
-                            let code = step.value.as_deref().unwrap_or_default();
-                            let preview: String = code
-                                .lines()
-                                .map(str::trim)
-                                .find(|l| !l.is_empty())
-                                .unwrap_or("(empty script)")
-                                .chars()
-                                .take(80)
-                                .collect();
-                            material.push_str(&summary.path);
+            for test in ws.test_versions(&summary.path) {
+                for step in &test.steps {
+                    if step.action == ActionKind::Script {
+                        let code = step.value.as_deref().unwrap_or_default();
+                        let preview: String = code
+                            .lines()
+                            .map(str::trim)
+                            .find(|l| !l.is_empty())
+                            .unwrap_or("(empty script)")
+                            .chars()
+                            .take(80)
+                            .collect();
+                        material.push_str(&summary.path);
+                        material.push('\0');
+                        material.push_str(&step.id);
+                        material.push('\0');
+                        material.push_str(code);
+                        material.push('\0');
+                        if let Ok(opts) = serde_json::to_string(&step.options) {
+                            material.push_str(&opts);
                             material.push('\0');
-                            material.push_str(&step.id);
-                            material.push('\0');
-                            material.push_str(code);
-                            material.push('\0');
-                            if let Ok(opts) = serde_json::to_string(&step.options) {
-                                material.push_str(&opts);
-                                material.push('\0');
-                            }
-                            locations.push(ScriptLocation {
-                                test_path: summary.path.clone(),
-                                step_id: step.id.clone(),
-                                preview,
-                            });
                         }
+                        locations.push(ScriptLocation {
+                            test_path: summary.path.clone(),
+                            step_id: step.id.clone(),
+                            preview,
+                        });
                     }
                 }
             }
@@ -134,12 +132,6 @@ impl WorkspaceTrustStore {
     }
 
     fn save(&self, file: &TrustFile) -> Result<(), StoreError> {
-        if let Some(parent) = self.file.parent() {
-            self.fs.create_dir_all(parent).map_err(|e| StoreError::Io {
-                path: parent.to_path_buf(),
-                source: e,
-            })?;
-        }
         let body = serde_json::to_string_pretty(file)
             .map_err(|e| StoreError::InvalidArgument(e.to_string()))?;
         atomic_write(&*self.fs, &self.file, body.as_bytes())

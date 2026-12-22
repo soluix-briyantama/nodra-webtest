@@ -10,6 +10,10 @@ static COUNTER: AtomicU64 = AtomicU64::new(0);
 
 // ponytail: no parent-directory fsync after rename; power loss can revert to the old file, never a half file; add dir fsync if durability is revisited.
 pub fn atomic_write(fs: &dyn FileSystem, target: &Path, bytes: &[u8]) -> Result<(), StoreError> {
+    if let Some(parent) = target.parent().filter(|p| !p.as_os_str().is_empty()) {
+        fs.create_dir_all(parent)
+            .map_err(|e| StoreError::io(parent, e))?;
+    }
     let name = target
         .file_name()
         .ok_or_else(|| StoreError::InvalidArgument("target has no file name".into()))?
@@ -135,6 +139,14 @@ mod tests {
         atomic_write(&StdFileSystem, &t, b"new").unwrap();
         assert_eq!(std::fs::read(&t).unwrap(), b"new");
         assert_eq!(names(d.path()), ["x.yml"]);
+    }
+
+    #[test]
+    fn creates_missing_parent_folders() {
+        let d = tempfile::tempdir().unwrap();
+        let t = d.path().join("tests").join("auth").join("login.yml");
+        atomic_write(&StdFileSystem, &t, b"new").unwrap();
+        assert_eq!(std::fs::read(&t).unwrap(), b"new");
     }
 
     #[test]

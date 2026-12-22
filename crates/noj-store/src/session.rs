@@ -648,15 +648,51 @@ impl OpenWorkspace {
         self.view(&path, &rel)
     }
 
+    /// Opens `path`, or re-reads it when the cached copy has no unsaved edits and the file
+    /// changed on disk. A cached test whose file was deleted stays cached.
     pub fn read_test(&mut self, path: &str) -> Result<TestView, StoreError> {
         let rel = self.test_key(path)?;
-        if !self.open_tests.contains_key(path) {
+        let cached = self.open_tests.contains_key(path);
+        if !cached || (!self.reg()?.is_dirty(&rel) && self.changed_on_disk(&rel)?) {
             let (load, hash, text) = test_files::read_test(&*self.deps.fs, &self.root, path)?;
             self.reg()?.set_baseline(&rel, hash);
             self.open_tests
                 .insert(path.to_owned(), Self::to_open(load, text));
         }
         self.view(path, &rel)
+    }
+
+    /// True when the file exists and its hash differs from the registry baseline.
+    fn changed_on_disk(&self, rel: &str) -> Result<bool, StoreError> {
+        let abs = self.root.resolve(rel)?.abs().to_path_buf();
+        match self.deps.fs.read(&abs) {
+            Ok(b) => Ok(self.reg()?.baseline(rel) != Some(hash_bytes(&b))),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+            Err(e) => Err(StoreError::io(&abs, e)),
+        }
+    }
+
+    /// Every version of `path` a run could execute, for the script trust scan: the open copy
+    /// (a run's main test) and, if it has unsaved edits, also the disk content (what
+    /// `runTest` callers load).
+    pub(crate) fn test_versions(&mut self, path: &str) -> Vec<Test> {
+        // An unreadable file keeps the cached copy runnable, so it must still be scanned.
+        let (open, dirty) = match self.read_test(path) {
+            Ok(view) => (view.test, view.dirty),
+            Err(_) => (
+                self.open_tests.get(path).and_then(|o| o.test.clone()),
+                false,
+            ),
+        };
+        let mut versions: Vec<Test> = open.into_iter().collect();
+        if dirty {
+            if let Ok((TestLoad::Current(t), _, _)) =
+                test_files::read_test(&*self.deps.fs, &self.root, path)
+            {
+                versions.push(*t);
+            }
+        }
+        versions
     }
 
     pub fn apply_edit(

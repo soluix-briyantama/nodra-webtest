@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::element::ElementEntry;
-use crate::testcase::Test;
+use crate::testcase::{Locator, Test};
 
 pub mod katalon;
 pub mod side;
@@ -61,6 +61,14 @@ pub struct SnippetExport {
     pub code: String,
     pub lossy: bool,
     pub skipped_steps: Vec<SkippedStep>,
+}
+
+/// Selector or expression of a `css`/`xpath` locator. The key is `value`; `selector` and
+/// `expression` are what older imports and heals wrote.
+pub fn locator_value(loc: &Locator) -> Option<&str> {
+    ["value", "selector", "expression"]
+        .iter()
+        .find_map(|k| loc.extra.get(*k)?.as_str())
 }
 
 pub(crate) fn slugify_name(name: &str) -> String {
