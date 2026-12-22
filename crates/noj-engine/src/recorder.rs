@@ -134,7 +134,8 @@ impl RecorderService {
         }
         if frame_path != self.active_frame.as_slice() {
             self.last_type = None;
-            if frame_path.is_empty() {
+            // switchFrame enters relative to the current frame, so leave the old one first.
+            if !self.active_frame.is_empty() {
                 let step = Step {
                     id: self.alloc_id(),
                     action: ActionKind::SwitchFrame,
@@ -146,24 +147,23 @@ impl RecorderService {
                 };
                 self.steps.push(step.clone());
                 out.push(RecorderEvent::StepAdded { step });
-            } else {
-                for loc in frame_path {
-                    let step = Step {
-                        id: self.alloc_id(),
-                        action: ActionKind::SwitchFrame,
-                        target: Some(Target {
-                            element: None,
-                            locators: Some(vec![loc.clone()]),
-                            extra: Default::default(),
-                        }),
-                        value: None,
-                        options: None,
-                        enabled: true,
+            }
+            for loc in frame_path {
+                let step = Step {
+                    id: self.alloc_id(),
+                    action: ActionKind::SwitchFrame,
+                    target: Some(Target {
+                        element: None,
+                        locators: Some(vec![loc.clone()]),
                         extra: Default::default(),
-                    };
-                    self.steps.push(step.clone());
-                    out.push(RecorderEvent::StepAdded { step });
-                }
+                    }),
+                    value: None,
+                    options: None,
+                    enabled: true,
+                    extra: Default::default(),
+                };
+                self.steps.push(step.clone());
+                out.push(RecorderEvent::StepAdded { step });
             }
             self.active_frame = frame_path.to_vec();
         }
@@ -398,7 +398,7 @@ impl RecorderService {
                     id: self.alloc_id(),
                     action: ActionKind::UploadFile,
                     target: self.pick_target(candidates),
-                    value: Some(files.join(",")),
+                    value: Some(files.join("|")),
                     options: None,
                     enabled: true,
                     extra: Default::default(),
@@ -409,26 +409,49 @@ impl RecorderService {
             RawEvent::Dialog {
                 accept,
                 prompt_text,
-                tab_index,
+                // A dialog has no context of its own: it arms whatever tab the next step hits.
+                tab_index: _,
             } => {
-                self.ensure_context(&[], tab_index, &mut out);
                 self.last_type = None;
-                let mut opts = serde_json::Map::new();
-                opts.insert(
-                    "action".into(),
-                    serde_json::Value::String(if accept { "accept" } else { "dismiss" }.into()),
-                );
+                let options = prompt_text.map(|t| {
+                    let mut opts = serde_json::Map::new();
+                    opts.insert("text".into(), self.masker.mask_str(&t).into());
+                    opts
+                });
                 let step = Step {
                     id: self.alloc_id(),
                     action: ActionKind::HandleDialog,
                     target: None,
-                    value: prompt_text.map(|t| self.masker.mask_str(&t)),
-                    options: Some(opts),
+                    value: Some(if accept { "accept" } else { "dismiss" }.into()),
+                    options,
                     enabled: true,
                     extra: Default::default(),
                 };
+                // Replay arms the answer in advance, so it goes before the step that opened the dialog.
+                // ponytail: one armed slot, a single step opening two dialogs keeps only the last answer
+                let trigger = self.steps.pop_if(|s| {
+                    matches!(
+                        s.action,
+                        ActionKind::Click
+                            | ActionKind::DoubleClick
+                            | ActionKind::Check
+                            | ActionKind::Uncheck
+                            | ActionKind::SelectOption
+                            | ActionKind::PressKey
+                            | ActionKind::Widget
+                    )
+                });
+                if let Some(t) = &trigger {
+                    out.push(RecorderEvent::StepRemoved {
+                        step_id: t.id.clone(),
+                    });
+                }
                 self.steps.push(step.clone());
                 out.push(RecorderEvent::StepAdded { step });
+                if let Some(step) = trigger {
+                    self.steps.push(step.clone());
+                    out.push(RecorderEvent::StepAdded { step });
+                }
             }
             RawEvent::TabOpened { tab_index, .. } => {
                 self.ensure_context(&[], tab_index, &mut out);
@@ -648,6 +671,50 @@ mod tests {
         assert!(p2.is_empty());
         assert_eq!(svc.steps().len(), 2);
         assert_eq!(svc.steps()[1].value.as_deref(), Some("{{admin_password}}"));
+    }
+
+    #[test]
+    fn dialog_precedes_its_trigger_and_uploads_join_with_pipe() {
+        let mut svc = RecorderService::new(String::new(), vec![], Arc::new(Masker::new()));
+        svc.handle_raw(RawEvent::Click {
+            candidates: cand_css("#del"),
+            frame_path: vec![],
+            tab_index: 0,
+            widget: None,
+        });
+        svc.handle_raw(RawEvent::Dialog {
+            accept: false,
+            prompt_text: Some("why".into()),
+            tab_index: 0,
+        });
+        svc.handle_raw(RawEvent::UploadFile {
+            candidates: cand_css("#f"),
+            files: vec!["a.txt".into(), "b.txt".into()],
+            frame_path: vec![],
+            tab_index: 0,
+        });
+        let s = svc.steps();
+        assert_eq!(s[0].action, ActionKind::HandleDialog);
+        assert_eq!(s[0].value.as_deref(), Some("dismiss"));
+        assert_eq!(s[0].option_str("text"), Some("why"));
+        assert_eq!(s[1].action, ActionKind::Click);
+        assert_eq!(s[2].value.as_deref(), Some("a.txt|b.txt"));
+    }
+
+    #[test]
+    fn leaves_the_old_frame_before_entering_another() {
+        let mut svc = RecorderService::new(String::new(), vec![], Arc::new(Masker::new()));
+        for frame in ["iframe#a", "iframe#b"] {
+            svc.handle_raw(RawEvent::Click {
+                candidates: cand_css("#x"),
+                frame_path: vec![Locator::css(frame)],
+                tab_index: 0,
+                widget: None,
+            });
+        }
+        // enter a, click, top, enter b, click
+        assert_eq!(svc.steps().len(), 5);
+        assert_eq!(svc.steps()[2].value.as_deref(), Some("top"));
     }
 
     #[test]

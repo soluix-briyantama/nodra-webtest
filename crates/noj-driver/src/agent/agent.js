@@ -78,8 +78,9 @@
     const alt = el.getAttribute('alt');
     if (alt) return norm(alt);
     const title = el.getAttribute('title');
-    const isPw = el.localName === 'input' && (el.getAttribute('type') || '').toLowerCase() === 'password';
-    const own = norm(el.localName === 'input' ? (isPw ? '' : el.value) : el.textContent);
+    // A typed value is never a name: it changes per keystroke and may be a secret.
+    const own = norm(el.localName === 'input' ? (/^(button|submit|reset)$/i.test(el.type) ? el.value : '')
+      : el.localName === 'textarea' ? '' : el.textContent);
     return own || norm(title);
   };
 
@@ -128,12 +129,12 @@
       }
       case 'css': {
         const out = [];
-        for (const r of roots()) out.push(...r.querySelectorAll(String(loc.value)));
+        for (const r of roots()) out.push(...r.querySelectorAll(String(loc.value ?? loc.selector)));
         return out;
       }
       case 'xpath': {
         // light DOM only
-        const snap = document.evaluate(String(loc.value), document, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);
+        const snap = document.evaluate(String(loc.value ?? loc.expression), document, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);
         const out = [];
         for (let i = 0; i < snap.snapshotLength; i++) {
           const n = snap.snapshotItem(i);
@@ -253,8 +254,45 @@
   };
   const fire = (el, type) => el.dispatchEvent(new Event(type, { bubbles: true }));
 
+  let masked = [];
+  // Hides every element showing one of `values` for a screenshot; an empty list restores.
+  const maskValues = (values) => {
+    for (const [el, saved] of masked) for (const [prop, v, prio] of saved) el.style.setProperty(prop, v, prio);
+    masked = [];
+    const secrets = (values || []).filter(Boolean);
+    if (!secrets.length) return { ok: true };
+    const shows = (s) => secrets.some((v) => s.includes(v));
+    const hits = new Set();
+    for (const el of allElements()) {
+      if (/^(input|textarea|select)$/.test(el.localName) && shows(String(el.value))) hits.add(el);
+    }
+    // Hits the smallest element whose text holds an occurrence, also one split across child tags.
+    const count = (s) => secrets.reduce((n, v) => n + s.split(v).length - 1, 0);
+    const visit = (el) => {
+      const total = count(el.textContent || '');
+      if (!total) return 0;
+      let inner = 0;
+      for (const child of el.children) inner += visit(child);
+      if (total > inner) hits.add(el.closest('select') || el);
+      return total;
+    };
+    for (const root of roots()) {
+      let inner = 0;
+      for (const child of root.children) inner += visit(child);
+      if (root.host && count(root.textContent || '') > inner) hits.add(root.host);
+    }
+    for (const el of hits) {
+      if (!el.style) continue;
+      masked.push([el, ['transition', 'opacity'].map((p) => [p, el.style.getPropertyValue(p), el.style.getPropertyPriority(p)])]);
+      el.style.setProperty('transition', 'none', 'important');
+      el.style.setProperty('opacity', '0', 'important');
+    }
+    return { ok: true };
+  };
+
   globalThis.__tl = {
     config,
+    maskValues,
     query,
     waitActionable,
     describe: (id) => withEl(id, (el) => {
@@ -409,7 +447,6 @@
     const role = roleOf(el);
     const accName = nameOf(el);
     if (role && accName) push({ kind: 'role', role, name: accName, exact: true });
-    else if (role) push({ kind: 'role', role });
 
     if (el.labels && el.labels.length) {
       const lbl = norm(Array.from(el.labels).map((l) => l.textContent).join(' '));
@@ -426,6 +463,8 @@
       const txt = norm(el.textContent || '');
       if (txt && txt.length <= 80) push({ kind: 'text', value: txt, exact: true });
     }
+    // A nameless role matches every sibling of that role: only use it when nothing else identifies `el`.
+    if (role && !accName && !out.length) push({ kind: 'role', role });
 
     const cssSel = buildCssPath(el);
     if (cssSel) push({ kind: 'css', value: cssSel });
@@ -484,7 +523,7 @@
     e.stopImmediatePropagation();
     const el = e.composedPath ? e.composedPath()[0] : e.target;
     if (!el || el.nodeType !== 1) return;
-    const isPassword = el.localName === 'input' && (el.getAttribute('type') || '').toLowerCase() === 'password';
+    const isPassword = isPasswordField(el);
     const payload = {
       type: 'pick',
       tagName: el.localName,
@@ -541,9 +580,16 @@
       try { globalThis.__nojBridge(JSON.stringify(msg)); } catch {}
     }
   }
+  // Fields seen as type=password stay secret after a "show password" toggle turns them into text.
+  // ponytail: a framework that replaces the input node on toggle escapes this; needs autocomplete=*password*
+  const pwFields = new WeakSet();
+  function rememberPasswords() {
+    for (const el of allElements()) if (el.localName === 'input' && el.type === 'password') pwFields.add(el);
+  }
   function isPasswordField(el) {
     if (!el || el.nodeType !== 1) return false;
-    if (el.localName === 'input' && (el.getAttribute('type') || '').toLowerCase() === 'password') return true;
+    if (el.localName === 'input' && el.type === 'password') pwFields.add(el);
+    if (pwFields.has(el)) return true;
     const ac = (el.getAttribute('autocomplete') || '').toLowerCase();
     return ac.includes('password');
   }
@@ -554,23 +600,28 @@
   function recTarget(e) {
     const el = e.composedPath ? e.composedPath()[0] : e.target;
     if (!el || el.nodeType !== 1) return null;
-    if (el.closest && (el.closest('[data-noj-overlay]') || el.getAttribute('data-noj-overlay'))) return null;
+    // composedPath crosses the overlay's shadow root, closest() does not.
+    if (e.composedPath().some((n) => n.nodeType === 1 && n.hasAttribute('data-noj-overlay'))) return null;
     return el;
   }
   function closeAssertMenu() {
     if (assertMenuHost && assertMenuHost.isConnected) assertMenuHost.remove();
     assertMenuHost = null;
   }
+  let enterPressed = false;
   function onRecClick(e) {
     if (!recActive || e.button !== 0) return;
+    rememberPasswords();
     closeAssertMenu();
     const el = recTarget(e);
-    if (!el) return;
+    // A click synthesized by Enter (implicit submit, focused button) replays with the recorded key.
+    if (!el || (enterPressed && e.detail === 0)) return;
     if (el.localName === 'input' && /^(checkbox|radio)$/i.test(el.type)) {
       sendBridge({ kind: 'record', event: { type: 'check', candidates: buildCandidates(el), checked: !!el.checked } });
       return;
     }
-    if (el.localName === 'input' || el.localName === 'textarea' || el.localName === 'select') return;
+    if (el.localName === 'input' && !/^(button|submit|reset|image)$/i.test(el.type)) return;
+    if (el.localName === 'textarea' || el.localName === 'select') return;
     sendBridge({ kind: 'record', event: { type: 'click', candidates: buildCandidates(el) } });
   }
   function onRecDblClick(e) {
@@ -583,14 +634,11 @@
     if (!recActive) return;
     const el = recTarget(e);
     if (!el) return;
+    // Toggles are recorded by onRecClick, files by onRecChange.
+    if (el.localName === 'input' && /^(checkbox|radio|button|submit|reset|image|file)$/i.test(el.type)) return;
     if (isPasswordField(el)) {
       // SEC-37: never read el.value or event.data on password fields.
       sendBridge({ kind: 'record', event: { type: 'passwordInput', candidates: buildCandidates(el), suggestedName: suggestSecretName(el) } });
-      return;
-    }
-    if (el.localName === 'input' && (el.type || '').toLowerCase() === 'file') {
-      const files = Array.from(el.files || []).map((f) => f.name);
-      sendBridge({ kind: 'record', event: { type: 'uploadFile', candidates: buildCandidates(el), files } });
       return;
     }
     if (el.localName === 'input' || el.localName === 'textarea') {
@@ -610,7 +658,12 @@
   }
   function onRecKeyDown(e) {
     if (!recActive) return;
+    if (e.key === 'Enter' || e.key === ' ') rememberPasswords();
     if (!/^(Enter|Tab|Escape)$/.test(e.key)) return;
+    if (e.key === 'Enter') {
+      enterPressed = true;
+      setTimeout(() => { enterPressed = false; });
+    }
     sendBridge({
       kind: 'record',
       event: { type: 'key', key: e.key, control: !!e.ctrlKey, shift: !!e.shiftKey, alt: !!e.altKey, meta: !!e.metaKey },
@@ -654,6 +707,8 @@
   function startRec() {
     if (recActive) return;
     recActive = true;
+    rememberPasswords();
+    document.addEventListener('pointerdown', rememberPasswords, true);
     document.addEventListener('click', onRecClick, true);
     document.addEventListener('dblclick', onRecDblClick, true);
     document.addEventListener('input', onRecInput, true);
@@ -664,6 +719,7 @@
   function stopRec() {
     recActive = false;
     closeAssertMenu();
+    document.removeEventListener('pointerdown', rememberPasswords, true);
     document.removeEventListener('click', onRecClick, true);
     document.removeEventListener('dblclick', onRecDblClick, true);
     document.removeEventListener('input', onRecInput, true);
