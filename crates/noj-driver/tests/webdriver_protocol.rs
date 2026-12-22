@@ -20,6 +20,8 @@ struct MockState {
     typed: String,
     clicked: bool,
     closed: bool,
+    script_body: Value,
+    script_result: Value,
 }
 
 async fn start_mock_webdriver() -> (u16, Arc<Mutex<MockState>>) {
@@ -32,12 +34,28 @@ async fn start_mock_webdriver() -> (u16, Arc<Mutex<MockState>>) {
         while let Ok((mut sock, _)) = listener.accept().await {
             let st = st.clone();
             tokio::spawn(async move {
-                let mut buf = vec![0u8; 8192];
-                let n = sock.read(&mut buf).await.unwrap_or(0);
-                if n == 0 {
-                    return;
+                let mut buf = Vec::new();
+                let mut chunk = [0u8; 8192];
+                loop {
+                    let n = sock.read(&mut chunk).await.unwrap_or(0);
+                    if n == 0 {
+                        return;
+                    }
+                    buf.extend_from_slice(&chunk[..n]);
+                    let Some(end) = buf.windows(4).position(|w| w == b"\r\n\r\n") else {
+                        continue;
+                    };
+                    let len = String::from_utf8_lossy(&buf[..end])
+                        .lines()
+                        .filter_map(|l| l.split_once(':'))
+                        .find(|(k, _)| k.eq_ignore_ascii_case("content-length"))
+                        .and_then(|(_, v)| v.trim().parse::<usize>().ok())
+                        .unwrap_or(0);
+                    if buf.len() >= end + 4 + len {
+                        break;
+                    }
                 }
-                let req = String::from_utf8_lossy(&buf[..n]);
+                let req = String::from_utf8_lossy(&buf);
                 let first = req.lines().next().unwrap_or("");
                 let mut parts = first.split_whitespace();
                 let method = parts.next().unwrap_or("");
@@ -68,6 +86,11 @@ async fn start_mock_webdriver() -> (u16, Arc<Mutex<MockState>>) {
                         json!({ "value": null })
                     }
                     ("GET", "/session/sess-1/screenshot") => json!({ "value": "iVBORw0KGgo=" }),
+                    ("POST", "/session/sess-1/execute/sync") => {
+                        let mut s = st.lock().unwrap();
+                        s.script_body = body;
+                        json!({ "value": s.script_result })
+                    }
                     ("DELETE", "/session/sess-1") => {
                         st.lock().unwrap().closed = true;
                         json!({ "value": null })
@@ -140,6 +163,30 @@ async fn webdriver_loopback_protocol_round_trip() {
     assert!(st.clicked);
     assert_eq!(st.typed, "hello");
     assert!(st.closed);
+}
+
+#[tokio::test]
+async fn value_mask_runs_agent_and_fails_closed() {
+    let (port, state) = start_mock_webdriver().await;
+    let driver = WebDriverDriver::connect_loopback(
+        port,
+        BrowserKind::Firefox,
+        &Profile::default(),
+        "data-testid".into(),
+    )
+    .await
+    .unwrap();
+    let secrets = ["S3cr3t".to_owned()];
+
+    state.lock().unwrap().script_result = json!(true);
+    driver.set_value_mask(&cx(), &secrets).await.unwrap();
+    let args = state.lock().unwrap().script_body["args"].clone();
+    assert!(args[0].as_str().unwrap().contains("maskValues"));
+    assert_eq!(args[1], json!(["S3cr3t"]));
+
+    state.lock().unwrap().script_result = json!(false);
+    assert!(driver.set_value_mask(&cx(), &secrets).await.is_err());
+    driver.set_value_mask(&cx(), &[]).await.unwrap();
 }
 
 #[test]

@@ -602,6 +602,19 @@ impl BrowserDriver for FakeDriver {
         self.begin(cx, "stop_picker", "").await
     }
 
+    async fn set_value_mask(&self, cx: &CallCtx, values: &[String]) -> Result<(), DriverError> {
+        self.begin(cx, "set_value_mask", &values.join(",")).await
+    }
+
+    async fn set_download_dir(
+        &self,
+        cx: &CallCtx,
+        dir: &std::path::Path,
+    ) -> Result<(), DriverError> {
+        self.begin(cx, "set_download_dir", &dir.display().to_string())
+            .await
+    }
+
     async fn start_recording(
         &self,
         cx: &CallCtx,

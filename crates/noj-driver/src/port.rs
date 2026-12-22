@@ -284,12 +284,18 @@ pub trait BrowserDriver: Send + Sync {
         Ok(())
     }
 
+    /// Hides every element and input showing any of `values` (secrets) before a screenshot;
+    /// an empty slice restores them.
+    async fn set_value_mask(&self, _cx: &CallCtx, _values: &[String]) -> Result<(), DriverError> {
+        Ok(())
+    }
+
     /// Starts capturing screencast JPEG frames in memory (OP-5 = B1).
     async fn start_screencast(&self, _cx: &CallCtx) -> Result<(), DriverError> {
         Ok(())
     }
 
-    /// Stops screencast capture and returns buffered JPEG frames (OP-5 = B1).
+    /// Stops screencast capture and returns JPEG frames sampled at [`crate::video::VIDEO_FPS`].
     async fn stop_screencast(&self, _cx: &CallCtx) -> Result<Vec<Vec<u8>>, DriverError> {
         Ok(Vec::new())
     }

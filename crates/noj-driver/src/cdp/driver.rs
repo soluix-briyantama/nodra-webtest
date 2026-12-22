@@ -11,6 +11,7 @@ use crate::port::{
     Actionability, BrowserDriver, CallCtx, Capabilities, ClickKind, Diagnostics, DriverError,
     ElementInfo, ElementRef, FrameTarget, KeyPress, Match, TabTarget,
 };
+use crate::recorder::RawEvent;
 use async_trait::async_trait;
 use noj_core::run::{ConsoleEntry, NetworkFailure, NetworkRequestEntry};
 use noj_core::testcase::Locator;
@@ -28,6 +29,23 @@ const CONNECT_BUDGET: Duration = Duration::from_secs(30);
 const EVENT_CALL: Duration = Duration::from_secs(5);
 const WORLD_POLL: Duration = Duration::from_millis(10);
 const IDLE_POLL: Duration = Duration::from_millis(25);
+const ARM_RECORDING: &str = "globalThis.__tl.startRecording()";
+/// Unique-enough CSS selector of an `<iframe>` element, for recorded `frame_path`.
+const FRAME_SELECTOR: &str = r#"function(){
+  if (this.id) return '#' + CSS.escape(this.id);
+  for (const n of ['data-testid', 'name', 'title', 'src']) {
+    const v = this.getAttribute(n);
+    const s = v && this.localName + '[' + n + '=' + JSON.stringify(v) + ']';
+    if (s && this.getRootNode().querySelectorAll(s).length === 1) return s;
+  }
+  const path = [];
+  for (let e = this; e && e.nodeType === 1; e = e.parentElement) {
+    let i = 1;
+    for (let p = e.previousElementSibling; p; p = p.previousElementSibling) if (p.localName === e.localName) i++;
+    path.unshift(e.localName + ':nth-of-type(' + i + ')');
+  }
+  return path.join(' > ');
+}"#;
 
 /// Connection settings of the CDP driver.
 #[derive(Debug, Clone)]
@@ -86,6 +104,13 @@ struct State {
     tabs: Vec<Tab>,
     current: String,
     frames: Vec<FrameCtx>,
+}
+
+/// Active recording: events tagged with their frame id (empty: already placed).
+struct Recording {
+    tx: tokio::sync::mpsc::UnboundedSender<(String, RawEvent)>,
+    /// session -> identifier of its arm-on-new-document script.
+    scripts: HashMap<String, String>,
 }
 
 const DIAG_TEXT_MAX: usize = 2000;
@@ -185,7 +210,13 @@ struct Inner {
     /// target id of an auto-attached target -> its session.
     children: Mutex<HashMap<String, String>>,
     dialog: Mutex<Option<(bool, Option<String>)>>,
-    recorder_tx: Mutex<Option<tokio::sync::mpsc::UnboundedSender<crate::recorder::RawEvent>>>,
+    recording: Mutex<Option<Recording>>,
+    /// frame id -> parent frame id.
+    parents: Mutex<HashMap<String, String>>,
+    /// Serializes manual tab attaches so one tab never gets two sessions.
+    attach: tokio::sync::Mutex<()>,
+    /// Session the screencast currently runs on.
+    screencast: Mutex<Option<String>>,
     video_frames: Mutex<crate::video::VideoFrameBuffer>,
     downloads: Mutex<DownloadState>,
     rate_limit_hits: std::sync::atomic::AtomicU32,
@@ -230,7 +261,9 @@ pub(crate) fn map_cdp(e: CdpError) -> DriverError {
         CdpError::Cancelled => DriverError::Cancelled,
         CdpError::Closed => DriverError::BrowserGone,
         CdpError::Remote { message, .. } => {
-            const GONE: [&str; 4] = [
+            const GONE: [&str; 6] = [
+                "Inspected target navigated or closed",
+                "Execution context was destroyed",
                 "No node",
                 "Cannot find context",
                 "Could not find node",
@@ -327,7 +360,10 @@ fn safe_headers(headers: Option<&Value>) -> Option<BTreeMap<String, String>> {
         .as_object()?
         .iter()
         .map(|(name, value)| {
-            let value = if REDACTED_HEADERS.iter().any(|h| name.eq_ignore_ascii_case(h)) {
+            let value = if REDACTED_HEADERS
+                .iter()
+                .any(|h| name.eq_ignore_ascii_case(h))
+            {
                 "[REDACTED]".to_owned()
             } else {
                 cap_text(value.as_str().unwrap_or(""), DIAG_TEXT_MAX)
@@ -562,6 +598,10 @@ fn track_target(tabs: &mut Vec<Tab>, info: &Value) {
     }
 }
 
+fn screencast_params() -> Value {
+    json!({"format": "jpeg", "quality": 65, "everyNthFrame": 1})
+}
+
 fn str_of<'a>(v: &'a Value, key: &str) -> Option<&'a str> {
     v.get(key).and_then(Value::as_str)
 }
@@ -578,6 +618,61 @@ fn exception_text(r: &Value) -> String {
         .or_else(|| r.pointer("/exceptionDetails/text").and_then(Value::as_str))
         .unwrap_or("script error")
         .to_owned()
+}
+
+/// Writes the frame chain and tab of a recorded event.
+fn place(ev: &mut RawEvent, tab: usize, path: Vec<Locator>) {
+    match ev {
+        RawEvent::Click {
+            frame_path,
+            tab_index,
+            ..
+        }
+        | RawEvent::DoubleClick {
+            frame_path,
+            tab_index,
+            ..
+        }
+        | RawEvent::Input {
+            frame_path,
+            tab_index,
+            ..
+        }
+        | RawEvent::PasswordInput {
+            frame_path,
+            tab_index,
+            ..
+        }
+        | RawEvent::Select {
+            frame_path,
+            tab_index,
+            ..
+        }
+        | RawEvent::Check {
+            frame_path,
+            tab_index,
+            ..
+        }
+        | RawEvent::Key {
+            frame_path,
+            tab_index,
+            ..
+        }
+        | RawEvent::UploadFile {
+            frame_path,
+            tab_index,
+            ..
+        }
+        | RawEvent::InsertAssertion {
+            frame_path,
+            tab_index,
+            ..
+        } => {
+            *frame_path = path;
+            *tab_index = tab;
+        }
+        RawEvent::Dialog { .. } | RawEvent::TabOpened { .. } => {}
+    }
 }
 
 // ---------- Inner ----------
@@ -768,6 +863,8 @@ impl Inner {
             json!({"source": self.source, "worldName": WORLD}),
         )
         .await?;
+        // Before the resume below, so a recorded document is armed from its start.
+        self.arm_new_documents(b, session).await?;
         self.raw(
             b,
             s,
@@ -781,7 +878,176 @@ impl Inner {
                 .await?;
         }
         self.ensure_world(b, session, frame).await?;
+        if lock(&self.recording).is_some() {
+            self.arm_session(b, session).await?;
+        }
         Ok(())
+    }
+
+    /// While recording, arms every later document of `session`.
+    async fn arm_new_documents(&self, b: &Budget, session: &str) -> Result<(), CdpError> {
+        let needed = lock(&self.recording)
+            .as_ref()
+            .is_some_and(|r| !r.scripts.contains_key(session));
+        if !needed {
+            return Ok(());
+        }
+        let r = self
+            .raw(
+                b,
+                Some(session),
+                "Page.addScriptToEvaluateOnNewDocument",
+                json!({"source": ARM_RECORDING, "worldName": WORLD}),
+            )
+            .await?;
+        let id = str_of(&r, "identifier").unwrap_or("").to_owned();
+        if let Some(rec) = lock(&self.recording).as_mut() {
+            rec.scripts.insert(session.to_owned(), id);
+        }
+        Ok(())
+    }
+
+    /// Arms the current and all later documents of every frame of `session`.
+    async fn arm_session(&self, b: &Budget, session: &str) -> Result<(), CdpError> {
+        self.arm_new_documents(b, session).await?;
+        let tree = self
+            .raw(b, Some(session), "Page.getFrameTree", json!({}))
+            .await?;
+        let mut stack = vec![&tree["frameTree"]];
+        let mut root = true;
+        while let Some(node) = stack.pop() {
+            stack.extend(node["childFrames"].as_array().into_iter().flatten());
+            let Some(id) = str_of(&node["frame"], "id") else {
+                continue;
+            };
+            if let Some(parent) = str_of(&node["frame"], "parentId") {
+                lock(&self.parents).insert(id.to_owned(), parent.to_owned());
+            }
+            let armed = self.arm_frame(b, session, id).await;
+            // A child frame may vanish or navigate meanwhile; only the root must succeed.
+            if std::mem::take(&mut root) {
+                armed?;
+            }
+        }
+        Ok(())
+    }
+
+    async fn arm_frame(&self, b: &Budget, session: &str, frame: &str) -> Result<(), CdpError> {
+        self.ensure_world(b, session, frame).await?;
+        let key = (session.to_owned(), frame.to_owned());
+        let ctx = lock(&self.worlds).get(&key).copied();
+        if let Some(ctx) = ctx {
+            self.raw(
+                b,
+                Some(session),
+                "Runtime.evaluate",
+                json!({"expression": ARM_RECORDING, "contextId": ctx}),
+            )
+            .await?;
+        }
+        Ok(())
+    }
+
+    /// Session of a tracked tab, attaching and bootstrapping it on first use.
+    async fn attach_tab(&self, b: &Budget, target: &str) -> Result<String, DriverError> {
+        let _one = self.attach.lock().await;
+        let known = lock(&self.state)
+            .tabs
+            .iter()
+            .find(|t| t.target_id == target)
+            .and_then(|t| t.session.clone());
+        let session = match known.or_else(|| lock(&self.children).get(target).cloned()) {
+            Some(s) => s,
+            None => {
+                let r = self
+                    .send(
+                        b,
+                        None,
+                        "Target.attachToTarget",
+                        json!({"targetId": target, "flatten": true}),
+                    )
+                    .await?;
+                let s = str_of(&r, "sessionId")
+                    .ok_or_else(|| DriverError::Protocol("no sessionId".into()))?
+                    .to_owned();
+                self.bootstrap(b, &s, target, false)
+                    .await
+                    .map_err(map_cdp)?;
+                self.apply_page(b, &s).await.map_err(map_cdp)?;
+                s
+            }
+        };
+        if let Some(t) = lock(&self.state)
+            .tabs
+            .iter_mut()
+            .find(|t| t.target_id == target)
+        {
+            t.session = Some(session.clone());
+        }
+        Ok(session)
+    }
+
+    /// Tab index and iframe locators (outermost first) of a frame.
+    async fn locate(&self, b: &Budget, frame: &str) -> (usize, Vec<Locator>) {
+        let mut chain = vec![frame.to_owned()];
+        {
+            let parents = lock(&self.parents);
+            while let Some(p) = chain.last().and_then(|f| parents.get(f)) {
+                chain.push(p.clone());
+            }
+        }
+        let tab = {
+            let st = lock(&self.state);
+            let root = chain.last().map_or("", String::as_str);
+            st.tabs
+                .iter()
+                .position(|t| t.target_id == root)
+                .unwrap_or(0)
+        };
+        let mut path = Vec::new();
+        for pair in chain.windows(2).rev() {
+            match self.frame_locator(b, &pair[0], &pair[1]).await {
+                Some(l) => path.push(l),
+                None => break,
+            }
+        }
+        (tab, path)
+    }
+
+    async fn frame_locator(&self, b: &Budget, child: &str, parent: &str) -> Option<Locator> {
+        let (session, ctx) = lock(&self.worlds)
+            .iter()
+            .find(|(k, _)| k.1 == parent)
+            .map(|(k, v)| (k.0.clone(), *v))?;
+        let s = Some(session.as_str());
+        let owner = self
+            .raw(b, s, "DOM.getFrameOwner", json!({"frameId": child}))
+            .await
+            .ok()?;
+        let node = self
+            .raw(
+                b,
+                s,
+                "DOM.resolveNode",
+                json!({"backendNodeId": owner["backendNodeId"], "executionContextId": ctx}),
+            )
+            .await
+            .ok()?;
+        let r = self
+            .raw(
+                b,
+                s,
+                "Runtime.callFunctionOn",
+                json!({
+                    "functionDeclaration": FRAME_SELECTOR,
+                    "objectId": node["object"]["objectId"],
+                    "returnByValue": true,
+                }),
+            )
+            .await
+            .ok()?;
+        let css = r.pointer("/result/value")?.as_str()?;
+        serde_json::from_value(json!({"kind": "css", "value": css})).ok()
     }
 
     /// Calls `globalThis.__tl.<func>(...args)` in the agent world of the current frame.
@@ -812,7 +1078,7 @@ impl Inner {
                     if stale_retry && message.contains("Cannot find context") =>
                 {
                     stale_retry = false;
-                    lock(&self.worlds).retain(|_, v| *v != ctx);
+                    lock(&self.worlds).retain(|k, v| k.0 != session || *v != ctx);
                 }
                 other => break other.map_err(map_cdp)?,
             }
@@ -869,7 +1135,15 @@ impl Inner {
     async fn frame_offset(&self, b: &Budget) -> Result<(f64, f64), DriverError> {
         let frames = lock(&self.state).frames.clone();
         let (mut ox, mut oy) = (0.0, 0.0);
-        for f in &frames {
+        for (n, f) in frames.iter().enumerate() {
+            // A box model is relative to its session's viewport already: only the deepest
+            // owner of each session counts.
+            if frames
+                .get(n + 1)
+                .is_some_and(|next| next.owner_session == f.owner_session)
+            {
+                continue;
+            }
             let r = self
                 .send(
                     b,
@@ -907,7 +1181,7 @@ impl Inner {
             }
             "Runtime.executionContextDestroyed" => {
                 if let Some(id) = p["executionContextId"].as_i64() {
-                    lock(&self.worlds).retain(|_, v| *v != id);
+                    lock(&self.worlds).retain(|k, v| k.0 != session || *v != id);
                 }
             }
             "Runtime.executionContextsCleared" => lock(&self.worlds).retain(|k, _| k.0 != session),
@@ -915,31 +1189,74 @@ impl Inner {
                 let binding = str_of(p, "name").unwrap_or("");
                 let payload = str_of(p, "payload").unwrap_or("");
                 let ctx_id = p["executionContextId"].as_i64();
-                let known_world =
-                    ctx_id.is_some_and(|id| lock(&self.worlds).values().any(|v| *v == id));
-                if known_world {
+                let frame = ctx_id.and_then(|id| {
+                    lock(&self.worlds)
+                        .iter()
+                        .find(|(k, v)| k.0 == session && **v == id)
+                        .map(|(k, _)| k.1.clone())
+                });
+                if let Some(frame) = frame {
                     if let Some(crate::recorder::BridgeMessage::Record { event }) =
                         crate::recorder::parse_bridge_payload(binding, payload)
                     {
-                        if let Some(tx) = lock(&self.recorder_tx).as_ref() {
-                            let _ = tx.send(event);
+                        if let Some(r) = lock(&self.recording).as_ref() {
+                            let _ = r.tx.send((frame, event));
                         }
                     }
                 }
             }
+            "Page.frameAttached" => {
+                if let (Some(f), Some(parent)) = (str_of(p, "frameId"), str_of(p, "parentFrameId"))
+                {
+                    lock(&self.parents).insert(f.to_owned(), parent.to_owned());
+                }
+            }
+            "Page.frameDetached" => {
+                if str_of(p, "reason") == Some("remove") {
+                    if let Some(f) = str_of(p, "frameId") {
+                        lock(&self.parents).remove(f);
+                    }
+                }
+            }
             "Page.javascriptDialogOpening" => {
-                if let Some(tx) = lock(&self.recorder_tx).as_ref() {
-                    let _ = tx.send(crate::recorder::RawEvent::Dialog {
-                        accept: true,
-                        prompt_text: None,
-                        tab_index: 0,
-                    });
+                if let Some(r) = lock(&self.recording).as_ref() {
+                    let tab_index = lock(&self.state)
+                        .tabs
+                        .iter()
+                        .position(|t| t.session.as_deref() == Some(session.as_str()))
+                        .unwrap_or(0);
+                    let _ = r.tx.send((
+                        String::new(),
+                        RawEvent::Dialog {
+                            accept: true,
+                            prompt_text: None,
+                            tab_index,
+                        },
+                    ));
                 }
                 let this = Arc::clone(self);
                 tokio::spawn(async move { this.answer_dialog(&session).await });
             }
             "Target.targetCreated" | "Target.targetInfoChanged" => {
-                track_target(&mut lock(&self.state).tabs, &p["targetInfo"]);
+                let opened = {
+                    let mut st = lock(&self.state);
+                    let before = st.tabs.len();
+                    track_target(&mut st.tabs, &p["targetInfo"]);
+                    (st.tabs.len() > before)
+                        .then(|| st.tabs.last().map(|t| t.target_id.clone()))
+                        .flatten()
+                };
+                // A popup opened while recording must be attached to be recorded.
+                if let Some(target) = opened.filter(|_| lock(&self.recording).is_some()) {
+                    let this = Arc::clone(self);
+                    tokio::spawn(async move {
+                        let b = Budget::detached(EVENT_CALL);
+                        if let Err(e) = this.attach_tab(&b, &target).await {
+                            *lock(&this.bootstrap_error) =
+                                Some(format!("tab bootstrap failed: {e:?}"));
+                        }
+                    });
+                }
             }
             "Target.targetDestroyed" => {
                 if let Some(id) = str_of(p, "targetId") {
@@ -957,6 +1274,7 @@ impl Inner {
             "Target.detachedFromTarget" => {
                 if let Some(s) = str_of(p, "sessionId") {
                     lock(&self.children).retain(|_, v| v != s);
+                    lock(&self.worlds).retain(|k, _| k.0 != s);
                 }
             }
             "Target.attachedToTarget" => self.on_attached(p),
@@ -989,7 +1307,8 @@ impl Inner {
                 }
             }
             "Page.screencastFrame" => {
-                if let Some(data) = str_of(p, "data") {
+                let current = lock(&self.screencast).as_deref() == Some(session.as_str());
+                if let Some(data) = str_of(p, "data").filter(|_| current) {
                     use base64::Engine as _;
                     if let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(data) {
                         lock(&self.video_frames).push(bytes);
@@ -1078,10 +1397,12 @@ impl Inner {
         });
     }
 
-    /// Answers with the armed policy; an unarmed dialog is dismissed so the page never hangs.
+    /// Answers with the armed policy; an unarmed dialog is dismissed so the page never hangs,
+    /// except while recording, where it is accepted to match the recorded step.
     // ponytail: unarmed dialogs are dismissed; add an event-driven reactive handler if a flow needs it
     async fn answer_dialog(&self, session: &str) {
-        let (accept, text) = lock(&self.dialog).take().unwrap_or((false, None));
+        let recording = lock(&self.recording).is_some();
+        let (accept, text) = lock(&self.dialog).take().unwrap_or((recording, None));
         let mut params = json!({"accept": accept});
         if let (Some(t), Some(o)) = (text, params.as_object_mut()) {
             o.insert("promptText".into(), Value::String(t));
@@ -1168,7 +1489,10 @@ impl CdpDriver {
             worlds: Mutex::new(HashMap::new()),
             children: Mutex::new(HashMap::new()),
             dialog: Mutex::new(None),
-            recorder_tx: Mutex::new(None),
+            recording: Mutex::new(None),
+            parents: Mutex::new(HashMap::new()),
+            attach: tokio::sync::Mutex::new(()),
+            screencast: Mutex::new(None),
             video_frames: Mutex::new(crate::video::VideoFrameBuffer::with_capacity(
                 crate::video::MAX_VIDEO_FRAMES,
             )),
@@ -1654,35 +1978,17 @@ impl BrowserDriver for CdpDriver {
 
     async fn switch_tab(&self, cx: &CallCtx, to: TabTarget) -> Result<(), DriverError> {
         let (i, b) = (&self.inner, Budget::of(cx));
-        let (target, known) = {
+        let target = {
             let st = lock(&i.state);
             let t = match &to {
                 TabTarget::Latest => st.tabs.last(),
                 TabTarget::Index(n) => st.tabs.get(*n),
                 TabTarget::UrlContains(s) => st.tabs.iter().find(|t| t.url.contains(s.as_str())),
             };
-            t.map(|t| (t.target_id.clone(), t.session.clone()))
+            t.map(|t| t.target_id.clone())
                 .ok_or(DriverError::NotFound)?
         };
-        let session = match known.or_else(|| lock(&i.children).get(&target).cloned()) {
-            Some(s) => s,
-            None => {
-                let r = i
-                    .send(
-                        &b,
-                        None,
-                        "Target.attachToTarget",
-                        json!({"targetId": target, "flatten": true}),
-                    )
-                    .await?;
-                let s = str_of(&r, "sessionId")
-                    .ok_or_else(|| DriverError::Protocol("no sessionId".into()))?
-                    .to_owned();
-                i.bootstrap(&b, &s, &target, false).await.map_err(map_cdp)?;
-                i.apply_page(&b, &s).await.map_err(map_cdp)?;
-                s
-            }
-        };
+        let session = i.attach_tab(&b, &target).await?;
         i.send(
             &b,
             None,
@@ -1690,12 +1996,27 @@ impl BrowserDriver for CdpDriver {
             json!({"targetId": target}),
         )
         .await?;
-        let mut st = lock(&i.state);
-        if let Some(t) = st.tabs.iter_mut().find(|t| t.target_id == target) {
-            t.session = Some(session);
+        {
+            let mut st = lock(&i.state);
+            st.current = target;
+            st.frames.clear();
         }
-        st.current = target;
-        st.frames.clear();
+        // The video follows the active tab. Best effort: it must not fail the step.
+        let old = lock(&i.screencast).clone();
+        if let Some(old) = old.filter(|o| *o != session) {
+            *lock(&i.screencast) = Some(session.clone());
+            let _ = i
+                .raw(&b, Some(&old), "Page.stopScreencast", json!({}))
+                .await;
+            let _ = i
+                .raw(
+                    &b,
+                    Some(&session),
+                    "Page.startScreencast",
+                    screencast_params(),
+                )
+                .await;
+        }
         Ok(())
     }
 
@@ -1861,17 +2182,111 @@ impl BrowserDriver for CdpDriver {
         &self,
         cx: &CallCtx,
     ) -> Result<tokio::sync::mpsc::UnboundedReceiver<crate::recorder::RawEvent>, DriverError> {
-        let b = Budget::of(cx);
+        let (i, b) = (&self.inner, Budget::of(cx));
         let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
-        *lock(&self.inner.recorder_tx) = Some(tx);
-        let _ = self.inner.agent_ok(&b, "startRecording", vec![]).await?;
+        let (raw_tx, mut raw_rx) = tokio::sync::mpsc::unbounded_channel::<(String, RawEvent)>();
+        *lock(&i.recording) = Some(Recording {
+            tx: raw_tx,
+            scripts: HashMap::new(),
+        });
+        // One task, so events keep their order while frames are resolved.
+        let weak = Arc::downgrade(i);
+        tokio::spawn(async move {
+            while let Some((frame, mut ev)) = raw_rx.recv().await {
+                if !frame.is_empty() {
+                    let Some(i) = weak.upgrade() else { break };
+                    let (tab, path) = i.locate(&Budget::detached(EVENT_CALL), &frame).await;
+                    place(&mut ev, tab, path);
+                }
+                if tx.send(ev).is_err() {
+                    break;
+                }
+            }
+        });
+        let current = i.tab_session()?;
+        if let Err(e) = i.arm_session(&b, &current).await {
+            *lock(&i.recording) = None;
+            return Err(map_cdp(e));
+        }
+        // Other tabs and frames are best effort: any of them may be closing.
+        let targets: Vec<String> = lock(&i.state)
+            .tabs
+            .iter()
+            .map(|t| t.target_id.clone())
+            .collect();
+        for target in targets {
+            if let Ok(s) = i.attach_tab(&b, &target).await {
+                let _ = i.arm_session(&b, &s).await;
+            }
+        }
+        let children: Vec<String> = lock(&i.children).values().cloned().collect();
+        for s in children {
+            let _ = i.arm_session(&b, &s).await;
+        }
         Ok(rx)
     }
 
     async fn stop_recording(&self, cx: &CallCtx) -> Result<(), DriverError> {
-        *lock(&self.inner.recorder_tx) = None;
-        let b = Budget::of(cx);
-        let _ = self.inner.agent_ok(&b, "stopRecording", vec![]).await;
+        let (i, b) = (&self.inner, Budget::of(cx));
+        let Some(rec) = lock(&i.recording).take() else {
+            return Ok(());
+        };
+        for (session, id) in &rec.scripts {
+            let _ = i
+                .raw(
+                    &b,
+                    Some(session),
+                    "Page.removeScriptToEvaluateOnNewDocument",
+                    json!({"identifier": id}),
+                )
+                .await;
+        }
+        let worlds: Vec<(String, i64)> = lock(&i.worlds)
+            .iter()
+            .map(|(k, v)| (k.0.clone(), *v))
+            .collect();
+        for (session, ctx) in worlds {
+            let _ = i
+                .raw(
+                    &b,
+                    Some(&session),
+                    "Runtime.evaluate",
+                    json!({"expression": "globalThis.__tl.stopRecording()", "contextId": ctx}),
+                )
+                .await;
+        }
+        Ok(())
+    }
+
+    async fn set_value_mask(&self, cx: &CallCtx, values: &[String]) -> Result<(), DriverError> {
+        let (i, b) = (&self.inner, Budget::of(cx));
+        // Every frame has its own agent world; a screenshot shows them all.
+        let worlds: Vec<(String, i64)> = lock(&i.worlds)
+            .iter()
+            .map(|(k, v)| (k.0.clone(), *v))
+            .collect();
+        for (session, ctx) in worlds {
+            let r = i
+                .send(
+                    &b,
+                    Some(&session),
+                    "Runtime.callFunctionOn",
+                    json!({
+                        "functionDeclaration": "function(v){return globalThis.__tl.maskValues(v);}",
+                        "executionContextId": ctx,
+                        "arguments": [{"value": values}],
+                        "returnByValue": true,
+                    }),
+                )
+                .await;
+            match r {
+                Ok(r) if r.get("exceptionDetails").is_some() => {
+                    return Err(DriverError::Protocol(exception_text(&r)));
+                }
+                Ok(_) | Err(DriverError::Detached) => {}
+                Err(e) => return Err(e),
+            }
+        }
         Ok(())
     }
 
@@ -1940,31 +2355,42 @@ impl BrowserDriver for CdpDriver {
         let b = Budget::of(cx);
         lock(&self.inner.video_frames).clear();
         let sess = self.inner.tab_session()?;
-        let _ = self
-            .inner
-            .raw(
-                &b,
-                Some(&sess),
-                "Page.startScreencast",
-                json!({
-                    "format": "jpeg",
-                    "quality": 65,
-                    "everyNthFrame": 2,
-                }),
-            )
-            .await
-            .map_err(|e| DriverError::Protocol(e.to_string()))?;
+        *lock(&self.inner.screencast) = Some(sess.clone());
+        self.inner
+            .send(&b, Some(&sess), "Page.startScreencast", screencast_params())
+            .await?;
         Ok(())
     }
 
     async fn stop_screencast(&self, cx: &CallCtx) -> Result<Vec<Vec<u8>>, DriverError> {
         let b = Budget::of(cx);
-        if let Ok(sess) = self.inner.tab_session() {
-            let _ = self
+        let Some(sess) = lock(&self.inner.screencast).take() else {
+            return Ok(Vec::new());
+        };
+        // Frames are sent only on change: a short run over a still page may have none.
+        if lock(&self.inner.video_frames).is_empty() {
+            if let Ok(r) = self
                 .inner
-                .raw(&b, Some(&sess), "Page.stopScreencast", json!({}))
-                .await;
+                .raw(
+                    &b,
+                    Some(&sess),
+                    "Page.captureScreenshot",
+                    json!({"format": "jpeg", "quality": 65}),
+                )
+                .await
+            {
+                use base64::Engine as _;
+                if let Some(Ok(bytes)) =
+                    str_of(&r, "data").map(|d| base64::engine::general_purpose::STANDARD.decode(d))
+                {
+                    lock(&self.inner.video_frames).push(bytes);
+                }
+            }
         }
+        let _ = self
+            .inner
+            .raw(&b, Some(&sess), "Page.stopScreencast", json!({}))
+            .await;
         Ok(lock(&self.inner.video_frames).drain())
     }
 
@@ -1974,10 +2400,10 @@ impl BrowserDriver for CdpDriver {
         dir: &std::path::Path,
     ) -> Result<(), DriverError> {
         let b = Budget::of(cx);
-        lock(&self.inner.downloads).dir = Some(dir.to_path_buf());
-        let _ = self
-            .inner
-            .raw(
+        // Chrome rejects relative download paths.
+        let dir = std::path::absolute(dir).map_err(|e| DriverError::Protocol(e.to_string()))?;
+        self.inner
+            .send(
                 &b,
                 None,
                 "Browser.setDownloadBehavior",
@@ -1987,8 +2413,8 @@ impl BrowserDriver for CdpDriver {
                     "eventsEnabled": true,
                 }),
             )
-            .await
-            .map_err(|e| DriverError::Protocol(e.to_string()))?;
+            .await?;
+        lock(&self.inner.downloads).dir = Some(dir);
         Ok(())
     }
 
@@ -2304,6 +2730,32 @@ mod tests {
         assert!(matches!(
             map_cdp(CdpError::Io("x".into())),
             DriverError::Protocol(_)
+        ));
+    }
+
+    #[test]
+    fn navigation_errors_are_detached() {
+        for m in [
+            "Inspected target navigated or closed",
+            "Execution context was destroyed.",
+        ] {
+            assert_eq!(map_cdp(remote(m)), DriverError::Detached);
+        }
+    }
+
+    #[test]
+    fn recorded_events_get_their_frame_and_tab() {
+        let mut ev = RawEvent::Click {
+            candidates: Vec::new(),
+            frame_path: Vec::new(),
+            tab_index: 0,
+            widget: None,
+        };
+        let loc: Locator = serde_json::from_value(json!({"kind": "css", "value": "#f"})).unwrap();
+        place(&mut ev, 2, vec![loc.clone()]);
+        assert!(matches!(
+            ev,
+            RawEvent::Click { tab_index: 2, ref frame_path, .. } if frame_path == &[loc]
         ));
     }
 

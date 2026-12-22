@@ -2,12 +2,14 @@
 use std::time::Duration;
 
 use async_trait::async_trait;
+use noj_core::import::locator_value;
 use noj_core::profile::BrowserKind;
 use noj_core::run::DriverError;
 use noj_core::testcase::Locator;
 use noj_core::workspace::Profile;
 use serde_json::{json, Value};
 
+use crate::agent;
 use crate::port::{
     Actionability, BrowserDriver, CallCtx, Capabilities, ClickKind, Diagnostics, ElementInfo,
     ElementRef, FrameTarget, KeyPress, Match, TabTarget,
@@ -17,6 +19,45 @@ use super::http::{map_wd_error, WebDriverHttp};
 use super::launch::{create_session, WebDriverProcess};
 
 const ELEMENT_KEY: &str = "element-6066-11e4-a52e-4f735466cecf";
+
+/// Runs the page agent's `maskValues` in the top document and every same-origin child frame, and
+/// hides cross-origin frames whole. Returns `false`, leaving nothing masked, when one cannot be
+/// hidden.
+// ponytail: `window.frames` skips iframes inside shadow roots; walk frames with `/frame` once the
+// driver tracks the current frame to restore it.
+const MASK_SCRIPT: &str = r#"
+const src = arguments[0], values = arguments[1];
+const hide = (w, child, v) => {
+    const el = Array.from(w.document.querySelectorAll('iframe,frame'))
+        .find((e) => e.contentWindow === child);
+    if (!el) return false;
+    if (v.length) {
+        if (el.__tlVisibility === undefined) el.__tlVisibility = el.style.visibility;
+        el.style.visibility = 'hidden';
+    } else if (el.__tlVisibility !== undefined) {
+        el.style.visibility = el.__tlVisibility;
+        delete el.__tlVisibility;
+    }
+    return true;
+};
+const walk = (w, v) => {
+    w.eval(src);
+    w.__tl.maskValues(v);
+    let all = true;
+    for (let i = 0; i < w.frames.length; i++) {
+        try { w.frames[i].document; } catch (e) { all = hide(w, w.frames[i], v) && all; continue; }
+        all = walk(w.frames[i], v) && all;
+    }
+    return all;
+};
+let all = false;
+try {
+    all = walk(window.top, values);
+} finally {
+    if (!all && values.length) { try { walk(window.top, []); } catch (e) {} }
+}
+return all;
+"#;
 
 pub struct WebDriverDriver {
     http: WebDriverHttp,
@@ -193,11 +234,7 @@ impl BrowserDriver for WebDriverDriver {
     async fn query(&self, cx: &CallCtx, locator: &Locator) -> Result<Match, DriverError> {
         let ids = match locator.kind.as_str() {
             "css" => {
-                let sel = locator
-                    .extra
-                    .get("selector")
-                    .and_then(Value::as_str)
-                    .unwrap_or_default();
+                let sel = locator_value(locator).unwrap_or_default();
                 let v = self
                     .post(
                         cx,
@@ -208,11 +245,7 @@ impl BrowserDriver for WebDriverDriver {
                 Self::extract_element_ids(&v)
             }
             "xpath" => {
-                let expr = locator
-                    .extra
-                    .get("expression")
-                    .and_then(Value::as_str)
-                    .unwrap_or_default();
+                let expr = locator_value(locator).unwrap_or_default();
                 let v = self
                     .post(cx, "/elements", json!({ "using": "xpath", "value": expr }))
                     .await?;
@@ -659,6 +692,23 @@ impl BrowserDriver for WebDriverDriver {
             () = cx.cancel.cancelled() => Err(DriverError::Cancelled),
             () = tokio::time::sleep(wait) => Ok(()),
         }
+    }
+
+    async fn set_value_mask(&self, cx: &CallCtx, values: &[String]) -> Result<(), DriverError> {
+        let all = self
+            .post(
+                cx,
+                "/execute/sync",
+                json!({ "script": MASK_SCRIPT, "args": [agent::SOURCE, values] }),
+            )
+            .await?;
+        // An error makes the engine drop the screenshot rather than leak a secret.
+        if !values.is_empty() && all.as_bool() != Some(true) {
+            return Err(DriverError::Unsupported(
+                "cannot mask secrets in every frame".into(),
+            ));
+        }
+        Ok(())
     }
 
     async fn screenshot_png_base64(&self, cx: &CallCtx) -> Result<String, DriverError> {
