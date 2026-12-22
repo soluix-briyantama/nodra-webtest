@@ -25,6 +25,7 @@ pub const KATALON_SUPPORTED_COMMANDS: &[(&str, &str)] = &[
     ("verifyElementText", "assert (textEquals)"),
     ("waitForElementVisible", "waitFor (element)"),
     ("delay", "waitFor (time)"),
+    ("scrollToElement", "scrollTo"),
     ("uploadFile", "uploadFile"),
     ("switchToFrame", "switchFrame"),
     ("switchToWindowIndex", "switchTab"),
@@ -292,6 +293,15 @@ pub fn parse_katalon_script(name: &str, src: &str) -> ImportReport {
                 enabled: true,
                 extra: Default::default(),
             }),
+            "scrollToElement" => Some(Step {
+                id: next_id(&mut step_num),
+                action: ActionKind::ScrollTo,
+                target: target_from_katalon_arg(arg0),
+                value: None,
+                options: None,
+                enabled: true,
+                extra: Default::default(),
+            }),
             "waitForElementVisible" => Some(Step {
                 id: next_id(&mut step_num),
                 action: ActionKind::WaitFor,
@@ -373,10 +383,12 @@ mod tests {
             WebUI.click(findTestObject('Login/Submit'))
             WebUI.verifyElementText(findTestObject('Home/Banner'), 'Welcome')
             WebUI.executeJavaScript('return 1', null)
+            WebUI.scrollToElement(findTestObject('Home/Footer'), 10)
         "#;
         let rep = parse_katalon_script("Login Katalon", script);
         assert_eq!(rep.tests.len(), 1);
-        assert_eq!(rep.tests[0].1.steps.len(), 5);
+        assert_eq!(rep.tests[0].1.steps.len(), 6);
+        assert_eq!(rep.tests[0].1.steps[5].action, ActionKind::ScrollTo);
         assert_eq!(
             rep.tests[0].1.steps[2].value.as_deref(),
             Some("{{secret_placeholder}}")

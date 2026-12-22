@@ -25,6 +25,7 @@ Katalon Groovy scripts (`WebUI.<keyword>(...)`) are parsed best-effort. Every un
 | `verifyElementText` | `assert` (`textEquals`) |
 | `waitForElementVisible` | `waitFor` (`element`) |
 | `delay` | `waitFor` (`time`) |
+| `scrollToElement` | `scrollTo` |
 | `uploadFile` | `uploadFile` |
 | `switchToFrame` | `switchFrame` |
 | `switchToWindowIndex` | `switchTab` |
