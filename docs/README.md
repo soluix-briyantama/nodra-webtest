@@ -1,6 +1,6 @@
 # noj-test documentation
 
-Nodra - NOJ Test (code name `noj-test`) is a light, offline desktop tool to record, edit, and run browser UI tests. It replaces the everyday use of Selenium and Katalon Studio for QA engineers, with an install under 15 MB and no bundled browser. These docs are the Phase 1 (Inception) set and mirror the layout of the Nodra docs.
+Nodra - NOJ Test (code name `noj-test`) is a light, offline desktop tool to record, edit, and run browser UI tests. It replaces the everyday use of Selenium and Katalon Studio for QA engineers, with an install under 30 MB and no bundled browser. These docs are the Phase 1 (Inception) set and mirror the layout of the Nodra docs.
 
 **Status of this set:** Implemented through Fase 4 (E00–E16) on `main`. See [implementation-plan](planning/implementation-plan.md) for phase checklists and recorded owner decisions.
 

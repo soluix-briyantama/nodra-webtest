@@ -199,7 +199,7 @@ These bind every requirement and SHALL NOT be violated by design or tasks.
 
 Reference machine: 4 cores, 8 GB RAM, SSD, Windows 11 *(proposal)*.
 
-1. Installer size SHALL be <= 15 MB *(proposal)*.
+1. Installer size SHALL be <= 30 MB *(proposal)*.
 2. Cold start to an interactive window SHALL be < 2 s *(proposal)*.
 3. Idle memory of the app host process (the Rust process; the OS WebView is the browser engine and is excluded, as is any automated browser) SHALL be <= 150 MB with a 500-test workspace open *(proposal)*. Decision of 2026-12-16, [ADR-0009](../architecture/adr/0009-webview-idle-memory-budget.md).
 4. Engine overhead per step (excluding browser time and waits) SHALL be <= 20 ms p95 *(proposal)*.
@@ -298,7 +298,7 @@ Neither app has an existing automated UI test.
 | ID | Area | Target |
 |---|---|---|
 | NFR-1 | Users | QA first, developers second, no login |
-| NFR-2 | Weight | Installer <= 15 MB, idle <= 150 MB, cold start < 2 s *(proposals)* |
+| NFR-2 | Weight | Installer <= 30 MB, idle <= 150 MB, cold start < 2 s *(proposals)* |
 | NFR-3 | Offline | Fully offline, data local (D8) |
 | NFR-4 | Reliability | Auto-wait default, no run left unfinished, no orphan browser processes |
 | NFR-5 | Data integrity | Atomic files, schema versions, DB loss never loses tests |

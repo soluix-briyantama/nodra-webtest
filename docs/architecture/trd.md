@@ -39,7 +39,7 @@ Satu engine Rust, dua akar distribusi (GUI Tauri, CLI headless), satu adapter br
 
 | Anggaran | Target | Req |
 |---|---|---|
-| Installer | <= 15 MB | R12.1 |
+| Installer | <= 30 MB | R12.1 |
 | Cold start | < 2 s | R12.2 |
 | Memori idle (workspace 500 test) | <= 150 MB | R12.3 |
 | Overhead engine per step | <= 20 ms p95 | R12.4 |

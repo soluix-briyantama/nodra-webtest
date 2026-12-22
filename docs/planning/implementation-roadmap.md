@@ -16,7 +16,7 @@ Each phase from 1A on is usable standalone. A story never ships across phases; a
 - **Epics:** E00.
 - **Entry:** requirements Draft v1 reviewed; stack locked (Tauri 2, Svelte 5, Rust, rusqlite).
 - **Exit:**
-  - R12.8 numbers recorded on the reference machine: installer <= 15 MB (R12.1), cold start < 2 s (R12.2), idle memory <= 150 MB with a 500-test workspace open (R12.3), engine overhead <= 20 ms p95 per step (R12.4), workspace open < 1 s and keystroke p95 < 100 ms with 1,000 steps (R12.5). A missed number is recorded with the decision taken (accept, re-scope, or re-open the stack through an ADR).
+  - R12.8 numbers recorded on the reference machine: installer <= 30 MB (R12.1), cold start < 2 s (R12.2), idle memory <= 150 MB with a 500-test workspace open (R12.3), engine overhead <= 20 ms p95 per step (R12.4), workspace open < 1 s and keystroke p95 < 100 ms with 1,000 steps (R12.5). A missed number is recorded with the decision taken (accept, re-scope, or re-open the stack through an ADR).
   - CDP launch, injection, and a click performed on Chrome and on Edge (R12.8, R5.1 spike).
   - Injected recorder (R3.1 spike) captures one click on an Angular page, with the event returned over the CDP binding and no extension installed (D6).
   - Sign-off recorded; design freeze follows it.

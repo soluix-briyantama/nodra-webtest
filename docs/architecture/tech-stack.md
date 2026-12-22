@@ -191,7 +191,7 @@ Each crate beyond TS-§2 to TS-§9 needs a justification in its PR; the dependen
 
 | ID | Target (proposal) | Main levers |
 |---|---|---|
-| R12.1 | Installer <= 15 MB | System WebView, no bundled browser (D1), release profile with `lto`, `opt-level = "s"`, `strip`, `panic = "abort"` in release; scripting and WebDriver behind features; no generated CDP crate (TS-§5) |
+| R12.1 | Installer <= 30 MB | System WebView, no bundled browser (D1), release profile with `lto`, `opt-level = "s"`, `strip`, `panic = "abort"` in release; scripting and WebDriver behind features; no generated CDP crate (TS-§5) |
 | R12.2 | Cold start < 2 s | Lazy-load UI routes, open the workspace index lazily, SQLite opened off the main path |
 | R12.3 | Idle <= 150 MB, 500-test workspace, excluding browser | Test bodies parsed on demand, list holds names and metadata only; virtualized lists |
 | R12.4 | Engine overhead <= 20 ms p95 per step | No per-step allocation churn, one CDP round trip per action where possible, locator resolved by one injected call (ADR-0007) |
@@ -233,7 +233,7 @@ If a budget is missed, the Fase 0 sign-off records the measured value and the ow
 
 | # | Risk | Spike and pass criterion |
 |---|---|---|
-| 1 | Installer > 15 MB or cold start > 2 s with WebView2 handling | Build the shell with each WebView2 option; measure size and cold start on the reference machine (R12.1, R12.2) |
+| 1 | Installer > 30 MB or cold start > 2 s with WebView2 handling | Build the shell with each WebView2 option; measure size and cold start on the reference machine (R12.1, R12.2) |
 | 2 | Own CDP client cannot launch, inject, and click reliably on Chrome and Edge | Prototype launch, `addScriptToEvaluateOnNewDocument`, binding, and click on both (R12.8) |
 | 3 | Chrome ignores debugging switches for some profile directories | Confirm the temp and persistent profile launch paths on current Chrome and Edge (R6.2) |
 | 4 | Step table not responsive at 1,000 steps | Prototype a virtualized Svelte 5 table; keystroke p95 < 100 ms (R12.5) |

@@ -252,7 +252,7 @@ Reference machine: 4 cores, 8 GB RAM, SSD, Windows 11 *(proposal)* (R12).
 
 | Req | Budget *(proposal)* | How measured | Where |
 |---|---|---|---|
-| R12.1 | Installer <= 15 MB | Size of the produced per-user installer and portable build; every WebView2 option from TS-§2 measured | CI size gate, reference machine for sign-off |
+| R12.1 | Installer <= 30 MB | Size of the produced per-user installer and portable build; every WebView2 option from TS-§2 measured | CI size gate, reference machine for sign-off |
 | R12.2 | Cold start < 2 s | Launch the binary N times from a cold process, time until the first interactive frame is reported by the app | Reference machine |
 | R12.3 | Idle memory <= 150 MB, 500-test workspace, host process only (WebView2 excluded, ADR-0009) | Open a generated 500-test workspace, wait idle, read working set of the Rust host process; also record the WebView2 child tree as information, not as a gate | Reference machine |
 | R12.4 | Engine overhead <= 20 ms p95 per step | `FakeDriver` at zero latency, navigate-click-assert loop, 10,000 steps, p95 of per-step time; also the same loop on the fixture page over CDP minus measured browser time | CI regression, reference machine for sign-off |

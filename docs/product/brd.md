@@ -19,7 +19,7 @@ Memberi QA engineer alat yang ringan dan offline untuk merekam, menyunting, dan 
 | # | Tujuan | Ukuran | Sumber |
 |---|---|---|---|
 | BO-1 | Nilai pertama cepat | Tes pertama yang direkam berjalan dalam 5 menit setelah instalasi, hanya dengan Chrome atau Edge terpasang | Tujuan di ikhtisar |
-| BO-2 | Jejak ringan | Installer <= 15 MB, memori idle <= 150 MB tanpa browser *(proposal)* | R12, D9 |
+| BO-2 | Jejak ringan | Installer <= 30 MB, memori idle <= 150 MB tanpa browser *(proposal)* | R12, D9 |
 | BO-3 | Berbagi tim tanpa server | File tes dapat di-diff dengan bersih di Git | D3 |
 | BO-4 | CI yang dapat dipercaya | Tes yang sama memberi hasil yang sama di GUI dan CLI | D7, R11.2 |
 | BO-5 | Cakupan aplikasi nyata | Suite referensi (CRM Portal, BCAF Sales Incentive, PMSD) lulus >= 95% dalam 20 kali run | R18.12 |

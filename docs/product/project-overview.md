@@ -23,7 +23,7 @@ Primary: QA engineers who do not want to write code. Secondary: developers who w
 ## Business objectives
 
 - A first recorded test runs within 5 minutes of install, with no setup beyond having Chrome or Edge.
-- Installer <= 15 MB and idle memory <= 150 MB excluding the browser (R12; proposals, D11).
+- Installer <= 30 MB and idle memory <= 150 MB excluding the browser (R12; proposals, D11).
 - Test files diff cleanly in Git so teams share suites without a server (D3).
 - CI result equals desktop result because one engine runs both (D7, R11).
 - The reference suites for the CRM Portal and the BCAF apps pass at least 95 percent over 20 runs (R18.12).

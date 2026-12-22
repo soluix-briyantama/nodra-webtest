@@ -36,7 +36,7 @@ Rows follow the "Non-Functional Summary" order. Each maps to at least one story.
 | ID | Area | Measurable target | Source criteria |
 |---|---|---|---|
 | NFR-1 | Users | QA first, developers second, no login | D8; project overview "Target users" |
-| NFR-2 | Weight | Installer <= 15 MB, idle <= 150 MB, cold start < 2 s *(proposals)* | R12.1-R12.3, D9, D11 |
+| NFR-2 | Weight | Installer <= 30 MB, idle <= 150 MB, cold start < 2 s *(proposals)* | R12.1-R12.3, D9, D11 |
 | NFR-3 | Offline | Fully offline, data local (D8) | D8, R17.3, R17.4 |
 | NFR-4 | Reliability | Auto-wait default, no run left unfinished, no orphan browser processes | D10, R5.2, R5.7, R6.4 |
 | NFR-5 | Data integrity | Atomic files, schema versions, DB loss never loses tests | D3, R1.3, R1.4, R1.5 |

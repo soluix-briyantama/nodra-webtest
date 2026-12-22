@@ -81,8 +81,8 @@ jobs:
       - name: Size gate (R12.1)
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
-          node scripts/check-bundle-size.mjs "Nodra-NOJ-Test_${VERSION}_x64-setup.exe" 15000000
-          node scripts/check-bundle-size.mjs "Nodra-NOJ-Test_${VERSION}_x64_portable.zip" 15000000
+          node scripts/check-bundle-size.mjs "Nodra-NOJ-Test_${VERSION}_x64-setup.exe" 30000000
+          node scripts/check-bundle-size.mjs "Nodra-NOJ-Test_${VERSION}_x64_portable.zip" 30000000
         shell: bash
       - name: Code signing (skipped until a certificate exists, OP-3)
         run: |

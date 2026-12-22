@@ -4,7 +4,7 @@
 
 ## 1. Produk
 
-noj-test (nama sementara, OP-1) adalah aplikasi desktop plus CLI tanpa antarmuka untuk merekam, mengedit, dan menjalankan tes UI browser. Offline, tanpa akun, tanpa browser bawaan, di bawah 15 MB *(proposal)*.
+noj-test (nama sementara, OP-1) adalah aplikasi desktop plus CLI tanpa antarmuka untuk merekam, mengedit, dan menjalankan tes UI browser. Offline, tanpa akun, tanpa browser bawaan, di bawah 30 MB *(proposal)*.
 
 ## 2. Pengguna dan pekerjaan
 

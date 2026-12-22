@@ -17,7 +17,7 @@ Generate a new updater keypair only if the old one is lost: `cargo tauri signer 
 
 1. Bump `version` in `Cargo.toml`, `src-tauri/tauri.conf.json` and `ui/package.json` (plus `Cargo.lock` and `ui/package-lock.json`); the workflow fails if the tag is not `v<noj-test crate version>`.
 2. `git tag v0.1.2 && git push origin v0.1.2`.
-3. The `windows` job builds the NSIS per-user installer (with updater artifacts), the portable zip, both size-gated at 15 MB (R12.1), runs the network-surface audit, generates SBOMs, and publishes a **draft** GitHub release with:
+3. The `windows` job builds the NSIS per-user installer (with updater artifacts), the portable zip, both size-gated at 30 MB (R12.1), runs the network-surface audit, generates SBOMs, and publishes a **draft** GitHub release with:
    - `Nodra-NOJ-Test_<ver>_x64-setup.exe` (bundles `noj-cli.exe` and registers install dir on user `PATH`)
    - `Nodra-NOJ-Test_<ver>_x64_portable.zip`
    - `noj-cli_<ver>_x64.zip` (standalone headless CLI)
