@@ -1,6 +1,6 @@
 //! Headless command line entry point (E10; zero Tauri linkage).
 #![allow(clippy::print_stdout, clippy::print_stderr)]
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -9,8 +9,8 @@ use clap::{Arg, ArgAction, Command};
 use noj_core::run::{DriverError, RunEvent, RunSelection, RunStatus};
 use noj_core::testcase::ActionKind;
 use noj_core::{
-    match_tag_expression, resolve_locator_order, validate_suite, BrowserKind, Profile, RunObserver,
-    DEFAULT_SECRET_ENV,
+    match_tag_expression, resolve_locator_order, validate_suite, BrowserKind, IssueCode, Profile,
+    RunObserver, DEFAULT_SECRET_ENV,
 };
 use noj_driver::cdp::{CdpDriver, Emulation};
 use noj_driver::detect::{detect, DetectEnv, DetectedBrowser};
@@ -284,6 +284,7 @@ fn cmd_validate(workspace_path: &str) -> u8 {
             return 2;
         }
     };
+    let columns = data_columns(&ws);
     let mut errors = 0usize;
     for t in &tests {
         match ws.read_test(&t.path) {
@@ -299,11 +300,22 @@ fn cmd_validate(workspace_path: &str) -> u8 {
                 match ws.validate_test(&t.path) {
                     Ok(issues) => {
                         for issue in issues {
+                            // Advice, or a variable a `run --data` file supplies: not fatal.
+                            let warning = match issue.code {
+                                IssueCode::FixedWait | IssueCode::FragileLocator => true,
+                                IssueCode::UnknownVariable => columns
+                                    .iter()
+                                    .any(|c| issue.message.contains(&format!("{{{{{c}}}}}"))),
+                                _ => false,
+                            };
                             eprintln!(
-                                "error: test '{}' ({:?}): {}",
-                                t.path, issue.code, issue.message
+                                "{}: test '{}' ({:?}): {}",
+                                if warning { "warning" } else { "error" },
+                                t.path,
+                                issue.code,
+                                issue.message
                             );
-                            errors += 1;
+                            errors += usize::from(!warning);
                         }
                     }
                     Err(e) => {
@@ -339,6 +351,23 @@ fn cmd_validate(workspace_path: &str) -> u8 {
         println!("Validation passed ({} test(s)).", tests.len());
         0
     }
+}
+
+/// Column names of every readable data file directly under `data/`.
+fn data_columns(ws: &OpenWorkspace) -> BTreeSet<String> {
+    let mut columns = BTreeSet::new();
+    let Ok(entries) = std::fs::read_dir(Path::new(ws.canonical_root()).join("data")) else {
+        return columns;
+    };
+    for name in entries
+        .flatten()
+        .filter_map(|e| e.file_name().into_string().ok())
+    {
+        if let Ok(rows) = ws.load_data_file(&format!("data/{name}")) {
+            columns.extend(rows.into_iter().flat_map(|r| r.values.into_keys()));
+        }
+    }
+    columns
 }
 
 fn export_requested_reports(
@@ -440,9 +469,81 @@ async fn cmd_run(matches: &clap::ArgMatches) -> u8 {
         }
     });
 
+    // Selection is resolved before the browser so that configuration errors exit 2.
+    let suite = if let Some(sname) = suite_arg {
+        let suite = match ws.read_suite(sname) {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("error: cannot read suite '{sname}': {e}");
+                return 2;
+            }
+        };
+        let issues = validate_suite(&suite);
+        if !issues.is_empty() {
+            eprintln!("error: invalid suite '{sname}': {}", issues.join("; "));
+            return 2;
+        }
+        Some(suite)
+    } else {
+        None
+    };
+    let mut tagged = Vec::new();
+    if let Some(expr) = tag_arg {
+        let summaries = match ws.list_tests() {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("error: {e}");
+                return 2;
+            }
+        };
+        for s in summaries {
+            // A test that cannot be loaded may carry the tag: never skip it silently.
+            let view = match ws.read_test(&s.path) {
+                Ok(v) => v,
+                Err(e) => {
+                    eprintln!("error: cannot read test '{}': {e}", s.path);
+                    return 2;
+                }
+            };
+            let Some(t) = view.test else {
+                eprintln!("error: cannot load test '{}'; run validate", s.path);
+                return 2;
+            };
+            if match_tag_expression(expr, &t.tags) {
+                tagged.push(s.path);
+            }
+        }
+        if tagged.is_empty() {
+            eprintln!("error: tag expression '{expr}' matched zero tests");
+            return 2;
+        }
+    }
+    let default_env = ws
+        .manifest()
+        .and_then(|w| w.settings.as_ref())
+        .and_then(|s| s.default_environment.clone());
+    let eff_env = env_arg
+        .cloned()
+        .or_else(|| suite.as_ref().and_then(|s| s.environment.clone()))
+        .or(default_env);
+    // `--test` reads its environment through the run snapshot.
+    let environment = match eff_env.as_ref().filter(|_| test_arg.is_none()) {
+        Some(en) => match ws.read_environment(en) {
+            Ok(ef) => Some(ef),
+            Err(e) => {
+                eprintln!("error: cannot read environment '{en}': {e}");
+                return 2;
+            }
+        },
+        None => None,
+    };
+
     // Resolve profile (force headless=true unless explicitly set to false)
     let (profiles, default_prof) = ws.list_profiles();
-    let chosen_profile_name = profile_arg.cloned().or(default_prof);
+    let chosen_profile_name = profile_arg
+        .cloned()
+        .or_else(|| suite.as_ref().and_then(|s| s.profile.clone()))
+        .or(default_prof);
     let mut profile = match &chosen_profile_name {
         Some(n) => match profiles.iter().find(|(k, _)| k == n) {
             Some((_, p)) => p.clone(),
@@ -619,8 +720,9 @@ async fn cmd_run(matches: &clap::ArgMatches) -> u8 {
             }
         };
         stopper.abort();
-        drop(recorder);
-        tokio::time::sleep(std::time::Duration::from_millis(80)).await;
+        if let Some(r) = &recorder {
+            r.finish();
+        }
 
         if let Err(code) =
             export_requested_reports(&ws, &run_id, report_html, report_junit, report_json)
@@ -635,24 +737,12 @@ async fn cmd_run(matches: &clap::ArgMatches) -> u8 {
     }
 
     // Suite or tag execution
-    let (suite_name, test_paths, setup, teardown, suite_env, suite_workers, fail_fast, retries) =
-        if let Some(sname) = suite_arg {
-            let suite = match ws.read_suite(sname) {
-                Ok(s) => s,
-                Err(e) => {
-                    eprintln!("error: cannot read suite '{sname}': {e}");
-                    return 2;
-                }
-            };
-            let issues = validate_suite(&suite);
-            if !issues.is_empty() {
-                eprintln!("error: invalid suite '{sname}': {}", issues.join("; "));
-                return 2;
-            }
+    let (suite_name, test_paths, setup, teardown, suite_workers, fail_fast, retries) =
+        if let Some(suite) = suite {
             let paths = match ws.resolve_suite_tests(&suite) {
                 Ok(p) if !p.is_empty() => p,
                 Ok(_) => {
-                    eprintln!("error: suite '{sname}' matched zero tests");
+                    eprintln!("error: suite '{}' matched zero tests", suite.name);
                     return 2;
                 }
                 Err(e) => {
@@ -665,66 +755,24 @@ async fn cmd_run(matches: &clap::ArgMatches) -> u8 {
                 paths,
                 suite.setup,
                 suite.teardown,
-                suite.environment,
                 suite.workers.and_then(|w| w.requested_count()),
                 suite.fail_fast.unwrap_or(false),
                 suite.retries.unwrap_or(0),
             )
         } else {
-            let Some(expr) = tag_arg else {
-                eprintln!("error: missing --tag expression");
-                return 2;
-            };
-            let summaries = match ws.list_tests() {
-                Ok(s) => s,
-                Err(e) => {
-                    eprintln!("error: {e}");
-                    return 2;
-                }
-            };
-            let mut matched = Vec::new();
-            for s in summaries {
-                if let Ok(view) = ws.read_test(&s.path) {
-                    if let Some(t) = view.test {
-                        if match_tag_expression(expr, &t.tags) {
-                            matched.push(s.path);
-                        }
-                    }
-                }
-            }
-            if matched.is_empty() {
-                eprintln!("error: tag expression '{expr}' matched zero tests");
-                return 2;
-            }
-            (
-                format!("tag:{expr}"),
-                matched,
-                None,
-                None,
-                None,
-                None,
-                false,
-                0,
-            )
+            let expr = tag_arg.map_or("", String::as_str);
+            (format!("tag:{expr}"), tagged, None, None, None, false, 0)
         };
 
-    let eff_env = env_arg.cloned().or(suite_env);
-    let (env_vars, env_secrets, rate_limit) = if let Some(en) = &eff_env {
-        match ws.read_environment(en) {
-            Ok(ef) => {
-                let mut v = ef.variables;
-                if let Some(bu) = ef.base_url {
-                    v.entry("base_url".to_owned()).or_insert(bu);
-                }
-                (v, ef.secrets, ef.login_rate_limit)
+    let (env_vars, env_secrets, rate_limit) = match environment {
+        Some(ef) => {
+            let mut v = ef.variables;
+            if let Some(bu) = ef.base_url {
+                v.entry("base_url".to_owned()).or_insert(bu);
             }
-            Err(e) => {
-                eprintln!("error: cannot read environment '{en}': {e}");
-                return 2;
-            }
+            (v, ef.secrets, ef.login_rate_limit)
         }
-    } else {
-        (Default::default(), Default::default(), None)
+        None => (Default::default(), Default::default(), None),
     };
 
     let manifest = ws.manifest();
@@ -735,6 +783,23 @@ async fn cmd_run(matches: &clap::ArgMatches) -> u8 {
         .unwrap_or_else(|| "data-testid".to_owned());
     let locator_order = resolve_locator_order(settings.and_then(|s| s.locator_order.as_deref()));
 
+    let meta = RunMeta {
+        run_id: run_id.clone(),
+        kind: RunKind::Suite,
+        target: suite_name.clone(),
+        launched_from: LaunchedFrom::Cli,
+        environment: eff_env.clone(),
+        profile: chosen_profile_name,
+        app_version: env!("CARGO_PKG_VERSION").to_owned(),
+        browser_name: found_browser.name.clone(),
+        browser_version: found_browser
+            .version
+            .clone()
+            .unwrap_or_else(|| "unknown".into()),
+        settings_json: "{}".into(),
+        test_id: String::new(),
+        test_name: String::new(),
+    };
     let factory = Arc::new(CliDriverFactory {
         browser: found_browser,
         profile,
@@ -748,7 +813,15 @@ async fn cmd_run(matches: &clap::ArgMatches) -> u8 {
             return 2;
         }
     };
+    let recorder = ws.start_suite_recording(meta).ok().flatten().map(Arc::new);
+    let test_observer = recorder.clone().map(|rec| {
+        Arc::new(move |role: &str, attempt: u32, test: &noj_core::Test| {
+            rec.test(role, attempt, test.id.as_str())
+                .map(|r| r as Arc<dyn RunObserver>)
+        }) as noj_engine::scheduler::TestObserverFactory
+    });
     let suite_ports = SuitePorts {
+        test_observer,
         clock: Arc::new(SystemClock),
         tests: Arc::new(FsTestSource {
             fs: Arc::new(StdFileSystem),
@@ -816,6 +889,24 @@ async fn cmd_run(matches: &clap::ArgMatches) -> u8 {
     .await;
     for w in &summary.warnings {
         eprintln!("warning: {w}");
+    }
+    if let Some(rec) = &recorder {
+        let failures: Vec<_> = summary
+            .outcomes
+            .iter()
+            .filter_map(|o| {
+                let e = o.error.as_ref()?;
+                Some((o.test_path.as_str(), o.role.as_str(), e.message.as_str()))
+            })
+            .collect();
+        if let Err(e) = rec.finish(summary.status, &failures) {
+            eprintln!("warning: run history not saved: {e}");
+        }
+    }
+    if let Err(code) =
+        export_requested_reports(&ws, &run_id, report_html, report_junit, report_json)
+    {
+        return code;
     }
     match summary.status {
         RunStatus::Passed => 0,

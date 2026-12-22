@@ -100,6 +100,42 @@ impl RunObserver for ChannelObserver {
     }
 }
 
+/// A suite run's channel: the engine's per-test `Finished` would read as the end of the suite.
+struct SuiteObserver<O>(O);
+
+impl<O: RunObserver> RunObserver for SuiteObserver<O> {
+    fn on_event(&self, event: RunEvent) {
+        if !matches!(event, RunEvent::Finished { .. }) {
+            self.0.on_event(event);
+        }
+    }
+}
+
+#[cfg(test)]
+mod suite_observer_tests {
+    use super::*;
+
+    struct Count(std::sync::atomic::AtomicUsize);
+    impl RunObserver for Count {
+        fn on_event(&self, _: RunEvent) {
+            self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+
+    #[test]
+    fn per_test_finished_is_not_forwarded() {
+        let observer = SuiteObserver(Count(Default::default()));
+        observer.on_event(RunEvent::Finished {
+            status: RunStatus::Passed,
+            error: None,
+            attempts: 1,
+            duration_ms: 0,
+        });
+        observer.on_event(RunEvent::Resumed);
+        assert_eq!(observer.0 .0.load(std::sync::atomic::Ordering::SeqCst), 1);
+    }
+}
+
 /// Run settings stored with the run row. Never holds secrets.
 fn settings_json(retries: Option<u32>, timeout_ms: u32, profile: Option<&str>) -> String {
     serde_json::json!({ "retries": retries, "timeoutMs": timeout_ms, "profile": profile })
@@ -499,7 +535,7 @@ pub async fn run_start(
     // The engine closes its driver when it ends; no fallible step remains after the connect.
     let on_panic = on_event.clone();
     let mut members: Vec<Arc<dyn RunObserver>> = vec![Arc::new(ChannelObserver(on_event))];
-    if let Some(r) = recorder {
+    if let Some(r) = recorder.clone() {
         members.push(r);
     }
     let (handle, join) = noj_engine::start(ports, req, Arc::new(TeeObserver::new(members)));
@@ -507,7 +543,12 @@ pub async fn run_start(
     tauri::async_runtime::spawn(async move {
         // The claim frees the slot when this task ends, panic or not.
         let _claim = claim;
-        if join.await.is_err() {
+        let joined = join.await;
+        if let Some(r) = recorder {
+            // History is complete before the run slot is freed.
+            let _ = tauri::async_runtime::spawn_blocking(move || r.finish()).await;
+        }
+        if joined.is_err() {
             // ponytail: best-effort send; a closed window just drops it
             let _ = on_panic.send(RunEvent::Finished {
                 status: RunStatus::Errored,
@@ -617,15 +658,17 @@ pub async fn run_control(
     control: RunControl,
 ) -> Result<(), IpcError> {
     let g = lock(&state.run)?;
-    match g
-        .as_ref()
-        .filter(|r| r.id == run_id)
-        .and_then(|r| r.handle.as_ref())
-    {
+    let run = g.as_ref().filter(|r| r.id == run_id);
+    if let (Some(r), RunControl::Stop) = (run, &control) {
+        r.cancel.cancel();
+    }
+    match run.and_then(|r| r.handle.as_ref()) {
         Some(h) => {
             h.control(control);
             Ok(())
         }
+        // A suite run has no handle; its stop went through the token above.
+        None if run.is_some() && matches!(control, RunControl::Stop) => Ok(()),
         None => Err(IpcError::new(
             ErrorCode::InvalidArgument,
             format!("no active run: {run_id}"),
@@ -1331,7 +1374,7 @@ pub async fn suite_run_start(
         workspace_root,
     ) = blocking(move || {
         with_current(&current, |ws| {
-            let suite = ws.read_suite(&name)?;
+            let mut suite = ws.read_suite(&name)?;
             let test_paths = ws.resolve_suite_tests(&suite)?;
             if test_paths.is_empty() {
                 return Err(noj_store::StoreError::InvalidArgument(format!(
@@ -1339,7 +1382,13 @@ pub async fn suite_run_start(
                     suite.name
                 )));
             }
-            let eff_env = env_override.or_else(|| suite.environment.clone());
+            let eff_env = env_override
+                .or_else(|| suite.environment.clone())
+                .or_else(|| {
+                    ws.manifest()
+                        .and_then(|w| w.settings.as_ref())
+                        .and_then(|s| s.default_environment.clone())
+                });
             let (env_vars, env_secrets, rate_limit) = if let Some(en) = &eff_env {
                 let ef = ws.read_environment(en)?;
                 let mut v = ef.variables;
@@ -1354,6 +1403,7 @@ pub async fn suite_run_start(
             let prof_name = profile_override
                 .or_else(|| suite.profile.clone())
                 .or(default_prof);
+            suite.profile.clone_from(&prof_name);
             let chosen_profile = prof_name
                 .as_deref()
                 .and_then(|n| {
@@ -1427,6 +1477,43 @@ pub async fn suite_run_start(
         warnings.push(r.clone());
     }
 
+    let meta = RunMeta {
+        run_id: run_id.clone(),
+        kind: RunKind::Suite,
+        target: suite_name.clone(),
+        launched_from: LaunchedFrom::Gui,
+        environment: env_name.clone(),
+        profile: suite.profile.clone(),
+        app_version: env!("CARGO_PKG_VERSION").to_owned(),
+        browser_name: found.name.clone(),
+        browser_version: found.version.clone().unwrap_or_else(|| "unknown".into()),
+        settings_json: settings_json(suite.retries, default_timeout_ms, suite.profile.as_deref()),
+        test_id: String::new(),
+        test_name: String::new(),
+    };
+    let current = Arc::clone(&state.current);
+    let root = workspace_root.clone();
+    // ponytail: recording failures never abort a run; a workspace swapped in meanwhile gets no run.
+    let recorder = blocking(move || {
+        with_current(&current, |ws| {
+            if ws.canonical_root() == root {
+                ws.start_suite_recording(meta)
+            } else {
+                Ok(None)
+            }
+        })
+    })
+    .await
+    .ok()
+    .flatten()
+    .map(Arc::new);
+    let test_observer = recorder.clone().map(|rec| {
+        Arc::new(move |role: &str, attempt: u32, test: &noj_core::Test| {
+            rec.test(role, attempt, test.id.as_str())
+                .map(|r| r as Arc<dyn RunObserver>)
+        }) as noj_engine::scheduler::TestObserverFactory
+    });
+
     let factory = Arc::new(CdpDriverFactory {
         browser: found,
         profile: chosen_profile,
@@ -1434,6 +1521,7 @@ pub async fn suite_run_start(
         test_id_attribute,
     });
     let suite_ports = noj_engine::scheduler::SuitePorts {
+        test_observer,
         clock: state.deps.clock.clone(),
         tests: Arc::new(test_source),
         elements: Arc::new(element_source),
@@ -1482,13 +1570,30 @@ pub async fn suite_run_start(
         base_request,
     };
 
-    let observer: Arc<dyn RunObserver> = Arc::new(ChannelObserver(on_event.clone()));
-    let cancel = tokio_util::sync::CancellationToken::new();
+    let observer: Arc<dyn RunObserver> = Arc::new(SuiteObserver(ChannelObserver(on_event.clone())));
+    let cancel = claim.cancel_token();
     tauri::async_runtime::spawn(async move {
         let _claim = claim;
         let summary =
             noj_engine::scheduler::run_suite(factory, suite_ports, suite_req, observer, cancel)
                 .await;
+        if let Some(rec) = recorder {
+            let status = summary.status;
+            let failures: Vec<(String, String, String)> = summary
+                .outcomes
+                .into_iter()
+                .filter_map(|o| Some((o.test_path, o.role, o.error?.message)))
+                .collect();
+            // ponytail: a failed history write is not shown; the next open marks the run errored.
+            let _ = tauri::async_runtime::spawn_blocking(move || {
+                let refs: Vec<_> = failures
+                    .iter()
+                    .map(|(p, r, m)| (p.as_str(), r.as_str(), m.as_str()))
+                    .collect();
+                rec.finish(status, &refs)
+            })
+            .await;
+        }
         let _ = on_event.send(RunEvent::Finished {
             status: summary.status,
             error: None,

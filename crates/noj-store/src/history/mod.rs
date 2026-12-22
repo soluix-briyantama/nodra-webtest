@@ -5,7 +5,7 @@ pub mod recorder;
 pub mod retention;
 pub mod types;
 
-pub use recorder::RunRecorder;
+pub use recorder::{RunRecorder, SuiteRecorder};
 pub use retention::{PruneReport, DEFAULT_KEEP_RUNS};
 pub use types::{
     ElementHealth, HealProposal, HistoryCursor, HistoryFilter, HistoryPage, LaunchedFrom,

@@ -7,14 +7,14 @@ use async_trait::async_trait;
 use noj_core::run::{DriverError, RunError, RunErrorCode, RunSelection, RunStatus};
 use noj_core::{
     Clock, ElementSource, FileSystem, LoginRateLimit, ResourceProbe, RunObserver, SecretStore,
-    TestSource,
+    Test, TestSource,
 };
 use noj_driver::port::{BrowserDriver, CallCtx, StorageState};
 use tokio::sync::Semaphore;
 use tokio_util::sync::CancellationToken;
 
 use crate::resource::{compute_worker_cap, WorkerCap};
-use crate::{start, EnginePorts, RunRequest};
+use crate::{start, EnginePorts, RunRequest, TeeObserver};
 
 /// Creates a fresh browser driver per suite worker (each worker owns its browser + temp profile).
 #[async_trait]
@@ -22,8 +22,13 @@ pub trait DriverFactory: Send + Sync {
     async fn create(&self) -> Result<Arc<dyn BrowserDriver>, DriverError>;
 }
 
+/// Extra observer for one `(role, attempt, test)`, e.g. a history recorder.
+pub type TestObserverFactory =
+    Arc<dyn Fn(&str, u32, &Test) -> Option<Arc<dyn RunObserver>> + Send + Sync>;
+
 #[derive(Clone)]
 pub struct SuitePorts {
+    pub test_observer: Option<TestObserverFactory>,
     pub clock: Arc<dyn Clock>,
     pub tests: Arc<dyn TestSource>,
     pub elements: Arc<dyn ElementSource>,
@@ -144,6 +149,10 @@ async fn run_one_test(
         req.test = test.clone();
         req.test.retries = Some(0); // retries handled at suite-worker level so each retry gets a fresh driver
         req.selection = RunSelection::All;
+        if role != "test" {
+            // Data rows drive the tests; login-once setup and teardown run once.
+            req.data_rows.clear();
+        }
 
         let engine_ports = EnginePorts {
             driver: driver.clone(),
@@ -154,7 +163,15 @@ async fn run_one_test(
             secrets: ports.secrets.clone(),
         };
 
-        let (handle, join) = start(engine_ports, req, observer.clone());
+        let extra = ports
+            .test_observer
+            .as_ref()
+            .and_then(|f| f(role, attempts, &test));
+        let run_observer: Arc<dyn RunObserver> = match extra {
+            Some(e) => Arc::new(TeeObserver::new(vec![observer.clone(), e])),
+            None => observer.clone(),
+        };
+        let (handle, join) = start(engine_ports, req, run_observer);
         let cancel_watch = cancel.clone();
         let stopper = tokio::spawn(async move {
             cancel_watch.cancelled().await;

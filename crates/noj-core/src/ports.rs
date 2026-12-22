@@ -29,6 +29,9 @@ pub trait FileSystem: Send + Sync {
     fn rename(&self, from: &Path, to: &Path) -> io::Result<()>;
     fn remove_file(&self, p: &Path) -> io::Result<()>;
     fn create_dir_all(&self, p: &Path) -> io::Result<()>;
+    fn remove_dir_all(&self, p: &Path) -> io::Result<()> {
+        std::fs::remove_dir_all(p)
+    }
     fn read_dir(&self, p: &Path) -> io::Result<Vec<DirEntryInfo>>;
     fn is_file(&self, p: &Path) -> bool;
     fn is_dir(&self, p: &Path) -> bool;

@@ -190,6 +190,93 @@ fn base_req() -> RunRequest {
     }
 }
 
+type RowLog = Arc<Mutex<Vec<(String, u32, Option<u32>)>>>;
+
+struct RowObs {
+    role: String,
+    attempt: u32,
+    log: RowLog,
+}
+impl RunObserver for RowObs {
+    fn on_event(&self, e: RunEvent) {
+        if let RunEvent::Started { .. } = e {
+            self.log
+                .lock()
+                .unwrap()
+                .push((self.role.clone(), self.attempt, None));
+        }
+        if let RunEvent::AttemptStarted { data_row, .. } = e {
+            self.log
+                .lock()
+                .unwrap()
+                .push((self.role.clone(), self.attempt, data_row));
+        }
+    }
+}
+
+#[tokio::test]
+async fn data_rows_drive_tests_only_and_each_attempt_gets_an_observer() {
+    let mut map = BTreeMap::new();
+    map.insert("setup".into(), pass_test("setup"));
+    map.insert("t1".into(), fail_test("t1"));
+    map.insert("teardown".into(), pass_test("teardown"));
+    let log: RowLog = Arc::default();
+    let sink = log.clone();
+    let ports = SuitePorts {
+        test_observer: Some(Arc::new(move |role: &str, attempt: u32, _: &Test| {
+            Some(Arc::new(RowObs {
+                role: role.to_owned(),
+                attempt,
+                log: sink.clone(),
+            }) as Arc<dyn RunObserver>)
+        })),
+        clock: Arc::new(FixedClock),
+        tests: Arc::new(MapTests(map)),
+        elements: Arc::new(NoEl),
+        fs: Arc::new(NoFs),
+        secrets: Arc::new(noj_core::NoSecrets),
+        resource_probe: Arc::new(FixedProbe(HostResources {
+            cpu_cores: 8,
+            available_ram_mb: 8000,
+        })),
+    };
+    let mut base = base_req();
+    base.data_rows = (1..=2)
+        .map(|index| noj_core::DataRow {
+            index,
+            label: None,
+            values: BTreeMap::new(),
+        })
+        .collect();
+    let req = SuiteRequest {
+        run_id: "suite-run".into(),
+        suite_name: "data".into(),
+        test_paths: vec!["t1".into()],
+        setup: Some("setup".into()),
+        teardown: Some("teardown".into()),
+        requested_workers: Some(1),
+        fail_fast: false,
+        retries: 1,
+        login_rate_limit: None,
+        base_request: base,
+    };
+    run_suite(
+        Arc::new(TrackingFactory::new(None, 0)),
+        ports,
+        req,
+        Arc::new(NoopObs),
+        CancellationToken::new(),
+    )
+    .await;
+
+    let log = log.lock().unwrap();
+    assert!(log
+        .iter()
+        .all(|(role, _, row)| role == "test" || row.is_none()));
+    assert!(log.contains(&("test".into(), 1, Some(2))));
+    assert!(log.contains(&("test".into(), 2, Some(1))));
+}
+
 #[tokio::test]
 async fn resource_probe_caps_workers_setup_propagates_storage_teardown_runs_on_failure_and_429_warns(
 ) {
@@ -210,6 +297,7 @@ async fn resource_probe_caps_workers_setup_propagates_storage_teardown_runs_on_f
     };
     let factory = Arc::new(TrackingFactory::new(Some(state.clone()), 2));
     let ports = SuitePorts {
+        test_observer: None,
         clock: Arc::new(FixedClock),
         tests: Arc::new(MapTests(map)),
         elements: Arc::new(NoEl),
@@ -276,6 +364,7 @@ async fn twenty_consecutive_runs_meet_95_percent_stability_gate() {
     for i in 0..20 {
         let factory = Arc::new(TrackingFactory::new(None, 0));
         let ports = SuitePorts {
+            test_observer: None,
             clock: Arc::new(FixedClock),
             tests: tests.clone(),
             elements: Arc::new(NoEl),

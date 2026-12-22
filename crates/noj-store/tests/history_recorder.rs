@@ -125,6 +125,111 @@ fn record(dir: &Path, events: Vec<RunEvent>) {
     drop(ws);
 }
 
+fn row_started(row: u32) -> RunEvent {
+    RunEvent::AttemptStarted {
+        attempt: 1,
+        of: 1,
+        data_row: Some(row),
+        data_label: None,
+    }
+}
+
+#[test]
+fn a_passing_data_row_is_not_marked_with_an_earlier_rows_error() {
+    let t = tempfile::tempdir().unwrap();
+    record(
+        t.path(),
+        vec![
+            started(RUN),
+            row_started(1),
+            RunEvent::StepFinished {
+                result: step(1, StepStatus::Errored),
+            },
+            row_started(2),
+            RunEvent::StepFinished {
+                result: step(1, StepStatus::Passed),
+            },
+            finished(RunStatus::Errored, Some("row one broke")),
+        ],
+    );
+    let rows: String = q(
+        t.path(),
+        "SELECT group_concat(data_row||':'||status||':'||coalesce(error,'-')) FROM (SELECT * FROM run_tests ORDER BY data_row)",
+    );
+    assert_eq!(rows, "1:errored:-,2:passed:-");
+    assert_eq!(q::<String>(t.path(), "SELECT status FROM runs"), "errored");
+}
+
+#[test]
+fn finish_writes_everything_and_prune_keeps_referenced_screenshots() {
+    let t = tempfile::tempdir().unwrap();
+    let ws = open(t.path());
+    let rec = ws.start_recording(meta()).unwrap().unwrap();
+    let mut s = step(1, StepStatus::Failed);
+    s.evidence = Some(Evidence {
+        screenshot_png_base64: Some(BASE64_STANDARD.encode(b"\x89PNG\r\n\x1a\nx")),
+        ..Evidence::default()
+    });
+    rec.on_event(started(RUN));
+    rec.on_event(RunEvent::StepFinished { result: s });
+    rec.on_event(finished(RunStatus::Failed, None));
+    rec.finish();
+    assert_eq!(ws.get_run(RUN).unwrap().run.status, "failed");
+
+    assert_eq!(ws.prune_runs(50).unwrap().files_deleted, 0);
+    let dir = t.path().join(".noj-test/artifacts");
+    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+    assert_eq!(ws.prune_runs(0).unwrap().files_deleted, 1);
+    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
+}
+
+#[test]
+fn suite_recorder_keeps_interleaved_tests_apart_and_records_load_failures() {
+    let t = tempfile::tempdir().unwrap();
+    let ws = open(t.path());
+    let mut m = meta();
+    m.kind = RunKind::Suite;
+    let suite = ws.start_suite_recording(m).unwrap().unwrap();
+    let a = suite.test("test", 1, "01JF3Q8Y2K7M5N9R4T6V8W0TST").unwrap();
+    let b = suite.test("test", 2, "01JF3Q8Y2K7M5N9R4T6V8W0TST").unwrap();
+    a.on_event(started(RUN));
+    b.on_event(started(RUN));
+    a.on_event(RunEvent::StepFinished {
+        result: step(1, StepStatus::Failed),
+    });
+    b.on_event(RunEvent::StepFinished {
+        result: step(1, StepStatus::Passed),
+    });
+    a.on_event(finished(RunStatus::Failed, None));
+    b.on_event(finished(RunStatus::Passed, None));
+    suite
+        .finish(RunStatus::Errored, &[("gone", "test", "not found")])
+        .unwrap();
+
+    let run = ws.get_run(RUN).unwrap();
+    assert_eq!(run.run.status, "errored");
+    let mut got: Vec<_> = run
+        .tests
+        .iter()
+        .map(|t| {
+            (
+                t.row.test_path.as_str(),
+                t.row.attempt,
+                t.row.status.as_str(),
+            )
+        })
+        .collect();
+    got.sort_unstable();
+    assert_eq!(
+        got,
+        [
+            ("gone", 1, "errored"),
+            ("login", 1, "failed"),
+            ("login", 2, "passed")
+        ]
+    );
+}
+
 #[test]
 fn passing_run_with_three_steps() {
     let t = tempfile::tempdir().unwrap();

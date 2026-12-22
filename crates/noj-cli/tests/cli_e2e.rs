@@ -123,6 +123,86 @@ fn cli_exits_2_on_invalid_args_missing_workspace_or_script_step() {
     assert!(String::from_utf8_lossy(&run_refused.stderr).contains("--allow-scripts"));
 }
 
+// All of these stop before a browser is looked for.
+#[test]
+fn cli_suite_and_tag_selection_errors_are_not_skipped() {
+    let (tmp, ws) = setup_workspace();
+    let root = tmp.path().to_str().unwrap();
+    let run = |args: &[&str]| {
+        let out = cli_bin().args(["run", root]).args(args).output().unwrap();
+        (
+            out.status.code(),
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+        )
+    };
+
+    let mut suite = SuiteFile::new("mobile".into());
+    suite.tests = vec!["hello".into()];
+    suite.profile = Some("does-not-exist".into());
+    ws.save_suite(&suite).unwrap();
+    let (code, err) = run(&["--suite", "mobile"]);
+    assert_eq!(code, Some(2), "{err}");
+    assert!(err.contains("does-not-exist"), "{err}");
+
+    let manifest = tmp.path().join("noj-test.workspace.yml");
+    let yaml = std::fs::read_to_string(&manifest).unwrap();
+    assert!(!yaml.contains("settings:"), "{yaml}");
+    std::fs::write(
+        &manifest,
+        format!("{yaml}settings:\n  defaultEnvironment: nope\n"),
+    )
+    .unwrap();
+    let (code, err) = run(&["--suite", "smoke"]);
+    assert_eq!(code, Some(2), "{err}");
+    assert!(err.contains("environment 'nope'"), "{err}");
+
+    std::fs::write(tmp.path().join("tests/broken.yml"), "action: [oops").unwrap();
+    let (code, err) = run(&["--tag", "smoke"]);
+    assert_eq!(code, Some(2), "{err}");
+    assert!(err.contains("broken"), "{err}");
+}
+
+#[test]
+fn cli_validate_warns_but_passes_on_fixed_waits_and_data_columns() {
+    let (tmp, _ws) = setup_workspace();
+    let mut test = Test::new(noj_store::new_test_id().unwrap(), "data".into());
+    test.steps = vec![
+        Step {
+            id: "s1".into(),
+            action: ActionKind::Navigate,
+            enabled: true,
+            target: None,
+            value: Some("{{user}}".into()),
+            options: None,
+            extra: Default::default(),
+        },
+        Step {
+            id: "s2".into(),
+            action: ActionKind::WaitFor,
+            enabled: true,
+            target: None,
+            value: Some("10".into()),
+            options: Some([("kind".to_owned(), "time".into())].into_iter().collect()),
+            extra: Default::default(),
+        },
+    ];
+    std::fs::write(
+        tmp.path().join("tests/data.yml"),
+        noj_store::to_yaml(&test).unwrap(),
+    )
+    .unwrap();
+    std::fs::create_dir_all(tmp.path().join("data")).unwrap();
+    std::fs::write(tmp.path().join("data/u.csv"), "user\nann\n").unwrap();
+
+    let out = cli_bin()
+        .args(["validate", tmp.path().to_str().unwrap()])
+        .output()
+        .unwrap();
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(0), "{err}");
+    assert!(err.contains("warning:"), "{err}");
+}
+
 #[test]
 fn cli_exits_3_when_no_browser_is_available() {
     let (tmp, _ws) = setup_workspace();

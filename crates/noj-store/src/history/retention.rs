@@ -9,6 +9,15 @@ use crate::session::OpenWorkspace;
 pub const DEFAULT_KEEP_RUNS: u32 = 50;
 const ARTIFACTS_DIR: &str = ".noj-test/artifacts";
 
+/// Screenshots are stored as bare file names, videos as workspace-relative paths.
+fn workspace_rel(rel: String) -> String {
+    if rel.contains('/') {
+        rel
+    } else {
+        format!("{ARTIFACTS_DIR}/{rel}")
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct PruneReport {
     pub runs_deleted: usize,
@@ -25,7 +34,7 @@ impl OpenWorkspace {
         let writer = store.writer()?;
         let keep = i64::from(keep_runs);
 
-        let (runs_deleted, deleted_rels, referenced_rels) = writer.with_writer(move |conn| {
+        let (old_ids, deleted_rels, referenced_rels) = writer.with_writer(move |conn| {
             let tx = conn.transaction()?;
             let mut stmt = tx.prepare(
                 "SELECT id FROM runs WHERE status != 'running' \
@@ -46,21 +55,22 @@ impl OpenWorkspace {
                 let rels: Vec<String> = astmt
                     .query_map([run_id], |r| r.get(0))?
                     .collect::<rusqlite::Result<Vec<_>>>()?;
-                deleted_rels.extend(rels);
+                deleted_rels.extend(rels.into_iter().map(workspace_rel));
                 drop(astmt);
                 tx.execute("DELETE FROM runs WHERE id = ?1", [run_id])?;
             }
 
             let mut rstmt = tx.prepare("SELECT rel_path FROM artifacts")?;
             let referenced: HashSet<String> = rstmt
-                .query_map([], |r| r.get(0))?
+                .query_map([], |r| r.get(0).map(workspace_rel))?
                 .collect::<rusqlite::Result<HashSet<_>>>()?;
             drop(rstmt);
 
             tx.commit()?;
             let _ = conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
-            Ok((old_ids.len(), deleted_rels, referenced))
+            Ok((old_ids, deleted_rels, referenced))
         })?;
+        let runs_deleted = old_ids.len();
 
         let fs = &*self.deps().fs;
         let mut files_deleted = 0usize;
@@ -100,9 +110,28 @@ impl OpenWorkspace {
             }
         }
 
+        self.remove_downloads(&old_ids);
+
         Ok(PruneReport {
             runs_deleted,
             files_deleted,
         })
+    }
+
+    /// Best effort: removes the `{run_id}-{test_id}` download folders of deleted runs.
+    pub(crate) fn remove_downloads(&self, run_ids: &[String]) {
+        let fs = &*self.deps().fs;
+        let Ok(dir) = self.workspace_root().resolve(".noj-test/downloads") else {
+            return;
+        };
+        for entry in fs.read_dir(dir.abs()).unwrap_or_default() {
+            let owned = |id: &String| {
+                let rest = entry.name.strip_prefix(id.as_str());
+                rest.is_some_and(|r| r.starts_with('-'))
+            };
+            if entry.is_dir && run_ids.iter().any(owned) {
+                let _ = fs.remove_dir_all(&dir.abs().join(&entry.name));
+            }
+        }
     }
 }

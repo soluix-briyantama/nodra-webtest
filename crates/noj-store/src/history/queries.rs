@@ -59,6 +59,16 @@ pub(super) fn is_artifact_name(s: &str) -> bool {
     if rest == "video.mp4" {
         return true;
     }
+    // `<run>-<test>-<attempt>-video.mp4`
+    if let Some((test_id, attempt)) = rest
+        .strip_suffix("-video.mp4")
+        .and_then(|m| m.split_once('-'))
+    {
+        return test_id.len() == 26
+            && test_id.bytes().all(|b| b.is_ascii_alphanumeric())
+            && !attempt.is_empty()
+            && attempt.bytes().all(|b| b.is_ascii_digit());
+    }
     if let Some(seq) = rest.strip_suffix(".png") {
         return !seq.is_empty() && seq.bytes().all(|b| b.is_ascii_digit());
     }
@@ -473,10 +483,17 @@ impl OpenWorkspace {
             }
             Ok(out)
         })?;
+        let paths = paths.map_err(invalid)?;
+        self.remove_downloads(&[run_id.to_owned()]);
         // Every file is tried; the first failure is returned after the loop (the row is already gone).
         let mut first_err = None;
-        for rel in paths.map_err(invalid)? {
-            if !is_artifact_name(&rel) {
+        for rel in paths {
+            // Videos are stored with the directory prefix.
+            let rel = rel
+                .strip_prefix(ARTIFACT_DIR)
+                .and_then(|r| r.strip_prefix('/'))
+                .unwrap_or(&rel);
+            if !is_artifact_name(rel) {
                 continue; // never touch a path that is not a flat artifact name
             }
             let p = self

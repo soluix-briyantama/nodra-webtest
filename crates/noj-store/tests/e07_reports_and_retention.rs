@@ -126,7 +126,20 @@ fn record_run(
             duration_ms: 150,
         });
         drop(rec);
-        std::thread::sleep(std::time::Duration::from_millis(80));
+        // Drop does not join the recorder thread: wait until the final status is written.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while ws.get_run(run_id).unwrap().run.status == "running" {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "run {run_id} never finished"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        let downloads = ws
+            .canonical_root()
+            .join(format!(".noj-test/downloads/{run_id}-t"));
+        std::fs::create_dir_all(&downloads).unwrap();
+        std::fs::write(downloads.join("f.txt"), b"x").unwrap();
     } else {
         // Keep the run in `running` state by leaking/forgetting? No, dropping marks it interrupted;
         // instead update status back to 'running' after flushing via history store if needed.
@@ -227,6 +240,12 @@ fn retention_prunes_oldest_finished_runs_and_artifact_files_preserving_running()
     assert!(remaining.contains(&running_id.as_str()));
     assert!(remaining.contains(&finished_ids[3].as_str()));
     assert!(remaining.contains(&finished_ids[4].as_str()));
+    for (i, id) in finished_ids.iter().enumerate() {
+        let dir = ws
+            .canonical_root()
+            .join(format!(".noj-test/downloads/{id}-t"));
+        assert_eq!(dir.exists(), i >= 3, "downloads of run {i}");
+    }
 
     for old_id in &finished_ids[0..3] {
         assert!(

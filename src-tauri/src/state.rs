@@ -1,5 +1,6 @@
 //! Process-wide state managed by Tauri.
 use std::sync::{Arc, Mutex};
+use tokio_util::sync::CancellationToken;
 
 use noj_core::SecretStore;
 use noj_driver::port::BrowserDriver;
@@ -35,6 +36,8 @@ pub struct ActiveRun {
     pub driver: Option<Arc<dyn BrowserDriver>>,
     /// A stop arrived before the handle existed; `set_handle` applies it.
     pub stop_requested: bool,
+    /// Cancelled by a stop; suite runs, which have no single handle, watch it.
+    pub cancel: CancellationToken,
 }
 
 pub type RunSlot = Arc<Mutex<Option<ActiveRun>>>;
@@ -43,6 +46,7 @@ pub type RunSlot = Arc<Mutex<Option<ActiveRun>>>;
 pub struct RunClaim {
     slot: RunSlot,
     id: String,
+    cancel: CancellationToken,
 }
 
 impl RunClaim {
@@ -52,16 +56,23 @@ impl RunClaim {
         if g.is_some() {
             return None;
         }
+        let cancel = CancellationToken::new();
         *g = Some(ActiveRun {
             id: id.to_owned(),
             handle: None,
             driver: None,
             stop_requested: false,
+            cancel: cancel.clone(),
         });
         Some(Self {
             slot: Arc::clone(slot),
             id: id.to_owned(),
+            cancel,
         })
+    }
+
+    pub fn cancel_token(&self) -> CancellationToken {
+        self.cancel.clone()
     }
 
     /// Makes the run reachable by `run_control`, `try_step`, `locator_test`, and workspace close.
@@ -93,6 +104,7 @@ impl Drop for RunClaim {
 pub fn request_stop(slot: &RunSlot) {
     if let Ok(mut g) = slot.lock() {
         if let Some(r) = g.as_mut() {
+            r.cancel.cancel();
             match &r.handle {
                 Some(h) => h.stop(),
                 None => r.stop_requested = true,
@@ -125,6 +137,10 @@ mod tests {
         let _a = RunClaim::try_claim(&s, "a").unwrap();
         request_stop(&s);
         assert!(s.lock().unwrap().as_ref().unwrap().stop_requested);
+        assert!(
+            _a.cancel_token().is_cancelled(),
+            "suite runs watch the token"
+        );
         request_stop(&slot()); // empty slot: no-op
     }
 
@@ -137,6 +153,7 @@ mod tests {
             handle: None,
             driver: None,
             stop_requested: false,
+            cancel: CancellationToken::new(),
         });
         drop(a);
         assert_eq!(s.lock().unwrap().as_ref().unwrap().id, "other");
